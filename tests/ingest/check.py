@@ -60,6 +60,16 @@ def quiet(*args):
     pass
 
 
+def units(path):
+    return len(str(path).encode("utf-16-le")) // 2
+
+
+def direct(path):
+    # Fixtures deliberately bypass the production conversion helper.
+    assert path.is_relative_to(RUN)
+    return Path("\\\\?\\" + str(path))
+
+
 class Transfer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -117,13 +127,13 @@ class Transfer(unittest.TestCase):
             self.assertEqual(item["fingerprint"], initial)
             dest = Path(item["staged"])
             self.assertTrue(dest.is_relative_to(self.work / "staging"))
-            self.assertEqual(sha(dest), initial)
+            self.assertEqual(sha(direct(dest)), initial)
             with self.assertRaises(PermissionError):
                 with self.source.open("rb+"):
                     self.fail("source unlocked before publication")
             with self.assertRaises(PermissionError):
                 self.source.rename(self.origin / "changed.mp4")
-            dest.rename(self.work / "adopted.mp4")
+            direct(dest).rename(direct(self.work / "adopted.mp4"))
             return "published"
 
         before = time.monotonic()
@@ -162,6 +172,184 @@ class Transfer(unittest.TestCase):
             imp.prepare(str(self.origin / "missing.mov"))
         with self.rejected("format"):
             imp.prepare(str(self.copy("a", "not-video.tmp")))
+
+    def long_copy(self, boundary, sample="a"):
+        # A supplementary character exercises Windows UTF-16 length counting.
+        base = self.origin
+        if boundary >= 300:
+            base = base / ("子" * 90) / ("深" * 84)
+            direct(base).mkdir(parents=True, exist_ok=True)
+        prefix = "🏸" + str(boundary) + "-"
+        size = max(boundary, units(base / (prefix + "片.mp4")))
+        name = prefix + "片" * (size - units(base / (prefix + ".mp4"))) + ".mp4"
+        path = base / name
+        self.assertEqual(units(path), size)
+        with direct(path).open("xb") as out:
+            out.write(self.files[sample].read_bytes())
+        self.assertEqual(sha(direct(path)), sha(self.files[sample]))
+        return path
+
+    @contextlib.contextmanager
+    def deep_work(self, boundary):
+        parent = self.work.parent
+        label = "工" + str(boundary) + "-"
+        pad = max(0, boundary - units(parent / label))
+        work = parent / (label + "位" * pad)
+        direct(work).mkdir()
+        with contextlib.chdir(work):
+            self.assertEqual(Path.cwd(), work)
+            yield work
+
+    def test_long_source(self):
+        self.fast()
+        for n in (239, 240, 258, 259, 260, 261, 340):
+            with self.subTest(source=n):
+                src = self.long_copy(n)
+                calls = []
+                low_level = files._open
+
+                def capture(path, *args):
+                    if path.endswith(src.name):
+                        calls.append(path)
+                    return low_level(path, *args)
+
+                with patch.object(files, "_open", capture):
+                    selected = imp.prepare(str(src))
+                expected = direct(src) if units(src) >= 240 else src
+                self.assertEqual(calls, [str(expected)])
+                self.assertEqual(selected.size, direct(src).stat().st_size)
+                item = self.transfer("reference", selected=selected)
+                self.assertEqual(item["source"], str(src))
+                self.assertEqual(item["name"], src.name)
+                self.assertEqual(item["fingerprint"], sha(direct(src)))
+                self.assertIsNone(item["staged"])
+
+    def test_long_source_reject_before_access(self):
+        src = self.long_copy(340)
+        bad = [
+            str(direct(src)), r"\\?\UNC\invalid\test" + str(src)[2:],
+            r"\\invalid\share" + str(src)[2:], r"\\.\C:" + str(src)[2:],
+            str(src.parent / "NUL.mp4"), str(src) + ":alias.mov",
+            str(src.parent / ("🏸" * 126 + ".mp4")),
+            str(Path(src.anchor).joinpath(*(["🏸" * 100] * 164), "clip.mp4")),
+        ]
+        with patch.object(files, "require_local", side_effect=AssertionError("unexpected volume access")):
+            for pos, raw in enumerate(bad):
+                with self.subTest(case=pos), self.rejected("denied"):
+                    imp.prepare(raw)
+
+    def test_long_work(self):
+        self.fast()
+        expected = sha(self.source)
+        for n in (146, 147, 148, 149, 180, 245):
+            with self.subTest(work=n), self.deep_work(n) as work:
+                def publish(item):
+                    staged = Path(item["staged"])
+                    self.assertTrue(staged.is_relative_to(work / "staging"))
+                    self.assertEqual(sha(direct(staged)), expected)
+                    self.assertTrue(direct(staged.with_suffix(".blocks")).exists())
+                    return staged
+
+                path = self.transfer(publish=publish)
+                self.assertFalse(direct(path).exists())
+                self.assertFalse(direct(path.with_suffix(".blocks")).exists())
+                self.assertEqual(sha(self.source), expected)
+
+    def test_long_isolate_and_retry(self):
+        self.fast()
+        expected = sha(self.source)
+        for n in (140, 141, 146, 147, 149, 180, 245):
+            with self.subTest(work=n), self.deep_work(n) as work:
+                damaged = []
+                calls = []
+
+                def corrupt(phase, *_):
+                    if phase == "commit":
+                        part, = direct(work / "staging").rglob("*.part")
+                        with part.open("r+b") as stream:
+                            stream.write(b"bad")
+                        damaged.append((part, sha(part)))
+
+                with self.rejected("partial"):
+                    self.transfer(progress=corrupt, publish=calls.append)
+                self.assertEqual(calls, [])
+                (part, old), = damaged
+                self.assertEqual(part.with_suffix(".part.invalid").read_bytes(), b"invalid\n")
+                result = self.transfer()
+                self.assertEqual(result["fingerprint"], expected)
+                self.assertEqual(sha(part), old)
+                self.assertEqual(sha(self.source), expected)
+
+    def test_long_cancel_resume(self):
+        self.fast()
+        self.changes.enter_context(patch.object(imp, "_BLOCK", 16384))
+        for n in (146, 147, 149, 245):
+            with self.subTest(work=n), self.deep_work(n) as work:
+                done = []
+                with self.rejected("cancelled"):
+                    self.transfer(progress=lambda phase, pos, _: done.append(phase) if pos else None,
+                                  cancelled=lambda: "copy" in done)
+                part, = direct(work / "staging").rglob("*.part")
+                self.assertEqual(part.stat().st_size, 16384)
+                inode = part.stat().st_ino
+
+                def published(item):
+                    target = direct(Path(item["staged"]))
+                    self.assertEqual(target, part)
+                    self.assertEqual(target.stat().st_ino, inode)
+                    return sha(target)
+
+                self.assertEqual(self.transfer(publish=published), sha(self.source))
+                self.assertFalse(part.exists())
+
+    def test_long_old_orphan(self):
+        # A legacy .part can outlive a failed .blocks create at exactly 260 units.
+        self.fast()
+        with self.deep_work(147) as work:
+            key = hashlib.sha256(str(self.source).casefold().encode("utf8")).hexdigest()
+            folder = direct(work / "staging" / key)
+            folder.mkdir(parents=True)
+            abandoned = folder / ("1" * 32 + ".part")
+            abandoned.write_bytes(b"")
+            with self.rejected("partial"):
+                self.transfer()
+            self.assertEqual(abandoned.with_suffix(".part.invalid").read_bytes(), b"invalid\n")
+            self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
+            self.assertEqual(abandoned.read_bytes(), b"")
+
+    def test_long_real_media(self):
+        src = self.long_copy(340, "hevc")
+        expected = sha(direct(src))
+        with self.deep_work(147) as work:
+            def publish(item):
+                self.assertEqual(item["source"], str(src))
+                path = Path(item["staged"])
+                self.assertTrue(path.is_relative_to(work / "staging"))
+                self.assertEqual(sha(direct(path)), expected)
+                direct(path).rename(direct(work / "accepted.mp4"))
+                return item["fingerprint"]
+
+            selected = imp.prepare(str(src))
+            self.assertEqual(self.transfer(selected=selected, publish=publish), expected)
+            self.assertEqual(sha(direct(work / "accepted.mp4")), expected)
+            self.assertEqual(sha(direct(src)), expected)
+
+    def test_lost_staging_is_not_missing_source(self):
+        self.fast()
+        reached = []
+
+        def detach(phase, *_):
+            if phase == "commit":
+                part, = direct(self.work / "staging").rglob("*.part")
+                part.rename(part.with_suffix(".detached"))
+
+        with self.rejected("partial"):
+            self.transfer(progress=detach, publish=reached.append)
+        self.assertEqual(reached, [])
+        with patch.object(imp, "_private", side_effect=FileNotFoundError()), self.rejected("partial"):
+            self.transfer()
+        with self.rejected("missing"):
+            imp.prepare(str(self.source.with_name("nonexistent.mp4")))
 
     def test_attributes_and_changes(self):
         self.fast()
@@ -245,13 +433,13 @@ class Transfer(unittest.TestCase):
 
         with self.rejected("cancelled"):
             self.transfer(progress=mark, cancelled=lambda: bool(marker))
-        partial, = (self.work / "staging").rglob("*.part")
+        partial, = direct(self.work / "staging").rglob("*.part")
         before = partial.stat()
         self.assertTrue(0 < before.st_size < self.source.stat().st_size)
         report = []
 
         def accept(item):
-            self.assertEqual(Path(item["staged"]).stat().st_ino, before.st_ino)
+            self.assertEqual(direct(Path(item["staged"])).stat().st_ino, before.st_ino)
             self.assertEqual(sha(partial), sha(self.source))
             report.append(item["fingerprint"])
 
@@ -266,7 +454,7 @@ class Transfer(unittest.TestCase):
         with self.rejected("cancelled"):
             self.transfer(progress=lambda p, n, _: marker.append(p) if n else None,
                           cancelled=lambda: "copy" in marker)
-        partial, = (self.work / "staging").rglob("*.part")
+        partial, = direct(self.work / "staging").rglob("*.part")
         with partial.open("r+b") as f:
             f.write(b"corrupt")
         old = sha(partial)
@@ -282,9 +470,9 @@ class Transfer(unittest.TestCase):
         self.assertEqual((run.returncode, run.stderr), (73, b""))
         self.fast()
         self.changes.enter_context(patch.object(imp, "_BLOCK", 16384))
-        part, = (self.work / "staging").rglob("*.part")
+        part, = direct(self.work / "staging").rglob("*.part")
         self.assertEqual(part.stat().st_size, 16384)
-        self.assertEqual(self.transfer()["staged"], str(part))
+        self.assertEqual(direct(Path(self.transfer()["staged"])), part)
 
     def test_short_write_recovery_and_disk_full(self):
         self.fast()
@@ -299,7 +487,7 @@ class Transfer(unittest.TestCase):
 
         with patch.object(imp, "_write", short_write), self.rejected("space"):
             self.transfer()
-        part, = (self.work / "staging").rglob("*.part")
+        part, = direct(self.work / "staging").rglob("*.part")
         self.assertEqual(part.stat().st_size, 1027)
         self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
         self.assertFalse(part.exists())
@@ -310,7 +498,7 @@ class Transfer(unittest.TestCase):
 
         def damage(phase, *_):
             if phase == "commit":
-                part, = (self.work / "staging").rglob("*.part")
+                part, = direct(self.work / "staging").rglob("*.part")
                 stamp = part.stat()
                 with part.open("r+b") as stream:
                     stream.write(b"modified")
@@ -324,7 +512,7 @@ class Transfer(unittest.TestCase):
         self.fast()
 
         def publish(item):
-            marker = Path(item["staged"]).with_suffix(".blocks")
+            marker = direct(Path(item["staged"])).with_suffix(".blocks")
             marker.write_bytes(b"not our proof")
             return marker
 
@@ -343,7 +531,7 @@ class Transfer(unittest.TestCase):
         selected = imp.prepare(str(self.source))
         with patch.object(imp, "_available", side_effect=[10**9, 10**9, 0]), self.rejected("space"):
             self.transfer(selected=selected)
-        partial, = (self.work / "staging").rglob("*.part")
+        partial, = direct(self.work / "staging").rglob("*.part")
         self.assertEqual(partial.stat().st_size, 16384)
         self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
 
@@ -355,7 +543,7 @@ class Transfer(unittest.TestCase):
             with self.rejected("cancelled"):
                 self.transfer(progress=lambda p, n, _: marks.append(p) if n else None,
                               cancelled=lambda: "copy" in marks)
-            active, = [p for p in (self.work / "staging").rglob("*.part")
+            active, = [p for p in direct(self.work / "staging").rglob("*.part")
                        if not p.with_suffix(".part.invalid").exists()]
             if mutation == "source":
                 self.source.write_bytes(self.files["b"].read_bytes())
@@ -445,6 +633,25 @@ class Transfer(unittest.TestCase):
         self.assertEqual(run.returncode, 0)
         with self.rejected("denied"):
             imp.prepare(str(junction / "ok.mp4"))
+        long_link = self.long_copy(340)
+        os.link(direct(long_link), direct(sub / "linked.mp4"))
+        with self.rejected("denied"):
+            imp.prepare(str(long_link))
+        name = "位" * max(1, 260 - units(junction / "a.mp4")) + "a.mp4"
+        direct(sub / name).write_bytes(self.files["a"].read_bytes())
+        with self.rejected("denied"):
+            imp.prepare(str(junction / name))
+        self.fast()
+        with self.deep_work(149) as work:
+            result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                     "New-Item -ItemType Junction -Path staging -Target ../external -ErrorAction Stop"],
+                                    cwd=work, capture_output=True, timeout=10,
+                                    creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0)
+            entries = os.listdir(sub)
+            with self.rejected("denied"):
+                self.transfer(selected=imp.prepare(str(file)))
+            self.assertCountEqual(os.listdir(sub), entries)
 
 
 if __name__ == "__main__":

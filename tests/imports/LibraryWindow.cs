@@ -46,6 +46,21 @@ internal static class LibraryWindow
             " && document.querySelector('input[name=storage]:checked').value==='managed'");
     }
 
+    static Delegate exchange;
+    static int queryCount;
+
+    static R SlowPage<S, R>(string op, string id, S status, string body)
+    {
+        var reply = (R)exchange.DynamicInvoke(op, id, status, body);
+        if (op == "query")
+        {
+            ++queryCount;
+            if (queryCount == 1) System.Threading.Thread.Sleep(18000);
+            if (queryCount == 3) System.Threading.Thread.Sleep(26500);
+        }
+        return reply;
+    }
+
     static async Task Run(bool reopen)
     {
         await Expect("ready", "enabled('importPick') && e('privacyLabel').textContent==='已开启'");
@@ -62,9 +77,17 @@ internal static class LibraryWindow
             field.FieldType != typeof(Func<string>)) throw new InvalidDataException();
         string file = Path.GetFullPath("private/合成 片段.mp4");
         if (!File.Exists(file)) throw new IOException();
-        field.SetValue(controller, new Func<string>(delegate { return ++picks == 1 ? null : file; }));
+        field.SetValue(controller, new Func<string>(delegate {
+            ++picks;
+            if (picks == 1) return null;
+            if (picks == 2) return @"\\?\" + file;
+            return file;
+        }));
         await Click("importPick");
         await Expect("dismissed","enabled('importPick') && e('importTitle').textContent==='已取消'");
+        await Click("importPick");
+        await Expect("invalid path", "enabled('importPick') && e('importTitle').textContent==='导入未完成' && " +
+            "!e('importDialog').open && e('count').textContent==='0 段'");
         await Select();
         await Click("importBack");
         await Expect("unused", "enabled('importPick') && !e('importDialog').open");
@@ -77,15 +100,31 @@ internal static class LibraryWindow
         await Click("importStart");
         await Expect("stored","enabled('importPick') && e('importTitle').textContent==='已导入录像'" +
             " && e('recordings').children.length===1 && e('recordings').textContent.includes('托管副本')");
+        // Delay only delivery of the post-commit list, then click refresh
+        // while the old response is still pending on the same pipe.
+        var wire = controller.GetType().GetField("exchange", Private);
+        exchange = (Delegate)wire.GetValue(controller);
+        var args = wire.FieldType.GetGenericArguments();
+        var slow = typeof(LibraryWindow).GetMethod("SlowPage", BindingFlags.Static | BindingFlags.NonPublic)
+            .MakeGenericMethod(args[2], args[4]);
+        wire.SetValue(controller, Delegate.CreateDelegate(wire.FieldType, slow));
         await Select();
         await Expect("reference","(document.querySelector('input[value=reference]').click(),true)");
         await Click("importStart");
-        await Expect("deduplicated","enabled('importPick') && e('importTitle').textContent.includes('相同内容')" +
-            " && e('recordings').children.length===1 && e('recordings').textContent.includes('托管副本')");
+        await Expect("deduplicated","!enabled('refresh') && e('importTitle').textContent.includes('相同内容')");
+        await Expect("retry", "enabled('refresh') && e('importTitle').textContent.includes('列表未更新')" +
+            " && e('count').hidden && !enabled('importPick')");
         await Click("refresh");
         await Expect("refresh","enabled('importPick') && e('count').textContent==='1 段' && " +
             "!document.body.textContent.includes('private') && e('recordings').textContent.includes('未分析')");
-        if (picks != 5) throw new InvalidOperationException();
+        await Click("refresh");
+        await Expect("slow-list", "enabled('refresh') && e('importTitle').textContent.includes('无法读取录像列表')");
+        await Click("refresh");
+        await Expect("busy-retry", "enabled('refresh') && e('description').textContent.includes('档案正忙')");
+        await Click("refresh");
+        await Expect("recovered", "enabled('importPick') && e('count').textContent==='1 段' && " +
+            "e('recordings').children.length===1 && e('recordings').textContent.includes('托管副本')");
+        if (picks != 6 || queryCount != 4 || exchange == null) throw new InvalidOperationException();
     }
 
     static void Fail(Exception exc)

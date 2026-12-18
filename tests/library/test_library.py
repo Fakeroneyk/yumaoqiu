@@ -1,5 +1,7 @@
 """TEST-109A a02,a04,a06-a10. Private synthetic data and real NTFS commits."""
 from contextlib import chdir, closing
+import ctypes
+from ctypes import wintypes
 import errno
 import hashlib
 import json
@@ -31,9 +33,24 @@ def encode(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
 
 
+def extended(path):
+    # Fixtures and cleanup may themselves cross MAX_PATH. Archive inputs must
+    # still be ordinary absolute DOS paths.
+    return Path("\\\\?\\" + str(path))
+
+
+def handles():
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    count = wintypes.DWORD()
+    if not kernel.GetProcessHandleCount(wintypes.HANDLE(-1), ctypes.byref(count)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return count.value
+
+
 def files(folder):
     # The active writer owns an exclusive byte lock. Verify the identity and
     # length of that file, content for every other file.
+    folder = extended(folder)
     return {str(f.relative_to(folder)): (f.read_bytes() if f.name != "writer.lock"
                                          else (f.stat().st_ino, f.stat().st_size))
             for f in folder.rglob("*") if f.is_file()}
@@ -46,7 +63,8 @@ def active():
 class Library(unittest.TestCase):
     def setUp(self):
         BASE.mkdir(parents=True, exist_ok=True)
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(dir=BASE)))
+        scratch = self.enterContext(tempfile.TemporaryDirectory(dir=extended(BASE)))
+        tmp = Path(scratch.removeprefix("\\\\?\\"))
         self.sources = tmp / "测试 来源"
         self.sources.mkdir()
         self.work = tmp / "临时 档案"
@@ -67,8 +85,8 @@ class Library(unittest.TestCase):
         staged = None
         if mode == "managed":
             dest = self.work / "staging" / sha(uuid4().bytes) / "source.part"
-            dest.parent.mkdir(parents=True)
-            dest.write_bytes(data)
+            extended(dest.parent).mkdir(parents=True)
+            extended(dest).write_bytes(data)
             staged = str(dest)
         return dict(fingerprint=sha(data), name=name, size=len(data), mode=mode,
                     source=str(source), staged=staged)
@@ -241,7 +259,7 @@ class Library(unittest.TestCase):
         prior = receipt.read_bytes()
         receipt.rename(self.work / "retained")
         folder = self.root / "videos" / item["fingerprint"]
-        obj, = folder.rglob("*.json")
+        obj, = extended(folder).rglob("*.json")
         raw = obj.read_bytes()
         obj.write_bytes(b"{}")
         self.db.close()
@@ -281,8 +299,10 @@ class Library(unittest.TestCase):
         def interfere():
             if not list((self.root / "commits").glob(".*.tmp")):
                 return False
-            objects = [*self.root.glob("videos/*/*.json"), *self.work.glob("origins/*/*/*.json"),
-                       *self.root.glob("commits/.*.tmp"), *self.root.glob("receipts/.*.tmp")]
+            objects = [*extended(self.root).glob("videos/*/*.json"),
+                       *extended(self.work).glob("origins/*/*/*.json"),
+                       *extended(self.root).glob("commits/.*.tmp"),
+                       *extended(self.root).glob("receipts/.*.tmp")]
             for obj in objects:
                 attempted.add(obj)
                 with self.assertRaises(PermissionError):
@@ -334,6 +354,131 @@ class Library(unittest.TestCase):
         self.assertTrue(target.exists())
         self.assertEqual(self.commit(item, op=op), found)
         self.assertEqual(self.db.status()[0], 1)
+
+    def test_protect_history_and_directories_across_both_publications_and_repair(self):
+        old = self.item(b"previous")
+        self.commit(old)
+        new = self.item(b"current", "new.mov")
+        commits, receipts = self.root / "commits", self.root / "receipts"
+        videos = self.root / "videos"
+        previous = videos / old["fingerprint"]
+        current = videos / new["fingerprint"]
+        name = "000000000002.json"
+        move = rl_library._move
+        phases = []
+        attempts = []
+
+        def pause(handle, target):
+            if target.name == name:
+                phases.append(target.parent.name)
+                for directory in [videos, previous, current]:
+                    try:
+                        directory.rename(directory.with_name("renamed"))
+                    except PermissionError:
+                        pass
+                    else:
+                        directory.with_name("renamed").rename(directory)
+                        attempts.append((len(phases), directory.name))
+                targets = [self.root / "manifest.json", *commits.glob("*.json"),
+                           *receipts.glob("*.json"), previous / "source.mp4", current / "source.mov",
+                           *previous.glob("*.json"), *current.glob("*.json")]
+                self.assertEqual(len(targets), 9 + int(target.parent == receipts))
+                for path in targets:
+                    try:
+                        with extended(path).open("r+b"):
+                            attempts.append((len(phases), path.name))
+                    except PermissionError:
+                        pass
+                if len(phases) == 2:
+                    raise OSError(errno.ENOSPC, "temporary receipt failure")
+            return move(handle, target)
+
+        with patch.object(rl_library, "_move", pause):
+            self.error("NO_SPACE", self.commit, new, 1)
+            self.assertFalse((receipts / name).exists())
+            self.db.close()
+            self.assertEqual(self.open().status()[0], 2)
+            self.assertTrue((receipts / name).exists())
+        self.assertEqual(phases, ["commits", "receipts", "receipts"])
+        self.assertEqual(attempts, [])
+
+    def test_reader_cannot_use_unprotected_commit_during_receipt_publish(self):
+        reader = self.open()
+        self.assertTrue(reader.status()[1]["readOnly"])
+        move = rl_library._move
+        seen = []
+
+        def pause(handle, target):
+            if target.parent == self.root / "receipts":
+                seen.append(self.error("BUSY", reader.library_rows, self.key, 1, 0, 20))
+            return move(handle, target)
+
+        with patch.object(rl_library, "_move", pause):
+            self.commit(self.item())
+        self.assertEqual(seen, ["busy"])
+        self.assertEqual(len(reader.library_rows(self.key, 1, 0, 20)), 1)
+        self.assertTrue(reader.status()[1]["readOnly"])
+
+    def test_history_over_crt_limit_and_failure_releases_handles(self):
+        commits, receipts = self.root / "commits", self.root / "receipts"
+        parent = sha((commits / "000000000000.json").read_bytes())
+        for rev in range(1, 1031):
+            name = f"{rev:012}.json"
+            state = dict(archive=self.key, format=1, rev=rev, operation="synthetic",
+                         parent=parent, recordings=[])
+            record = encode(dict(state=state, sha256=sha(encode(state))))
+            (commits / name).write_bytes(record)
+            parent = sha(record)
+            (receipts / name).write_bytes(encode(dict(archive=self.key, rev=rev, sha256=parent)))
+        item = self.item(mode="reference")
+        baseline = handles()
+        samples = []
+
+        def cancel_last():
+            if list(commits.glob(".*.tmp")):
+                samples.append(handles())
+                return True
+            return False
+
+        self.error("DENIED", self.commit, item, 1030, None, cancel_last)
+        self.assertLessEqual(handles(), baseline + 2)
+        with (receipts / name).open("r+b"):
+            self.error("BUSY", self.commit, item, 1030)
+        self.assertLessEqual(handles(), baseline + 2)
+        self.assertEqual(self.commit(item, 1030)[0], 1031)
+        self.assertLessEqual(handles(), baseline + 2)
+        self.assertEqual(len(samples), 1)
+        self.assertGreater(samples[0] - baseline, 2048)
+
+    def test_long_local_paths_publish_repair_and_reopen(self):
+        data = b"long-path"
+        work = self.work / ("w" * (229 - len(str(self.work))))
+        work.mkdir()
+        source = self.sources / ("s" * (265 - len(str(self.sources))) + ".mp4")
+        extended(source).write_bytes(data)
+        stage = work / "staging" / ("b" * 64) / (uuid4().hex + ".part")
+        extended(stage.parent).mkdir(parents=True)
+        extended(stage).write_bytes(data)
+        item = dict(mode="managed", source=str(source), name=source.name, size=len(data),
+                    staged=str(stage), fingerprint=sha(data))
+        op = uuid4().hex
+        with chdir(work):
+            with closing(Archive()) as db:
+                key = db.status()[1]["archive"]
+                self.assertEqual(db.library_commit(key, 0, op, "a" * 64, item, active)[0], 1)
+            root = work / "archive"
+            receipt = extended(root / "receipts" / "000000000001.json")
+            expected = receipt.read_bytes()
+            receipt.rename(extended(work / "retained"))
+            with closing(Archive()) as again:
+                self.assertEqual(again.status()[0], 1)
+                self.assertEqual(again.library_rows(key, 1, 0, 1)[0]["name"], source.name)
+                self.assertEqual(receipt.read_bytes(), expected)
+            mapping = work / "origins" / key / sha(data) / (op + ".json")
+            self.assertEqual(json.loads(extended(mapping).read_bytes())["source"], str(source))
+            self.assertEqual(extended(root / "videos" / sha(data) / "source.mp4").read_bytes(), data)
+            self.assertEqual(extended(source).read_bytes(), data)
+            self.assertFalse(extended(stage).exists())
 
     def test_duplicate_wrong_existing_content_and_missing_mapping(self):
         item = self.item()
@@ -458,8 +603,8 @@ def interrupt(stage):
     data = b"fixture"
     source.write_bytes(data)
     staged = work / "staging" / ("c" * 64) / "source.part"
-    staged.parent.mkdir(parents=True)
-    staged.write_bytes(data)
+    extended(staged.parent).mkdir(parents=True)
+    extended(staged).write_bytes(data)
     item = dict(mode="managed", name=source.name, size=len(data), fingerprint=sha(data),
                 source=str(source), staged=str(staged))
     with patch.object(rl_library, "_move", manifest_loss):

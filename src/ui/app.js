@@ -214,7 +214,7 @@
     function fail(hint) {
       clearTimeout(listTimer)
       const list = ['initial','sync','paging'].includes(stage)
-      const canRetry = stage !== 'initial' && stage !== 'sync'
+      const canRetry = stage !== 'initial' && stage !== 'sync' && !(stage === 'paging' && hint === 'timeout')
       const wasSync = stage === 'sync'
       if (dialog.open) dialog.close()
       selection = null

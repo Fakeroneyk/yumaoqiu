@@ -50,7 +50,7 @@ class _Selection:
 
 
 @contextmanager
-def _translate():
+def _translate(*, staging=False):
     try:
         yield
     except files.UnsafePath:
@@ -62,6 +62,8 @@ def _translate():
         if exc.errno == errno.ENOSPC or winerror in (39, 112):
             raise IngestError("NO_SPACE", "space") from None
         if isinstance(exc, FileNotFoundError):
+            if staging:
+                raise IngestError("UNAVAILABLE", "partial") from None
             raise IngestError("MISSING", "missing") from None
         if isinstance(exc, PermissionError):
             raise IngestError("DENIED", "denied") from None
@@ -84,7 +86,7 @@ def _wait(seconds, cancelled):
 
 
 def _available():
-    return min(_SAFE, shutil.disk_usage(Path.cwd()).free)
+    return min(_SAFE, shutil.disk_usage(files.native(Path.cwd())).free)
 
 
 def _canonical(raw):
@@ -94,7 +96,7 @@ def _canonical(raw):
             or len(raw) >= 32768 or _INVALID.search(raw[3:].replace("\\", ""))):
         raise files.UnsafePath
     path = Path(raw)
-    if str(path) != raw or not path.name:
+    if str(path) != raw or not path.name or len(raw.encode("utf-16-le")) // 2 + 4 >= 32767:
         raise files.UnsafePath
     for name in path.parts[1:]:
         if (len(name.encode("utf-16-le")) > 510 or name[-1] in ". "
@@ -132,7 +134,7 @@ def _identity(handle):
 
 
 def _snapshot(path):
-    handle = files._open(str(path), _READ_ATTR, 7, None, files._OPEN_EXISTING,
+    handle = files._open(str(files.native(path)), _READ_ATTR, 7, None, files._OPEN_EXISTING,
                          files._OPEN_REPARSE_POINT | _NO_RECALL, None)
     if handle == files._INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -232,7 +234,7 @@ def _private(path, create):
     # All staged reads and writes use the same exclusive, non-inheritable
     # handle. No open-for-write call ever truncates an existing file.
     access = files._GENERIC_READ | files._GENERIC_WRITE | _DELETE
-    handle = files._open(str(path), access, 0, None, _CREATE_NEW if create else files._OPEN_EXISTING,
+    handle = files._open(str(files.native(path)), access, 0, None, _CREATE_NEW if create else files._OPEN_EXISTING,
                          files._OPEN_REPARSE_POINT | _NO_RECALL, None)
     if handle == files._INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -253,12 +255,12 @@ def _part(selection, stack):
     for directory in (staging, folder):
         # mkdir(exist_ok=True) would call is_dir and follow a planted link.
         try:
-            directory.mkdir()
+            files.native(directory).mkdir()
         except FileExistsError:
             pass
         if _pin(directory, stack).flags & _REJECT:
             raise files.UnsafePath
-    names = set(os.listdir(folder))
+    names = set(os.listdir(files.native(folder)))
     parts = [name for name in names if re.fullmatch(r"[0-9a-f]{32}\.part", name)
              and name + ".invalid" not in names]
     if len(parts) > 1:
@@ -352,7 +354,7 @@ def _managed(selection, source, stack, cancelled, progress):
     proof_path = path.with_suffix(".blocks")
     if fresh:
         _check_space(selection.size)
-    elif proof_path.name not in os.listdir(path.parent):
+    elif proof_path.name not in os.listdir(files.native(path.parent)):
         _mark_invalid(path)
     digest = hashlib.sha256()
     source.seek(0)
@@ -414,15 +416,18 @@ def ingest(selection, mode, cancelled, progress, publish):
             source = _stable(selection, cancelled, progress, stack)
             staged = None
             if mode == "managed":
-                staged, fingerprint, stamp, proof_id, proof_hash = _managed(
-                    selection, source, stack, cancelled, progress)
+                with _translate(staging=True):
+                    staged, fingerprint, stamp, proof_id, proof_hash = _managed(
+                        selection, source, stack, cancelled, progress)
             else:
                 fingerprint = _digest(source, selection.size, cancelled, progress, "hash")
             progress("commit", 0, 0)
             _stop(cancelled)
             _unchanged(selection, source)
-            if staged and _snapshot(staged) != stamp:
-                _mark_invalid(staged)
+            if staged:
+                with _translate(staging=True):
+                    if _snapshot(staged) != stamp:
+                        _mark_invalid(staged)
             item = dict(name=selection.name, size=selection.size, mode=mode, fingerprint=fingerprint,
                         source=str(selection.path), staged=str(staged) if staged else None)
         # A failed publication must propagate as-is. Never retry from here.

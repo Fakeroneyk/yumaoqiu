@@ -1,0 +1,116 @@
+{
+  "task": "TASK-109A",
+  "date": "2026-12-19",
+  "scope": "开发自测与静态核查，不含独立验收",
+  "build": "114ee95d6966",
+  "manifest": "5b3fcee2097a543fed0ec527a2c8a16eb0e83e86f51ad811c2127d7f04ee9897",
+  "entry": "d0ec87c7b91ffd88d61f8b2afdd0b100a42abe383ad3a828baec41412305905a",
+  "artifacts": {
+    "suite": {
+      "record": "m0-runs/tmppso74vwc",
+      "sha256": "790e4170d3c621ed42b3d4a472deeac2469f89cb94c93bf9463f8127775156ec",
+      "sources": 34,
+      "scripts": 56,
+      "exit_zero": 21,
+      "desktop": false,
+      "skipped_subtests": {
+        "privacy-state": 2,
+        "launch": 7,
+        "ingest": 1
+      }
+    },
+    "wire": {
+      "record": "109a-control/wire-8sk_uzt1",
+      "sha256": "00ad62ddc58f25ba1fb881602341ce7631c0e4ca14ae786e3e07a45384ff33c5",
+      "cases": [
+        {
+          "state": "cancelled",
+          "mode": "managed",
+          "phases": [
+            "waiting"
+          ],
+          "seconds": 0.172
+        },
+        {
+          "state": "added",
+          "mode": "managed",
+          "phases": [
+            "waiting",
+            "probe",
+            "commit"
+          ],
+          "seconds": 7.015
+        },
+        {
+          "state": "duplicate",
+          "mode": "reference",
+          "phases": [
+            "waiting",
+            "probe",
+            "commit"
+          ],
+          "seconds": 6.515
+        },
+        {
+          "state": "added",
+          "mode": "reference",
+          "phases": [
+            "waiting",
+            "probe",
+            "commit"
+          ],
+          "seconds": 6.531
+        }
+      ]
+    },
+    "hidden_window": {
+      "record": "109a-control/window-0d8i3bpk",
+      "sha256": "219828d55042dae3453565eb40ab5458f7c39f278895f67cb21cb356ee33e8c3",
+      "list_delays_ms": [
+        18000,
+        26500
+      ],
+      "selector": "synthetic-return",
+      "results": [
+        {
+          "action": "import",
+          "code": 0,
+          "passed": true
+        },
+        {
+          "action": "reopen",
+          "code": 0,
+          "passed": true
+        }
+      ]
+    },
+    "native_picker": {
+      "record": "109a-picker/ui-wemmxjzc",
+      "sha256": "cf3db5da90aaf0fd4f28cb2e74cf218cc47e5b9b4424c6c07e6afabaac5929ff",
+      "passed": [
+        "esc",
+        "cancel",
+        "cancel-load",
+        "enter",
+        "list",
+        "keys",
+        "edited",
+        "retry",
+        "259",
+        "260",
+        "261",
+        "515"
+      ]
+    },
+    "desktop_fixture": {
+      "record": "109a-real/fixture-x9b77j73",
+      "sha256": "b9dde90018c009896d54ff4fcbcb74f23d4135b72ec6c703a325029363267563",
+      "actions": 7,
+      "driver": {
+        "Footage.cs": "b8459491c174cd6abacc50cae1dd321adb8b6a7b377708b64ac6aa8ecb6eac8b",
+        "desktop.py": "421ebcd6e250f151e8c8d16275e64314b0cb487f20bbe1c73bb841e923269b30"
+      },
+      "selector": "隐藏同包原生窗口，测试驱动输入本机合成文件路径"
+    }
+  }
+}

@@ -58,7 +58,26 @@ internal static partial class DesktopProtocol
 
     internal static string SelectionBody(string file)
     {
-        return "{\"path\":\"" + Convert.ToBase64String(StrictUtf8.GetBytes(file)) + "\"}";
+        // This is the host-to-core envelope boundary. Never resolve, normalize
+        // or ask the filesystem about an untrusted picker result here.
+        if (file == null || file.Length >= 32768 || !Regex.IsMatch(file, @"\A[A-Za-z]:\\"))
+            throw new InvalidDataException();
+        var invalid = Path.GetInvalidFileNameChars();
+        foreach (string part in file.Substring(3).Split('\\'))
+        {
+            if (part.Length == 0 || part.Length > 255 || part.IndexOfAny(invalid) != -1 ||
+                part.EndsWith(" ", StringComparison.Ordinal) || part.EndsWith(".", StringComparison.Ordinal) ||
+                Regex.IsMatch(part, @"[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]") ||
+                Regex.IsMatch(part.Split('.')[0].TrimEnd(' '),
+                    @"\A(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])\z",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                throw new InvalidDataException();
+        }
+        string encoded;
+        try { encoded = Convert.ToBase64String(StrictUtf8.GetBytes(file)); }
+        catch (EncoderFallbackException) { throw new InvalidDataException(); }
+        if (encoded.Length > 43700) throw new InvalidDataException();
+        return "{\"path\":\"" + encoded + "\"}";
     }
 
     internal static LibraryReply ReadLibrary(Stream stream, string id, string op)

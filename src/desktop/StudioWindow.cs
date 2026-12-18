@@ -48,7 +48,7 @@ internal sealed class StudioWindow : Form
     BrowserSlot slot;
     PrivacySession privacy;
     ImportController imports;
-    long nextPrivacyCheck;
+    long nextPrivacyCheck, refreshDeadline;
     bool archiveAvailable, refreshQueued;
     StatusReply previous;
     string failure;
@@ -104,6 +104,16 @@ internal sealed class StudioWindow : Form
             {
                 refreshQueued = false;
                 RefreshArchive();
+            }
+            else if (refreshQueued && elapsed.ElapsedMilliseconds >= refreshDeadline)
+            {
+                // A delayed list still owns the pipe. A refresh must not hang
+                // indefinitely, or open a second writer to the same archive.
+                refreshQueued = false;
+                if (privacy != null) privacy.OnRefresh();
+                if (Trusted()) view.CoreWebView2.PostWebMessageAsJson(
+                    "{\"id\":\"" + Guid.NewGuid().ToString("N") +
+                    "\",\"ok\":false,\"error\":\"BUSY\",\"retry\":true,\"hint\":\"busy\"}");
             }
             else if (privacy != null && elapsed.ElapsedMilliseconds >= nextPrivacyCheck)
             {
@@ -253,13 +263,15 @@ internal sealed class StudioWindow : Form
         {
             if (ready && privacy != null)
             {
-                if (requestDeadline != 0 && message == "privacy.set:off") privacy.Poll(true);
+                if ((requestDeadline != 0 || (imports != null && imports.Listing)) &&
+                    message == "privacy.set:off") privacy.Poll(true);
                 else privacy.Handle(message);
             }
             return;
         }
         if (imports != null && imports.Busy)
         {
+            if (!refreshQueued) refreshDeadline = elapsed.ElapsedMilliseconds + 8000;
             refreshQueued = true;
             return;
         }

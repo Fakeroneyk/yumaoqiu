@@ -148,6 +148,7 @@ class ImportSession:
         self.stop = Event()
         self.lock = Lock()
         self.last = None
+        self.terminal = None
         self.closed = False
 
     @property
@@ -215,7 +216,7 @@ class ImportSession:
             elif isinstance(exc, _Cancelled) or (answer["hint"] == "cancelled" and self.stop.is_set()):
                 answer = _ok(key, rev, dict(state="cancelled"))
         with self.lock:
-            self.last = answer
+            self.terminal = answer
 
     def _poll(self, req):
         key, target = req["id"], req["body"]["operation"]
@@ -231,7 +232,10 @@ class ImportSession:
         if cancel:
             self.stop.set()
         with self.lock:
-            return dict(self.last, id=key)
+            # Publishing a terminal reply also promises that the next query
+            # can run. A worker may still be unwinding after storing its answer.
+            answer = self.last if self.busy else self.terminal
+            return dict(answer, id=key)
 
     def _query(self, key, rev, status, offset):
         rows = self.archive.library_rows(status["archive"], rev, offset, 20)
@@ -291,6 +295,7 @@ class ImportSession:
                 return error(key, "DENIED")
             self.issued.add(key)
             self.job = req
+            self.terminal = None
             self.stop = Event()
             self._progress("waiting", 0, 0)
             self.worker = Thread(target=self._run, args=(grant.selection, request_hash))

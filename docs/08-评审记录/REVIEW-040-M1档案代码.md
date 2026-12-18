@@ -50,3 +50,43 @@ python -I -B -X utf8 -W error .local/review-040/rerun.py
 |repair.py · 87bcddeb87ffb63f|repair-_h1m18g0/result.json · `f7ffa3752e5866c740e966605dcf3e51f88d7d3d3e54b82f8d597f2fddf7b13f`|
 |chain.py · cab064566e6e29eb|chain-p22xqk2i/result.json · `b1af7efe5b71803e81562e6ca6962c69a371d51d735716215ca441fdf7f2f268`|
 |rerun.py · 41e86429db571270|suite-3v18l7we/result.json · `62e164ab2070fa2b10e77e3c4037fe6da4335c7df575d0697273d261c0106677`|
+
+## 第二包独立复审
+
+2026-12-19 · review_archive_m1 · **同意候选 114ee95d6966 的档案与命令代码进入集成。** 首包的驳回结论保留。BUG-076 的 22 个原失败场景均已阻止写入。BUG-077 复验覆盖档案侧长路径，BUG-080 四类终态和紧随的查询符合预期。BUG-066、067、070、073 在本次数据和命令层复核范围内通过。完整导入链、窗口、原片和独立 QA 仍由后续环节验证。
+
+### 输入与代码
+
+新证据只在 `.local/review-040/b/`。清单 SHA-256 为 `5b3fcee2097a543fed0ec527a2c8a16eb0e83e86f51ad811c2127d7f04ee9897`，主程序前缀 `d0ec87c7b91ffd88`。核实包内 27 个文件和文件集合、34 个构建输入、56 个测试输入、开发记录 tmppso74vwc 和所列 21 份日志。首轮三个审查脚本逐字节核对，直接复制到 b 下，以第二包源码副本重跑。pin-3b_31wlw、pin-8xty0qr8 运行前后以及链接测试后的 pin-jq3dlrb0 均得到相同核验结果。各自 before.json、after.json 摘要均为 `62f4fa4628956add805db4d10017bc500e278067099bb80235efeb864ce7146d`。
+
+- [rl_archive.py](../../src/core/rl_archive.py) 第 66、149、247 行和 [rl_library.py](../../src/core/rl_library.py) 第 226、294 行在读取前取得身份保护。历史依赖的 Win32 句柄和已改名的新清单均持有到回执生效。补记经过同一历史核验。退出资源栈时释放。
+- [rl_files.py](../../src/core/rl_files.py) 第 51 行按 UTF-16 单元计数，已校验的普通绝对路径只在调用文件 API 时转为扩展表示。来源映射保持选择时的普通路径。
+- [rl_imports.py](../../src/core/rl_imports.py) 第 219、237、298 行分别保存终态、在线程停止后交付、在新任务开始时清空。后台线程仍存活时只交付进度。
+
+### 复跑结果
+
+|证据及结果文件 SHA-256|独立观测|
+|---|---|
+|chain-2jhb74lq/result.json · `c034a921eddab2bda8b33216baf726bf780b70c8cfd7419a2860e9e8384878ce`|34/34，退出 0。清单、正常回执、补记三个阶段分别 12/12、12/12、10/10。31 次写入均被拒，三处对照正常。全部重开为修订 2，托管摘要相符。|
+|repair-tmf0d8gq/result.json · `1f30fdfce2fcdc9dcb70bceece45d57d4a2b0ee44f1d63ab7b95ced5c40f29d1`|4/4，退出 0。首次回执改名注入 ENOSPC，补记前的三次等长改写都被拒。对照及三个干扰场景均为两次回执尝试，最终只增加一条录像，重开修订 1。|
+|suite-tyqxd3ij/result.json · `ee19eafcc45fbee097cfdbdf1cd65a6bf0065166e8247b8c76ec41b134974ddc`|长短目录各 29/29，服务 10/10，均退出 0。三个进程中断点均到达并按预期重开。含合成 1030 代历史，取消点保护句柄增量超过 2048 个，取消、占用及成功后回到基线加 2 以内。|
+|extra-h3h4l8ar/passes.json · `607c502c6363807fd692ed645718186c6157b4178052ab1f2c941ffc963a0580`|独立追加 8 组通过，退出 0。六组长路径、同一命令会话的四个连续终态与双读者、异常后的句柄和回执恢复，见下文。|
+|snapshot/.local/109a-library/links-t8lm5g9v/result.json · `ae4ac70af51f02dc8de458b8a0c364da20bc5c34bed919dddb1869146c477740`|沙箱首轮 links-9sdv0sm8 在创建硬链接时收到 WinError 5，退出 1，未计入通过。获准以本机权限在新隔离目录运行同一脚本后 5/5，退出 0。暂存件及托管目标硬链接、录像目录、映射与暂存目录联接均拒绝，合成源未变。|
+
+**独立追加验证。** 按 UTF-16 单元配对测试工作区与来源长度 140/258、141/259、146/260、147/261、149/515、230/535，含中文、空格及补充平面字符。使用真实 prepare，每组都从引用升级托管，再以引用重复，预期保持托管。检查旧修订拒绝、同号异载荷冲突、原操作重放、移出尾代回执后重开、回执逐字节恢复和原路径映射。最深元数据路径达 380 个单元，原件文件标识与内容未变。
+
+用一个真实档案和两个只读实例，在发布前可读上一代，清单改名后回执生效前同时查新代均得 BUSY，完成后可见新修订。写者退出并重开，两名旧读者仍拒写。命令层使用实际选片准备和合成传输回调，先后得到 added、duplicate、cancelled、NO_SPACE。每次把线程停在写入最终答复和退出之间，进度与取消都仍回复 running。线程退出后立即查列表成功，四次修订依次为 1、2、2、2。迟到的旧操作取消被拒，重开后按首次操作重放仍返回当时结果。
+
+另用同一托管身份的 12 次历史提交，最终取消点的进程句柄数从 180 到 221。末代回执被占用时连续 4 次返回 BUSY，移出回执并等长破坏托管件后连续 4 次拒绝且未补记。恢复字节后补记与原回执一致，随后成功追加至第 13 代，再查 8 次，句柄数回到 180。
+
+### 复现与限制
+
+在输入与本次记录相符的项目根使用 Python 3.12.14。preflight.py 摘要前缀为 `9629f3710e80704a`，additional.py 为 `179f842d01886e80`。最后一项需本机允许建立合成硬链接和目录联接。
+
+```powershell
+python -I -B -X utf8 -W error .local/review-040/b/preflight.py repair chain rerun
+python -I -B -X utf8 -W error .local/review-040/b/preflight.py additional
+python -I -B -X utf8 -W error .local/review-040/b/snapshot/tests/library/check_links.py
+```
+
+上述执行限于受审源码副本与合成字节。正常刷新对已有回执的托管件只核对长度，不能检出扫描之前发生的所有等长改写。后续实际使用仍需重新验证全文。句柄峰值与历史规模相关，本轮未验证长期大库性能、物理掉电或系统级离线改写。未运行实包、原片或收费服务。

@@ -94,6 +94,8 @@ def main():
     ])
     if flags.desktop:
         checks.append(('import-window', [*ISOLATED,'-W','error','tests/imports/window.py'],{}))
+        checks.append(('native-picker', [*ISOLATED,'-W','error','tests/imports/picker.py',
+                                        '--build',key,'--manifest',report['manifest']],{}))
         checks.append(('library-links', [*ISOLATED,'-W','error','tests/library/check_links.py'],{}))
         checks.append(('flow-native', [*ISOLATED,'tests/requests/flow.py','--build',key,
                                         '--manifest-sha256',report['manifest']],{}))

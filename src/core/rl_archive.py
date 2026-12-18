@@ -1,5 +1,5 @@
 """One Windows writer. Reads legacy snapshots and publishes immutable import deltas."""
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import re
@@ -28,7 +28,7 @@ def _initialize(root):
     # Publish the complete directory in one same-volume Windows rename.
     # A crash before publication leaves only unreferenced bootstrap files.
     stage = root.with_name(f".archive-{uuid4().hex}.new")
-    stage.mkdir()
+    files.native(stage).mkdir()
     with files.pin(stage):
         archive = uuid4().hex
         manifest = _encode({"archive": archive, "format": 1})
@@ -39,20 +39,20 @@ def _initialize(root):
         first = _encode({"state": state, "sha256": _digest(_encode(state))})
         for kind, data in (("commits", first), ("receipts", _receipt(archive, 0, _digest(first)))):
             folder = stage / kind
-            folder.mkdir()
+            files.native(folder).mkdir()
             with files.pin(folder):
                 _write_new(folder / "000000000000.json", data)
     try:
-        stage.rename(root)
+        files.native(stage).rename(files.native(root))
     except (FileExistsError, PermissionError):
         # A concurrent first launch may have published first. Only open the winner.
         # Never replace its archive or try to clean up ambiguous data.
-        root.lstat()
+        files.native(root).lstat()
 
 
 def _names(directory):
     result = []
-    for name in os.listdir(directory):
+    for name in os.listdir(files.native(directory)):
         if not _TEMP.fullmatch(name):
             _require(_NAME.fullmatch(name))
             result.append(name)
@@ -62,7 +62,26 @@ def _names(directory):
     return result
 
 
-def _check_revision(envelope, archive, rev, parent, catalog, previous_count, verify_copy):
+@contextmanager
+def _history():
+    # Keep the validated chain stable across both renames. Raw Win32 handles
+    # avoid exhausting the CRT descriptor table on long histories. Short-lived
+    # streams may reopen each path for reads only after its identity is pinned.
+    handles = {}
+
+    def protect(path, *, directory=False):
+        if path not in handles:
+            handles[path] = files._acquire(path, directory=directory)
+        return path
+
+    try:
+        yield protect
+    finally:
+        while handles:
+            files._close(handles.popitem()[1])
+
+
+def _check_revision(envelope, archive, rev, parent, catalog, previous_count, verify_copy, protect):
     _require(envelope.keys() == {"state", "sha256"})
     state = envelope["state"]
     _require(isinstance(state, dict) and {"format", "archive", "rev", "parent"} <= state.keys())
@@ -71,7 +90,7 @@ def _check_revision(envelope, archive, rev, parent, catalog, previous_count, ver
     _require(type(state["format"]) is int)
     if state["format"] == 2:
         _require(rev > 0 and previous_count == len(catalog.rows))
-        catalog.apply(state, verify_copy)
+        catalog.apply(state, verify_copy, protect)
         return len(catalog.rows)
     _require(state["format"] == 1 and not catalog.operations)
     _require(state.keys() == {"format", "archive", "rev", "operation", "recordings", "parent"})
@@ -109,7 +128,7 @@ class Archive:
                     pins.enter_context(files.pin(part))
             pins.enter_context(files.pin(work))
             try:
-                root.lstat()
+                files.native(root).lstat()
             except FileNotFoundError:
                 _initialize(root)
             pins.enter_context(files.pin(root))
@@ -124,16 +143,20 @@ class Archive:
             return rev, info
 
     def _scan(self):
+        with ExitStack() as pins:
+            return self._replay(pins)
+
+    def _replay(self, pins):
         _require(not self._closed)
         if self._writer is None:
             self._open()
+        protect = pins.enter_context(_history())
         root = self._root
-        layout = set(os.listdir(root))
+        layout = set(os.listdir(files.native(root)))
         _require(layout == _LAYOUT or layout == _LAYOUT | {"videos"})
         if "videos" in layout:
-            with files.pin(root / "videos"):
-                pass
-        meta, parent = _read_json(root / "manifest.json")
+            protect(root / "videos", directory=True)
+        meta, parent = _read_json(protect(root / "manifest.json"))
         _require(meta.keys() == {"archive", "format"})
         _require(type(meta["format"]) is int and meta["format"] == 1)
         archive = meta["archive"]
@@ -150,15 +173,15 @@ class Archive:
         catalog = Catalog(root)
         count = 0
         for rev, name in enumerate(commits):
-            row, digest = _read_json(root / "commits" / name)
+            row, digest = _read_json(protect(root / "commits" / name))
             count = _check_revision(row, archive, rev, parent, catalog, count,
-                                    verify_copy=rev >= len(receipts))
+                                    verify_copy=rev >= len(receipts), protect=protect)
             if self._last and self._last[0] == rev:
                 _require(digest == self._last[1])
             receipt = _receipt(archive, rev, digest)
             target = root / "receipts" / name
             if rev < len(receipts):
-                _require(files.read(target, len(receipt)) == receipt)
+                _require(files.read(protect(target), len(receipt)) == receipt)
             elif self._writer:
                 # Only a fully validated final commit with a missing receipt is repairable.
                 temp = target.with_name(f".{uuid4().hex}.tmp")
@@ -218,11 +241,11 @@ class Archive:
             _write_new(pending, data)
             receipt = _receipt(archive, next_rev, digest)
             _write_new(proof, receipt)
-            # Both objects remain write-protected through verification. Publish
-            # the inner one first. Only a missing receipt is recoverable.
+            # Keep the old chain and the newly renamed commit locked until the
+            # receipt is published. Only a missing final receipt is recoverable.
             with publishing(proof, receipts / name, receipt):
-                with publishing(pending, commits / name, data):
-                    _require(self._scan()[0] == rev)
+                with publishing(pending, commits / name, data, retain=pins):
+                    _require(self._replay(pins)[0] == rev)
                     check_cancel(cancelled)
                 self._last = next_rev, digest
             return next_rev, result

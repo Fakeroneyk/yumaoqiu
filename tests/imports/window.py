@@ -1,4 +1,4 @@
-"""Exercise hidden packaged StudioWindow with a local synthetic picker result."""
+"""Exercise the hidden packaged window with synthetic picker and late list delivery."""
 import json
 import os
 from pathlib import Path
@@ -24,7 +24,7 @@ def main():
     base = Path(tempfile.mkdtemp(prefix="window-",dir=TEMP))
     print(base.relative_to(ROOT),flush=True)
     evidence = dict(build=meta["build"], manifest=sha(bundle/"bundle.json"), script=sha(Path(__file__)),
-                    fixture=sha(Path(__file__).with_name("LibraryWindow.cs")), selector="synthetic-return",
+                    fixture=sha(Path(__file__).with_name("LibraryWindow.cs")), selector="synthetic-return", list_delays_ms=[18000,26500],
                     status="started", runs=[])
     client = base/"client"
     client.mkdir()
@@ -50,7 +50,7 @@ def main():
         for action in ("import","reopen"):
             r = subprocess.run([client/"Window.exe",bundle/"RallyLens.exe",action],cwd=base,env=env,
                                stdin=subprocess.DEVNULL,capture_output=True,
-                               timeout=95,creationflags=subprocess.CREATE_NO_WINDOW)
+                               timeout=125,creationflags=subprocess.CREATE_NO_WINDOW)
             ok = r.returncode == 0 and not r.stderr and r.stdout.strip()==b"PASS "+action.encode("ascii")
             evidence["runs"].append(dict(action=action,code=r.returncode,passed=ok))
             print(action,r.returncode, r.stderr.decode("ascii","replace")[:110],flush=True)

@@ -5,6 +5,8 @@ from ctypes import wintypes as w
 import errno
 import msvcrt
 import os
+from pathlib import Path
+import re
 import stat
 
 
@@ -46,6 +48,23 @@ _SHARE_WRITE = 2
 _DRIVE_FIXED = 3
 
 
+def native(path):
+    """Translate only canonical DOS paths at I/O boundaries, never grant access.
+
+    The caller checks the volume, scope and parents separately. Keeping this
+    prefix out of logical paths preserves identity, ancestry and stored names.
+    """
+    path = Path(path)
+    raw = str(path)
+    if (not re.match(r"^[A-Za-z]:\\", raw) or ":" in raw[2:]
+            or any(part.endswith((".", " ")) for part in path.parts[1:])):
+        raise UnsafePath
+    units = len(raw.encode("utf-16le")) // 2
+    if units + 4 >= 32767:
+        raise UnsafePath
+    return Path("\\\\?\\" + raw) if units >= 240 else path
+
+
 def require_local(work):
     # Reject UNC paths before any metadata lookup. The host owns directory selection.
     if len(work.drive) != 2 or work.drive[1] != ":" or _type(work.anchor) != _DRIVE_FIXED:
@@ -68,7 +87,7 @@ def _acquire(path, *, directory=False, writable=False):
         access |= _GENERIC_WRITE
     if directory or writable:
         share |= _SHARE_WRITE
-    handle = _open(str(path), access, share, None, _OPEN_EXISTING, flags, None)
+    handle = _open(str(native(path)), access, share, None, _OPEN_EXISTING, flags, None)
     if handle == _INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
     try:

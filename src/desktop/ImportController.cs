@@ -1,58 +1,7 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows.Forms;
-
-internal static class NativePicker
-{
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    struct Picker
-    {
-        internal int Size;
-        internal IntPtr Owner, Instance;
-        internal string Filter;
-        internal IntPtr FilterBuffer;
-        internal int BufferSize, Index;
-        internal IntPtr File;
-        internal int Length;
-        internal IntPtr Filename;
-        internal int FilenameLength;
-        internal string Folder, Title;
-        internal int Flags;
-        internal ushort Offset, Extension;
-        internal IntPtr DefaultExtension, Data, Hook, Template, Reserved;
-        internal int Extra, FlagsEx;
-    }
-
-    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)]
-    static extern bool GetOpenFileName(ref Picker picker);
-
-    [DllImport("comdlg32.dll")]
-    static extern int CommDlgExtendedError();
-
-    internal static string Choose(Form owner)
-    {
-        const int NoRecent = 0x02000000, NoDereference = 0x00100000, Explorer = 0x00080000;
-        const int NoNetworkButton = 0x20000, Existing = 0x1800, KeepDirectory = 8, HideReadOnly = 4;
-        var input = new Picker {
-            Size = Marshal.SizeOf(typeof(Picker)), Owner = owner.Handle,
-            Filter = "本机录像 (*.mp4, *.mov)\0*.mp4;*.mov\0\0", Index = 1,
-            Length = 32768, Title = "选择要导入的本机录像",
-            Flags = NoRecent | NoDereference | Explorer | NoNetworkButton | Existing | KeepDirectory | HideReadOnly
-        };
-        input.File = Marshal.AllocHGlobal(input.Length * 2);
-        try
-        {
-            Marshal.WriteInt16(input.File, 0);
-            if (GetOpenFileName(ref input)) return Marshal.PtrToStringUni(input.File);
-            if (CommDlgExtendedError() != 0) throw new IOException();
-            return null;
-        }
-        finally { Marshal.FreeHGlobal(input.File); }
-    }
-}
 
 // All state changes are on the WinForms thread. The core owns the long-running
 // worker. Only one bounded pipe exchange is outstanding at a time.
@@ -82,6 +31,7 @@ internal sealed class ImportController
         this.channelFailed = channelFailed;
     }
 
+    internal bool Listing { get; private set; }
     internal bool Busy { get { return transferring || ticket != null; } }
 
     static string NewId() { return Guid.NewGuid().ToString("N"); }
@@ -110,7 +60,25 @@ internal sealed class ImportController
 
     async Task Page(int next)
     {
-        var r = await Call("query", NewId(), "{\"offset\":" + N(next) + "}");
+        // List delivery is recoverable. Drain the same pipe before a queued
+        // refresh, keeping the archive lease and ignoring the late page.
+        string body = "{\"offset\":" + N(next) + "}";
+        LibraryReply r;
+        Listing = true;
+        try
+        {
+            var query = Task.Run(() => exchange("query", NewId(), archive, body));
+            if (await Task.WhenAny(query, Task.Delay(14500)) != query)
+            {
+                listed = false;
+                Notify(new LibraryReply { State = "failed", Hint = "timeout" });
+                await query;
+                return;
+            }
+            r = await query;
+            if (!active()) return;
+        }
+        finally { Listing = false; }
         if (r.State == "failed") { Notify(r); return; }
         if (r.Count != archive.RecordingCount || r.Revision != archive.Revision || next != r.Offset)
             throw new InvalidDataException();
@@ -194,7 +162,7 @@ internal sealed class ImportController
         }
         string body;
         try { body = DesktopProtocol.SelectionBody(file); }
-        catch (EncoderFallbackException)
+        catch (InvalidDataException)
         {
             Notify(new LibraryReply { State = "failed", Hint = "invalid" });
             return;

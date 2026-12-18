@@ -178,6 +178,41 @@ class Service(unittest.TestCase):
             self.assertEqual(self.call(begin())["result"]["state"], "added")
             self.assertEqual(self.archive.rev, 1)
 
+    def test_terminal_reply_means_next_query_can_run(self):
+        # Pause between storing a terminal result and Thread.is_alive() turning false.
+        stored, release = Event(), Event()
+        run = self.session._run
+
+        def delayed_return(*args):
+            run(*args)
+            stored.set()
+            release.wait(4)
+
+        with patch.object(self.session, "_run", side_effect=delayed_return):
+            self.choose()
+            self.call(begin())
+            self.resume.set()
+            try:
+                self.assertTrue(stored.wait(3))
+                for op in ("progress", "cancel"):
+                    reply = self.call(action(op))
+                    self.assertEqual(reply["result"]["state"], "running")
+            finally:
+                release.set()
+            self.assertEqual(self.finish()["result"]["state"], "added")
+            self.assertTrue(self.call(message("query", dict(offset=0), rev=1))["ok"])
+
+    def test_long_local_file_boundary_after_authorization(self):
+        import rl_files as files
+        for count in (239, 240, 259, 260, 398):
+            long = Path("D:/")/("测"*170)/("x"*(count-176)+"🏸")
+            self.assertEqual(len(str(long).encode("utf-16le")), count*2)
+            self.assertEqual(str(files.native(long)), ("\\\\?\\" if count >= 240 else "")+str(long))
+        for bad in (r"\\server\share\test", r"\\?\C:\test", "C:relative", r"C:\a\..\b",
+                    r"C:\test:ads", r"C:\bad.\test", r"C:\bad \test"):
+            with self.subTest(bad=bad), self.assertRaises(files.UnsafePath):
+                files.native(Path(bad))
+
     def test_sanitized_background_failure(self):
         with patch.object(self.archive, "library_commit", side_effect=OSError("D:\\private")):
             self.choose()

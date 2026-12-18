@@ -198,6 +198,22 @@ internal static class Unit
         foreach (string action in new[] { "library.pick:D:\\x", "library.import", "library.prepare",
             "library.query", "library.cancel:x", "library.progress", "library.import:managed\n" })
             Check(!DesktopProtocol.Accepts(origin, origin, action));
+        string local = @"D:\双打 录像\第 1 场.mp4";
+        Check(DesktopProtocol.SelectionBody(local) ==
+            "{\"path\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(local)) + "\"}");
+        // 32,775 UTF-8 bytes encode to exactly 43,700 Base64 characters.
+        var limit = new StringBuilder(@"C:\");
+        for (int n = 0; n < 128; ++n) limit.Append(new string('a', 253)).Append('\\');
+        limit.Append(new string('球', 85)).Append("a.mp4");
+        Check(Encoding.UTF8.GetByteCount(limit.ToString()) == 32775);
+        Check(DesktopProtocol.SelectionBody(limit.ToString()).Length == 43711);
+        foreach (string bad in new[] { null, "", @"\\?\C:\x.mp4", @"\\host\share\x.mov",
+            @"C:clip.mp4", @"C:\", @"C:\..\x.mp4", @"C:\.\x.mp4", @"C:\\x.mp4",
+            @"C:\x:y.mp4", @"C:\x.mp4.", @"C:\folder \x.mp4", @"C:/x.mp4",
+            @"C:\NUL.mp4", @"C:\lpt¹.xyz\x.mp4", "C:\\x\u001f.mp4", "C:\\x\u202e.mp4",
+            "C:\\x\ud800.mp4", @"C:\" + new string('x', 252) + ".mp4",
+            limit.ToString().Replace("a.mp4", "aa.mp4") })
+            Reject(delegate { DesktopProtocol.SelectionBody(bad); });
         string header = "{\"id\":\"" + A + "\",\"ok\":true,\"rev\":2,\"result\":";
         string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes("挑球.mp4"));
         string file = "{\"name\":\"" + encoded + "\",\"size\":4194304101,\"free\":5251257665}";
@@ -230,10 +246,40 @@ internal static class Unit
         Reject(delegate { Library("query", err.Replace("false,\"hint", "true,\"hint")); });
     }
 
-    public static int Main()
+    static void PickerTests(bool disk)
+    {
+        foreach (string raw in new[] { @"\\server\share\x.mp4", @"\\?\C:\x.mp4",
+            @"C:\..\x.mp4", @"C:\folder\bad:ads", @"C:\con", @"C:/bad", @"C:\\x", "x", @"C:" })
+            Reject(delegate { PickerFiles.CheckPath(raw); });
+        Check(PickerFiles.CheckPath(@"D:\") == @"D:\");
+        Check(PickerFiles.CheckPath(@"C:\a b\录像\") == @"C:\a b\录像");
+        Check(!PickerFiles.LocalDevice(@"\Device\Mup\share"));
+        Check(!PickerFiles.LocalDevice(@"\??\C:\alias"));
+        Check(PickerFiles.LocalDevice(@"\Device\HarddiskVolume12"));
+        if (!disk) return;
+        var folder = Directory.CreateDirectory("picker");
+        Directory.CreateDirectory("picker/第一场");
+        File.WriteAllText("picker/隔离 片段.MP4", "test");
+        File.WriteAllText("picker/movie.MOV", "test");
+        File.WriteAllText("picker/ignored.txt", "test");
+        File.WriteAllText("picker/link.lnk", "test");
+        string path = folder.FullName;
+        var page = PickerFiles.Read(path, CancellationToken.None);
+        Check(!page.File && page.Entries.Count == 3);
+        Check(page.Entries[0].Folder && page.Entries[0].Name == "第一场");
+        Check(PickerFiles.Read(path + @"\隔离 片段.MP4", CancellationToken.None).File);
+        Reject(delegate { PickerFiles.Read(path + @"\link.lnk", CancellationToken.None); });
+        try { PickerFiles.Read(path, new CancellationToken(true)); throw new Exception("ignored cancellation"); }
+        catch (OperationCanceledException) { checks++; }
+        folder.MoveTo("picker-moved");
+        Check(Directory.Exists("picker-moved"));
+    }
+
+    public static int Main(string[] args)
     {
         Wire();
         LibraryTests();
+        PickerTests(args.Length == 1 && args[0] == "disk");
         Console.WriteLine("Wire " + checks);
         var profile = Directory.CreateDirectory("profile").FullName;
         string released;

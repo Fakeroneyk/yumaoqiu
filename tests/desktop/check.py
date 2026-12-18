@@ -33,6 +33,7 @@ bridge.postMessage('archive.status');
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--window', action='store_true')
+    parser.add_argument('--picker', action='store_true', help='exercise local DOS drive mapping and native file I/O')
     args = parser.parse_args()
     scratch = ROOT / '.local/m0desktop'
     scratch.mkdir(parents=True, exist_ok=True)
@@ -51,7 +52,8 @@ def run():
 
     (run/'core').mkdir()
     compile_exe('core/RallyCore.exe','WorkerFixture.cs')
-    sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs','ImportProtocol.cs','ImportController.cs')]
+    sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs','ImportProtocol.cs','ImportController.cs',
+              'PickerFiles.cs','NativePicker.cs')]
     sources += [HERE/'PolicyFixture.cs']
     refs = ['/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
             *['/r:'+Path(f).name for f in libs]]
@@ -62,7 +64,9 @@ def run():
     compile_exe('Window.exe','WindowFixture.cs','/target:winexe',*refs,*sources,*embedded)
     compile_exe('Unit.exe','Unit.cs',*refs,*sources,HERE/'WindowFixture.cs','/main:Unit')
     compile_exe('Privacy.exe','PrivacyWindow.cs',*refs,*sources,HERE/'WindowFixture.cs','/main:PrivacyWindow')
-    units = subprocess.run([run/'Unit.exe'], cwd=run, timeout=30, capture_output=True,
+    disk = args.window or args.picker
+    print('Picker drive verification', 'enabled' if disk else 'deferred to --window or --picker', flush=True)
+    units = subprocess.run([run/'Unit.exe'] + (['disk'] if disk else []), cwd=run, timeout=30, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
     print(units.stdout.decode('utf-8','replace'), flush=True)
     if units.returncode:

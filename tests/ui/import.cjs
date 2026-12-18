@@ -206,6 +206,13 @@ module.exports = async function testImport({page,origin,reply,status,requests,vi
   assert.equal(await prev.isEnabled(),false)
   assert.deepEqual(await requests(),[...head,'library.next','library.prev','library.prev'])
   await snap('import-list')
+  await next.click()
+  await reply(update(2,'failed',{hint:'timeout'}))
+  await reply(library([row(21)],25,21,20))
+  assert.match(await visible(),/超时/)
+  assert.match(await rows.innerText(),/训练 20\.mp4/)
+  assert.equal(await next.isEnabled(),false)
+  assert.equal(await refresh.isEnabled(),true)
   pass('a09 只读窗口不可选片，翻页防重，失败保留原页，忽略过时的页')
 
   for (const bad of [

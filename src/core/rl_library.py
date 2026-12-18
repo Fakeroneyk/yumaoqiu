@@ -1,5 +1,5 @@
 """Immutable recording metadata and local-only source mappings for an Archive."""
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import ctypes
 from ctypes import wintypes as w
 import errno
@@ -89,7 +89,7 @@ def read_json(path):
 
 def write_new(path, data):
     require(len(data) <= LIMIT)
-    with path.open("xb") as output:
+    with files.native(path).open("xb") as output:
         if output.write(data) != len(data):
             raise OSError(errno.EIO, "short write")
         output.flush()
@@ -150,7 +150,7 @@ def _folder(stack, parent, *parts):
     for name in parts:
         parent = parent / name
         try:
-            parent.mkdir()
+            files.native(parent).mkdir()
         except FileExistsError:
             pass
         stack.enter_context(files.pin(parent))
@@ -159,7 +159,7 @@ def _folder(stack, parent, *parts):
 
 def _existing(path):
     try:
-        path.lstat()
+        files.native(path).lstat()
     except FileNotFoundError:
         return False
     return True
@@ -190,7 +190,7 @@ _FILE_RENAME_INFO = 3
 def _movable(path):
     # Open once. Hash and rename that same object, denying third-party writes and
     # path replacement across the otherwise vulnerable check-to-rename window.
-    handle = files._open(str(path), files._GENERIC_READ | _DELETE, files._SHARE_READ, None,
+    handle = files._open(str(files.native(path)), files._GENERIC_READ | _DELETE, files._SHARE_READ, None,
                          files._OPEN_EXISTING, files._OPEN_REPARSE_POINT, None)
     if handle == files._INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -210,7 +210,7 @@ def _movable(path):
 
 
 def _move(source, target):
-    raw = str(target).encode("utf-16-le")
+    raw = str(files.native(target)).encode("utf-16-le")
     buf = ctypes.create_string_buffer(ctypes.sizeof(_Rename) + len(raw))
     info = _Rename.from_buffer(buf)
     info.length = len(raw)
@@ -223,9 +223,13 @@ def _move(source, target):
 
 
 @contextmanager
-def publishing(temp, target, data):
+def publishing(temp, target, data, *, retain=None):
     """Verify while excluding writers. Publish only if the caller exits normally."""
-    with _movable(temp) as pending:
+    with ExitStack() as local:
+        # A commit still protects its name and bytes after it has been moved.
+        # Retain the very same handle, with no close/reopen window.
+        stack = local if retain is None else retain
+        pending = stack.enter_context(_movable(temp))
         require(pending.read(len(data) + 1) == data)
         yield
         _move(pending, target)
@@ -287,32 +291,31 @@ class Catalog:
         self.operations = {}
         self.rows = {}
 
-    def apply(self, state, verify_copy):
+    def apply(self, state, verify_copy, protect):
         require(state.keys() == {"archive", "format", "rev", "parent", "operation",
                                  "request", "fingerprint", "record"})
         op, request = state["operation"], state["request"]
         fp, record = state["fingerprint"], state["record"]
         require(valid_id(op) and op not in self.operations and valid_hash(request)
                 and valid_hash(fp) and valid_hash(record))
-        videos = self.root / "videos"
-        folder = videos / fp
-        with files.pin(videos), files.pin(folder):
-            row, actual = read_json(folder / (record + ".json"))
-            require(record == actual and _metadata(row) and row["fingerprint"] == fp)
-            previous = self.rows.pop(fp, None)
-            if previous is not None:
-                require(previous["size"] == row["size"])
-                if previous["file"]:
-                    require(previous["file"] == row["file"])
-            if row["mode"] == "managed":
-                with files._file(folder / row["file"]) as source:
-                    require(os.fstat(source.fileno()).st_size == row["size"])
-                    if verify_copy:
-                        require(_intact(source, row, lambda: False))
-            self.rows[fp] = row
-            result = dict(fingerprint=fp, mode=row["mode"], duplicate=previous is not None,
-                          recordings=len(self.rows))
-            self.operations[op] = (request, state["rev"], result)
+        videos = protect(self.root / "videos", directory=True)
+        folder = protect(videos / fp, directory=True)
+        row, actual = read_json(protect(folder / (record + ".json")))
+        require(record == actual and _metadata(row) and row["fingerprint"] == fp)
+        previous = self.rows.pop(fp, None)
+        if previous is not None:
+            require(previous["size"] == row["size"])
+            if previous["file"]:
+                require(previous["file"] == row["file"])
+        if row["mode"] == "managed":
+            with files._file(protect(folder / row["file"])) as source:
+                require(os.fstat(source.fileno()).st_size == row["size"])
+                if verify_copy:
+                    require(_intact(source, row, lambda: False))
+        self.rows[fp] = row
+        result = dict(fingerprint=fp, mode=row["mode"], duplicate=previous is not None,
+                      recordings=len(self.rows))
+        self.operations[op] = (request, state["rev"], result)
 
     def find(self, op, request_hash):
         argument(valid_id(op) and valid_hash(request_hash))
