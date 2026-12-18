@@ -51,7 +51,7 @@ def run():
 
     (run/'core').mkdir()
     compile_exe('core/RallyCore.exe','WorkerFixture.cs')
-    sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs')]
+    sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs','ImportProtocol.cs','ImportController.cs')]
     sources += [HERE/'PolicyFixture.cs']
     refs = ['/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
             *['/r:'+Path(f).name for f in libs]]

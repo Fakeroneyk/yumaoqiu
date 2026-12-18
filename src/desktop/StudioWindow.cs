@@ -47,8 +47,9 @@ internal sealed class StudioWindow : Form
     CoreClient client;
     BrowserSlot slot;
     PrivacySession privacy;
+    ImportController imports;
     long nextPrivacyCheck;
-    bool archiveAvailable;
+    bool archiveAvailable, refreshQueued;
     StatusReply previous;
     string failure;
     bool ended, ready, opened, waitingForUi;
@@ -99,6 +100,11 @@ internal sealed class StudioWindow : Form
             if (ended) return;
             if (Expired()) Finish("TIMEOUT");
             else if (client != null && !client.IsRunning) Finish("CORE");
+            else if (refreshQueued && requestDeadline == 0 && imports != null && !imports.Busy)
+            {
+                refreshQueued = false;
+                RefreshArchive();
+            }
             else if (privacy != null && elapsed.ElapsedMilliseconds >= nextPrivacyCheck)
             {
                 nextPrivacyCheck = elapsed.ElapsedMilliseconds + 1000;
@@ -207,10 +213,17 @@ internal sealed class StudioWindow : Form
         {
             AppDiagnostics.Protection(policy.Inspect());
             Finish(null);
+            return;
         }
+        imports = new ImportController(client.Library, () => NativePicker.Choose(this),
+            () => Trusted() && archiveAvailable,
+            json => view.CoreWebView2.PostWebMessageAsJson(json),
+            waiting => requestDeadline = waiting ? elapsed.ElapsedMilliseconds + 15000 : 0,
+            () => Finish("CHANNEL"));
+        imports.Open(previous);
     }
 
-    async void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (ended || !opened) return;
         string message;
@@ -230,6 +243,12 @@ internal sealed class StudioWindow : Form
             catch (Exception) { Finish("ARCHIVE"); }
             return;
         }
+        if (DesktopProtocol.LibraryAction(message))
+        {
+            if (ready && imports != null && (requestDeadline == 0 || message == "library.cancel"))
+                imports.Handle(message);
+            return;
+        }
         if (message != "archive.status")
         {
             if (ready && privacy != null)
@@ -239,7 +258,18 @@ internal sealed class StudioWindow : Form
             }
             return;
         }
+        if (imports != null && imports.Busy)
+        {
+            refreshQueued = true;
+            return;
+        }
         if (requestDeadline != 0 || waitingForUi) return;
+        RefreshArchive();
+    }
+
+    async void RefreshArchive()
+    {
+        var browser = view.CoreWebView2;
         if (privacy != null) privacy.OnRefresh();
         requestDeadline = elapsed.ElapsedMilliseconds + 8000;
         try
@@ -277,6 +307,7 @@ internal sealed class StudioWindow : Form
             }
             browser.PostWebMessageAsJson(reply.Json);
             if (privacy != null) privacy.Poll(true);
+            if (reply.Ok && imports != null) imports.Open(reply);
         }
         catch (Exception) { Finish("CHANNEL"); }
     }

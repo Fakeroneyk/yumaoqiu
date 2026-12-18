@@ -1,0 +1,306 @@
+"""Session-scoped file grants and single-writer import dispatch.
+
+The desktop owns the file picker. Only the host and this process know the path.
+The worker owns the archive until it returns its terminal result. Cancellation
+signals never wait for storage, media tools or the commit lock.
+"""
+import base64
+from dataclasses import dataclass
+import errno
+import hashlib
+import json
+import re
+from threading import Event, Lock, Thread
+import time
+
+from rl_wire import decode, error
+
+
+_ID = re.compile(r"[0-9a-f]{32}")
+_MAX = (1 << 53) - 1
+_MODES = ("managed", "reference")
+_PHASES = ("waiting", "probe", "copy", "hash", "verify", "retry", "commit")
+_CODES = ("INVALID", "STALE", "CONFLICT", "BUSY", "NO_SPACE", "MISSING", "DENIED", "UNAVAILABLE")
+_HINTS = ("busy", "space", "missing", "denied", "format", "changed", "expired", "archive",
+          "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled")
+_FIELDS = {
+    "library.prepare": {"path"},
+    "library.import": {"selection", "mode", "player"},
+    "library.query": {"offset"},
+    "library.progress": {"operation"},
+    "library.cancel": {"operation"},
+}
+
+
+def _number(value):
+    return type(value) is int and 0 <= value <= _MAX
+
+
+def _identifier(value):
+    return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError("invalid command")
+
+
+def parse(raw):
+    obj = decode(raw)
+    _require(obj.keys() == {"v", "op", "id", "archive", "rev", "body"})
+    op, body = obj["op"], obj["body"]
+    _require(type(obj["v"]) is int and obj["v"] == 1 and _identifier(obj["id"])
+             and _identifier(obj["archive"]) and _number(obj["rev"]))
+    _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
+             and body.keys() == _FIELDS[op])
+    if op == "library.prepare":
+        value = body["path"]
+        _require(isinstance(value, str) and value.isascii() and 0 < len(value) <= 43700)
+        path = base64.b64decode(value, validate=True).decode("utf8")
+        _require(base64.b64encode(path.encode()).decode() == value
+                 and re.match(r"^[a-zA-Z]:\\", path) and not any(ord(c) < 32 for c in path))
+        body["path"] = path
+    elif op == "library.import":
+        _require(_identifier(body["selection"]) and body["selection"] != obj["id"]
+                 and body["mode"] in _MODES and body["player"] is None)
+    elif op == "library.query":
+        _require(_number(body["offset"]) and body["offset"] % 20 == 0)
+    else:
+        _require(_identifier(body["operation"]))
+    return obj
+
+
+def _ok(key, rev, result):
+    return dict(id=key, ok=True, rev=rev, result=result)
+
+
+def _failure(key, code, hint):
+    _require(code in _CODES and hint in _HINTS)
+    return dict(id=key, ok=False, error=code,
+                retry=code in ("NO_SPACE", "BUSY", "MISSING", "UNAVAILABLE", "STALE"), hint=hint)
+
+
+def _problem(key, exc):
+    code = getattr(exc, "code", None)
+    hint = getattr(exc, "hint", None)
+    if code in _CODES and hint in _HINTS:
+        return _failure(key, code, hint)
+    if isinstance(exc, OSError):
+        win = getattr(exc, "winerror", None)
+        if win in (39, 112) or exc.errno == errno.ENOSPC:
+            return error(key, "NO_SPACE")
+        if win in (32, 33):
+            return error(key, "BUSY")
+        if isinstance(exc, FileNotFoundError):
+            return _failure(key, "MISSING", "missing")
+        if isinstance(exc, PermissionError):
+            return error(key, "DENIED")
+    return error(key, "UNAVAILABLE")
+
+
+def _name(value):
+    _require(isinstance(value, str) and 0 < len(value) <= 255
+             and not value.endswith((" ", "."))
+             and not re.search(r"[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", value)
+             and not any(c in '\\/:*?"<>|' or ord(c) < 32 for c in value))
+    return base64.b64encode(value.encode("utf8")).decode("ascii")
+
+
+def _completed(key, rev, result):
+    mode, duplicate = result["mode"], result["duplicate"]
+    _require(_number(rev) and mode in _MODES and type(duplicate) is bool
+             and _number(result["recordings"]) and result["recordings"] > 0
+             and re.fullmatch("[a-f0-9]{64}", result["fingerprint"]))
+    return _ok(key, rev, dict(state="duplicate" if duplicate else "added", mode=mode,
+                              fingerprint=result["fingerprint"], recordings=result["recordings"]))
+
+
+def _payload(body):
+    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(raw).hexdigest()
+
+
+@dataclass(frozen=True)
+class _Grant:
+    archive: str
+    rev: int
+    key: str
+    expires: float
+    selection: object
+
+
+class _Cancelled(Exception):
+    pass
+
+
+class ImportSession:
+    """One command reader, at most one background writer; successive runs never overlap."""
+
+    def __init__(self, archive, *, clock=time.monotonic, prepare=None, ingest=None):
+        self.archive = archive
+        self.clock = clock
+        self.prepare = prepare
+        self.ingest = ingest
+        self.grant = None
+        self.issued = set()
+        self.job = None
+        self.worker = None
+        self.stop = Event()
+        self.lock = Lock()
+        self.last = None
+        self.closed = False
+
+    @property
+    def busy(self):
+        return self.worker is not None and self.worker.is_alive()
+
+    def wait(self, timeout=None):
+        if self.worker is not None:
+            self.worker.join(timeout)
+        return not self.busy
+
+    def close(self):
+        self.closed = True
+        self.grant = None
+        self.stop.set()
+        # Never release the writer lease while a publishing worker still owns it.
+        self.wait()
+
+    def _progress(self, phase, done, total):
+        _require(phase in _PHASES and _number(done) and _number(total) and done <= total)
+        with self.lock:
+            self.last = _ok(self.job["id"], self.job["rev"],
+                            dict(state="running", phase=phase, done=done, total=total))
+
+    def _run(self, selection, request_hash):
+        task = self.job
+        key, rev = task["id"], task["rev"]
+        saved = None
+
+        def publish(item):
+            nonlocal saved
+            if saved is not None:
+                raise RuntimeError("duplicate publication")
+            if self.stop.is_set():
+                raise _Cancelled
+            try:
+                saved = self.archive.library_commit(task["archive"], rev, key, request_hash,
+                                                     item, self.stop.is_set)
+            except Exception:
+                # The manifest rename is the commit point. A failing receipt rename
+                # can leave an already published result. Only return it after the
+                # archive validates the entire revision and repairs the receipt.
+                saved = self.archive.library_find(task["archive"], key, request_hash)
+                if saved is None:
+                    raise
+            return saved
+
+        try:
+            transfer = self.ingest
+            if transfer is None:
+                from rl_ingest import ingest
+                transfer = ingest
+            transfer(selection, task["body"]["mode"], self.stop.is_set, self._progress, publish)
+            if saved is None:
+                raise RuntimeError("no publication")
+            answer = _completed(key, *saved)
+        except Exception as exc:
+            # A post-commit cleanup failure or late cancel must not hide a published result.
+            answer = _problem(key, exc)
+            if saved is not None:
+                try:
+                    answer = _completed(key, *saved)
+                except (TypeError, KeyError, ValueError):
+                    answer = error(key, "UNAVAILABLE")
+            elif isinstance(exc, _Cancelled) or (answer["hint"] == "cancelled" and self.stop.is_set()):
+                answer = _ok(key, rev, dict(state="cancelled"))
+        with self.lock:
+            self.last = answer
+
+    def _poll(self, req):
+        key, target = req["id"], req["body"]["operation"]
+        cancel = req["op"] == "library.cancel"
+        grant = self.grant
+        if cancel and grant and (target, req["archive"], req["rev"]) == (grant.key, grant.archive, grant.rev):
+            self.grant = None
+            return _ok(key, grant.rev, dict(state="cancelled"))
+        task = self.job
+        if (not task or target != task["id"] or req["archive"] != task["archive"]
+                or req["rev"] != task["rev"]):
+            return error(key, "DENIED")
+        if cancel:
+            self.stop.set()
+        with self.lock:
+            return dict(self.last, id=key)
+
+    def _query(self, key, rev, status, offset):
+        rows = self.archive.library_rows(status["archive"], rev, offset, 20)
+        _require(isinstance(rows, list) and len(rows) <= 20)
+        page = []
+        for row in rows:
+            _require(row["mode"] in _MODES and _number(row["size"]) and row["size"] > 0
+                     and re.fullmatch("[a-f0-9]{64}", row["fingerprint"]))
+            page.append(dict(name=_name(row["name"]), mode=row["mode"], size=row["size"],
+                             fingerprint=row["fingerprint"]))
+        return _ok(key, rev, dict(recordings=status["recordings"], offset=offset, rows=page))
+
+    def handle(self, req):
+        key, op, body = req["id"], req["op"], req["body"]
+        if self.closed:
+            return error(key, "DENIED")
+        if op in ("library.cancel", "library.progress"):
+            return self._poll(req)
+        if self.busy:
+            return error(key, "BUSY")
+        try:
+            if op == "library.prepare":
+                self.grant = None
+            rev, status = self.archive.status()
+            if req["archive"] != status["archive"] or (status["readOnly"] and op != "library.query"):
+                self.grant = None
+                return error(key, "DENIED")
+            if op == "library.import":
+                request_hash = _payload(body)
+                found = self.archive.library_find(req["archive"], key, request_hash)
+                if found is not None:
+                    return _completed(key, *found)
+            if rev != req["rev"]:
+                self.grant = None
+                return _failure(key, "STALE", "stale")
+            if op == "library.query":
+                return self._query(key, rev, status, body["offset"])
+            if op == "library.prepare":
+                if key in self.issued:
+                    return error(key, "DENIED")
+                self.issued.add(key)
+                choose = self.prepare
+                if choose is None:
+                    from rl_ingest import prepare
+                    choose = prepare
+                selection = choose(body["path"])
+                _require(_number(selection.size) and selection.size > 0 and _number(selection.free))
+                answer = dict(name=_name(selection.name), size=selection.size, free=selection.free)
+                self.grant = _Grant(req["archive"], rev, key, self.clock()+300, selection)
+                return _ok(key, rev, answer)
+            grant, self.grant = self.grant, None
+            if not grant or (req["archive"], rev, body["selection"]) != (grant.archive, grant.rev, grant.key):
+                return error(key, "DENIED")
+            if self.clock() >= grant.expires:
+                return _failure(key, "DENIED", "expired")
+            if key in self.issued:
+                return error(key, "DENIED")
+            self.issued.add(key)
+            self.job = req
+            self.stop = Event()
+            self._progress("waiting", 0, 0)
+            self.worker = Thread(target=self._run, args=(grant.selection, request_hash))
+            try:
+                self.worker.start()
+            except RuntimeError:
+                self.worker = self.job = None
+                return error(key, "UNAVAILABLE")
+            return self._poll(dict(op="library.progress", archive=grant.archive, rev=rev,
+                                   id=key, body=dict(operation=key)))
+        except Exception as exc:
+            self.grant = None
+            return _problem(key, exc)

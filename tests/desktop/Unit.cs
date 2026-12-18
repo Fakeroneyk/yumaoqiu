@@ -178,9 +178,62 @@ internal static class Unit
             Reject(delegate { DesktopProtocol.Protection(bad); });
     }
 
+    static LibraryReply Library(string op, string json)
+    {
+        return DesktopProtocol.ReadLibrary(
+            new MemoryStream(Encoding.ASCII.GetBytes(json + "\n")), A, op);
+    }
+
+    static void LibraryTests()
+    {
+        const string origin = "https://studio.invalid/";
+        foreach (string action in new[] { "library.pick", "library.import:managed",
+            "library.import:reference", "library.cancel", "library.prev", "library.next" })
+        {
+            Check(DesktopProtocol.Accepts(origin, origin, action));
+            Check(!DesktopProtocol.Accepts(origin + "x", origin, action));
+            Check(!DesktopProtocol.Accepts(origin, "file:///", action));
+            Check(!DesktopProtocol.Accepts(origin, origin, action + " "));
+        }
+        foreach (string action in new[] { "library.pick:D:\\x", "library.import", "library.prepare",
+            "library.query", "library.cancel:x", "library.progress", "library.import:managed\n" })
+            Check(!DesktopProtocol.Accepts(origin, origin, action));
+        string header = "{\"id\":\"" + A + "\",\"ok\":true,\"rev\":2,\"result\":";
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes("挑球.mp4"));
+        string file = "{\"name\":\"" + encoded + "\",\"size\":4194304101,\"free\":5251257665}";
+        string selected = header + file + "}";
+        Check(Library("prepare", selected).Name == "挑球.mp4");
+        Check(Library("prepare", selected).Size == 4194304101L);
+        string path = Convert.ToBase64String(Encoding.UTF8.GetBytes("D:\\private.mp4"));
+        foreach (string bad in new[] { selected.Replace(encoded, path), selected.Replace(encoded, "///"),
+            selected.Replace(A, "x"), selected.Replace("4194304101","0"), selected.Replace("4194304101","false"),
+            selected.Replace("4194304101","4194304101,\"size\":1"), selected.Replace("free","path"),
+            selected.Replace("5251257665","9007199254740992"), selected+"{}", selected+" " + selected })
+            Reject(delegate { Library("prepare", bad); });
+        Reject(delegate { Library("query", selected); });
+        string row = "{\"name\":\""+encoded+"\",\"size\":1,\"mode\":\"managed\",\"fingerprint\":\""+
+            new string('b',64)+"\"}";
+        string list = header+"{\"recordings\":1,\"offset\":0,\"rows\":["+row+"]}}";
+        Check(Library("query", list).Rows.Count == 1);
+        foreach (string bad in new[] { list.Replace("managed", "custom"), list.Replace("offset\":0","offset\":1"),
+            list.Replace("recordings\":1","recordings\":0"), list.Replace(row,row+","+row), list.Replace(encoded,path) })
+            Reject(delegate { Library("query", bad); });
+        string progress = header + "{\"state\":\"running\",\"phase\":\"verify\",\"done\":9,\"total\":10}}";
+        Check(Library("progress", progress).Done == 9);
+        foreach (string bad in new[] { progress.Replace(":9", ":11"), progress.Replace("verify","path"),
+            progress.Replace("running","added"), progress.Replace("total", "done") })
+            Reject(delegate { Library("progress", bad); });
+        Check(Library("cancel", header + "{\"state\":\"cancelled\"}}").State == "cancelled");
+        string err = "{\"id\":\""+A+"\",\"ok\":false,\"error\":\"DENIED\",\"retry\":false,\"hint\":\"expired\"}";
+        Check(Library("import", err).Hint == "expired");
+        Reject(delegate { Library("import", err.Replace("expired","private")); });
+        Reject(delegate { Library("query", err.Replace("false,\"hint", "true,\"hint")); });
+    }
+
     public static int Main()
     {
         Wire();
+        LibraryTests();
         Console.WriteLine("Wire " + checks);
         var profile = Directory.CreateDirectory("profile").FullName;
         string released;

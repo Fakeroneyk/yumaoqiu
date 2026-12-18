@@ -6,14 +6,23 @@ import sys
 
 from rl_archive import Archive
 from rl_files import UnsafePath
+from rl_imports import ImportSession, parse
 from rl_wire import REQUEST_LIMIT, error, send, status_id
 
 
-def dispatch(archive, data):
+def dispatch(archive, data, session=None):
     try:
         token = status_id(data)
     except (ValueError, RecursionError):
-        return error(None, "INVALID")
+        if session is None:
+            return error(None, "INVALID")
+        try:
+            command = parse(data)
+        except (ValueError, RecursionError):
+            return error(None, "INVALID")
+        return session.handle(command)
+    if session is not None and session.busy:
+        return error(token, "BUSY")
     try:
         rev, result = archive.status()
         return {"id": token, "ok": True, "rev": rev, "result": result}
@@ -32,7 +41,8 @@ def dispatch(archive, data):
 
 
 def serve(source, output):
-    with closing(Archive()) as archive:
+    with closing(Archive()) as archive, closing(ImportSession(archive)) as imports:
+        ready = False
         while True:
             # Stop at the first excess byte. Only a CR at that position could
             # still introduce the second half of a valid CRLF terminator.
@@ -45,7 +55,10 @@ def serve(source, output):
             if len(data) > REQUEST_LIMIT or not line.endswith(b"\n"):
                 send(output, error(None, "INVALID"))
                 return 4
-            send(output, dispatch(archive, data))
+            response = dispatch(archive, data, imports if ready else None)
+            if not ready and response["ok"]:
+                ready = True
+            send(output, response)
 
 
 def main():

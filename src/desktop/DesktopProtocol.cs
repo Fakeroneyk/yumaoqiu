@@ -49,7 +49,7 @@ internal sealed class PrivacySnapshot
 
 // The only values a page can send are command names. The archive never sees
 // arbitrary JSON, a renderer-supplied ID, URL or path.
-internal static class DesktopProtocol
+internal static partial class DesktopProtocol
 {
     internal const string Origin = "https://studio.invalid/";
     const int Limit = 1024 * 1024;
@@ -58,7 +58,7 @@ internal static class DesktopProtocol
     {
         return source == Origin && current == Origin &&
                (message == "archive.status" || message == "ui.ready" ||
-                message == "privacy.inspect" || message == "privacy.set:on" || message == "privacy.set:off");
+                LibraryAction(message) || message == "privacy.inspect" || message == "privacy.set:on" || message == "privacy.set:off");
     }
 
     internal static PrivacySnapshot Protection(string json)
@@ -87,6 +87,11 @@ internal static class DesktopProtocol
     // before decoding to enforce a hard memory bound even without a newline.
     internal static StatusReply Read(Stream output, string id)
     {
+        return new StatusReader(ReadLine(output)).Parse(id);
+    }
+
+    static string ReadLine(Stream output)
+    {
         var block = new byte[4096];
         using (var line = new MemoryStream())
         {
@@ -111,14 +116,14 @@ internal static class DesktopProtocol
                 // Reject control bytes, BOM and non-ASCII rather than replacing them.
                 for (int i = 0; i < size; ++i)
                     if ((raw[i] < 32 && raw[i] != 9) || raw[i] > 126) throw new InvalidDataException();
-                return new StatusReader(Encoding.ASCII.GetString(raw, 0, size)).Parse(id);
+                return Encoding.ASCII.GetString(raw, 0, size);
             }
         }
     }
 
     // Deliberately limited to the bootstrap schema. No deserialization of
     // arbitrary objects, duplicate-key folding, coercion or unlimited recursion.
-    sealed class StatusReader
+    sealed partial class StatusReader
     {
         readonly string wire;
         int pos;
@@ -142,14 +147,14 @@ internal static class DesktopProtocol
             if (!Take(mark)) throw new InvalidDataException();
         }
 
-        string Token()
+        string Token(int limit = 64)
         {
             Need('"');
             int start = pos;
             while (pos < wire.Length && wire[pos] != '"')
             {
                 char c = wire[pos++];
-                if (c == '\\' || c < 32 || pos - start > 64) throw new InvalidDataException();
+                if (c == '\\' || c < 32 || pos - start > limit) throw new InvalidDataException();
             }
             string value = wire.Substring(start, pos - start);
             Need('"');

@@ -42,7 +42,26 @@
         </svg>
         <span>刷新</span>
       </button>
+      <button type="button" id="importPick" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 16V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+        </svg>
+        导入录像
+      </button>
     </div>
+    <section id="importPanel" aria-label="导入状态" hidden>
+      <div class="import-info">
+        <div role="status" aria-atomic="true">
+          <strong id="importTitle" tabindex="-1"></strong>
+          <span id="importDetail"></span>
+        </div>
+        <div id="transfer" hidden>
+          <progress aria-label="当前阶段进度"></progress>
+          <span id="transferBytes"></span>
+        </div>
+      </div>
+      <button type="button" id="importCancel" class="secondary" hidden>取消导入</button>
+    </section>
     <section id="library" aria-label="录像库状态" aria-busy="true">
       <div class="message">
         <svg class="court" viewBox="0 0 448 246" fill="none" aria-hidden="true">
@@ -90,8 +109,20 @@
         <div role="status" aria-atomic="true">
           <h2 id="message">正在读取本机档案</h2>
           <p id="description">请稍候…</p>
+          <div id="emptyAction"></div>
         </div>
       </div>
+      <section id="catalog" aria-label="本机录像" hidden>
+        <div class="columns" aria-hidden="true">
+          <span>录像名称</span><span>保管方式</span><span>文件大小</span><span>状态</span>
+        </div>
+        <ul id="recordings" tabindex="-1" aria-label="录像列表"></ul>
+        <nav id="pagination" aria-label="录像翻页" hidden>
+          <span id="range" role="status"></span>
+          <button type="button" id="libraryPrev" class="secondary">上一页</button>
+          <button type="button" id="libraryNext" class="secondary">下一页</button>
+        </nav>
+      </section>
       <footer>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 14h18m-18 0 2-9h14l2 9v5H3zM7 16.5h.1m3 0h.1"/>
@@ -102,6 +133,45 @@
       </footer>
     </section>
   </main>
+  <dialog id="importDialog" aria-labelledby="importHeading">
+    <div class="panel-head"><h2 id="importHeading">导入录像</h2></div>
+    <div class="panel-body" tabindex="0" role="region" aria-label="导入设置" autofocus>
+      <div class="file">
+        <svg class="film icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3"/>
+          <path d="M7 4v16M17 4v16M2 10h5m10 0h5M2 14h5m10 0h5"/>
+        </svg>
+        <div>
+          <details id="selectedName">
+            <summary id="selectedFile"></summary>
+            <span id="fullName"></span>
+          </details>
+          <span id="selectedSize"></span>
+        </div>
+      </div>
+      <fieldset id="storage">
+        <legend>保管方式</legend>
+        <template>
+          <label>
+            <input type="radio" name="storage" value="managed" checked>
+            <span>托管副本<small>将录像复制到本机档案，并保留原片。</small></span>
+          </label>
+          <label>
+            <input type="radio" name="storage" value="reference">
+            <span>仅引用<small>不复制录像。请将原片保留在原位置。</small></span>
+          </label>
+        </template>
+      </fieldset>
+    </div>
+    <div class="space">
+      <p id="spaceNote" role="status"></p>
+      <p id="spaceError" role="alert" hidden>空间不足。请选择仅引用，或腾出空间后重新选片。</p>
+    </div>
+    <div class="panel-actions">
+      <button type="button" id="importBack" class="secondary">取消</button>
+      <button type="button" id="importStart">开始导入</button>
+    </div>
+  </dialog>
   <dialog id="privacyDialog" aria-labelledby="privacyTitle">
     <div class="panel-head">
       <h2 id="privacyTitle">隐私模式</h2>

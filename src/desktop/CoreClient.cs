@@ -52,15 +52,25 @@ internal sealed class CoreClient : IDisposable
 
     internal StatusReply Query()
     {
+        string id = Guid.NewGuid().ToString("N");
+        return Exchange(DesktopProtocol.Request(id), stream => DesktopProtocol.Read(stream, id));
+    }
+
+    internal LibraryReply Library(string op, string id, StatusReply state, string body)
+    {
+        var request = DesktopProtocol.LibraryRequest(op, id, state, body);
+        return Exchange(request, stream => DesktopProtocol.ReadLibrary(stream, id, op));
+    }
+
+    T Exchange<T>(byte[] request, Func<Stream,T> read)
+    {
         if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException();
         try
         {
             if (!IsRunning) throw new IOException();
-            string id = Guid.NewGuid().ToString("N");
-            var request = DesktopProtocol.Request(id);
             input.Write(request, 0, request.Length);
             input.Flush();
-            var result = DesktopProtocol.Read(output, id);
+            var result = read(output);
             if (!IsRunning) throw new IOException();
             return result;
         }

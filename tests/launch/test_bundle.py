@@ -84,6 +84,10 @@ class Bundle(unittest.TestCase):
             self.assertEqual(digest(self.bundle/path),expected)
             self.assertNotIn((self.bundle/path).suffix.lower(), ('.py','.ps1','.pdb','.mp4','.key','.sqlite','.log'))
         self.assertNotIn(str(PROJECT), str(self.meta))
+        self.assertEqual(self.meta['files'].get('core/media/ffmpeg.exe'),
+                         '0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c')
+        self.assertEqual(self.meta['files'].get('core/media/ffprobe.exe'),
+                         '758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb')
 
     def test_01_reject_extra_before_start(self):
         from unittest.mock import patch

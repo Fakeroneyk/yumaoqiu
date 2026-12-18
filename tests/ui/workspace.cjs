@@ -8,7 +8,7 @@ const { createHash } = require('node:crypto')
 const { chromium } = require('playwright')
 
 const root = path.resolve(__dirname, '../..')
-const scratch = path.join(root, '.local', 'm0ui')
+const scratch = path.join(root, '.local', process.argv.includes('--import') ? '109a-ui' : 'm0ui')
 const origin = 'https://studio.invalid/'
 const files = new Map([['index.html','text/html'],['app.js','text/javascript'],['app.css','text/css']])
 const testId = 'b3f1d2c4108b4f33b9d7de63678fc8de'
@@ -26,6 +26,9 @@ async function run() {
     'X-Content-Type-Options':'nosniff'
   }
   const source = new Map()
+  for (const name of ['workspace.cjs','privacy.cjs','import.cjs']) {
+    report.sources[name] = createHash('sha256').update(fs.readFileSync(path.join(__dirname,name))).digest('hex')
+  }
   for (const file of files.keys()) {
     const data = fs.readFileSync(path.join(root,'src/ui',file))
     report.sources[file] = createHash('sha256').update(data).digest('hex')
@@ -211,6 +214,7 @@ async function run() {
     pass('非授权页面路径即使有宿主桥也不发送任何请求')
 
     await require('./privacy.cjs')({page,origin,reply,status,requests,visible,action,pass,snap})
+    await require('./import.cjs')({page,origin,reply,status,requests,visible,pass,snap})
     await page.setViewportSize({width:1280,height:720})
     assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie]),[0,0,''])
     assert.deepEqual(report.errors,[])

@@ -31,8 +31,8 @@ def sources():
 
 def scripts():
     paths = [ROOT/x for x in ('tools/test_m0.py','tools/bundle_check.py','tools/measure_startup.py',
-                              'tools/observe_offline.py','start.ps1','test.ps1','build.ps1')]
-    for name in ('core','ui','desktop','launch','privacy','approval','dispatch','requests','offline'):
+                              'tools/observe_offline.py','experiments/exp011/run.py','start.ps1','test.ps1','build.ps1')]
+    for name in ('core','ui','desktop','launch','privacy','approval','dispatch','requests','offline','imports','ingest','library'):
         paths.extend((ROOT/'tests'/name).glob('*'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
@@ -82,7 +82,19 @@ def main():
         ('ui', ['node','tests/ui/workspace.cjs'],{}),
         ('launch', [*PY,'tests/launch/test_bundle.py'],{'RL_TEST_DESKTOP':str(int(flags.desktop))})
     ]
+    checks.extend([
+        ('fixtures', [*ISOLATED,'experiments/exp011/run.py'],{}),
+        ('library', [*ISOLATED,'-W','error','tests/library/test_library.py','-v'],{}),
+        ('ingest', [*ISOLATED,'-W','error','tests/ingest/check.py']+(['--links'] if flags.desktop else []),{}),
+        ('import-syntax', ['node','--check','tests/ui/import.cjs'],{}),
+        ('import-service', [*ISOLATED,'-W','error','-m','unittest','discover','-s','tests/imports','-v'],{}),
+        ('import-pipe', [*ISOLATED,'-W','error','-m','unittest','discover','-s','tests/imports',
+                         '-p','test_pipe.py','-v'],{'RL_TEST_CORE':str(bundle/'core/RallyCore.exe')}),
+        ('import-roundtrip', [*ISOLATED,'-W','error','tests/imports/roundtrip.py','--packaged'],{})
+    ])
     if flags.desktop:
+        checks.append(('import-window', [*ISOLATED,'-W','error','tests/imports/window.py'],{}))
+        checks.append(('library-links', [*ISOLATED,'-W','error','tests/library/check_links.py'],{}))
         checks.append(('flow-native', [*ISOLATED,'tests/requests/flow.py','--build',key,
                                         '--manifest-sha256',report['manifest']],{}))
         checks.append(('offline-observation', [*ISOLATED,'tools/observe_offline.py','--build',key,

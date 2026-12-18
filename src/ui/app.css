@@ -126,3 +126,108 @@ button:disabled { cursor: default }
   .court { width: min(28vw, 240px); margin: 0 }
   footer { padding-block: 12px }
 }
+
+/* Library and local import */
+#refresh.secondary, .secondary {
+  color: var(--ink); background: white; border-color: #cedbd6;
+}
+.secondary:enabled:hover, #refresh.secondary:enabled:hover { background: var(--fog); border-color: var(--green) }
+#refresh.secondary { margin-left: auto }
+#refresh:disabled, .secondary:disabled, #importPick:disabled {
+  opacity: .64; background: #edf2ef; color: var(--muted); border-color: var(--line);
+}
+#importPick, #importCancel, #pagination button { margin-left: 0 }
+#importPick:enabled:hover, #importStart:enabled:hover { background: #00513c }
+#emptyAction #importPick { margin: 22px auto 0; padding: 11px 23px; font-size: 15px }
+#library:has(#catalog:not([hidden])) { min-height: 0 }
+#catalog { font-size: 14px; min-width: 0 }
+.columns, #recordings li {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(105px, 15%) minmax(110px, 14%) minmax(80px, 10%);
+  align-items: center; column-gap: 16px; padding: 16px 26px;
+}
+.columns {
+  font-size: 13px; font-weight: 600; color: var(--muted); background: #fbfcfb;
+  padding-block: 13px; border-radius: 18px 18px 0 0;
+}
+#recordings { margin: 0; padding: 0; list-style: none; outline-offset: -3px; scroll-margin-top: 54px }
+#recordings li { border-top: 1px solid var(--line) }
+#recordings li:hover { background: #f7faf9 }
+#recordings[aria-busy=true] { opacity: .7 }
+.file { display: flex; align-items: center; gap: 15px; min-width: 0 }
+.film { background: #e8f5ed; color: var(--green); width: 42px; height: 42px; border-radius: 11px; padding: 10px }
+.file > :last-child { min-width: 0; overflow-wrap: anywhere }
+.filename, #fullName { display: block; font-size: 15px; font-weight: 600; white-space: pre-wrap; unicode-bidi: isolate }
+#selectedFile { cursor: pointer; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#selectedFile:focus-visible { outline: 2px solid #139b7d; outline-offset: 2px }
+#selectedName[open] #selectedFile { font-size: 0 }
+#selectedName[open] #selectedFile::before { content: '收起文件名'; font-size: 13px; color: var(--green) }
+.digest, #selectedSize { color: var(--muted); font-size: 13px; display: block; margin-top: 2px }
+.digest { font-family: Consolas, monospace; font-size: 12px }
+.method { justify-self: start; background: #e8f5ed; color: #006649; font-size: 13px; padding: 1px 9px; border-radius: 6px }
+.method.reference { color: #33547b; background: #ebf2f9 }
+.analysis { color: var(--muted) }
+#pagination { padding: 14px 26px; border-top: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+#pagination button { padding: 7px 13px; font-size: 13px }
+#range { margin-right: auto; color: var(--muted) }
+#importDialog { width: min(490px, calc(100vw - 24px)) }
+#importDialog .file { padding: 12px 14px; background: var(--fog); border-radius: 10px; gap: 12px }
+#importDialog .film { background: #dceddf }
+#storage { min-width: 0; margin: 16px 0 0; padding: 0; border: none }
+#storage legend { font-size: 14px; font-weight: 600; padding: 0 }
+#storage label { display: flex; align-items: flex-start; padding: 11px 13px; margin-top: 8px; border: 1px solid #cedbd6; border-radius: 10px; gap: 10px; cursor: pointer; font-weight: 600 }
+#storage input { flex-shrink: 0; accent-color: var(--green); width: 17px; height: 17px; margin: 4px 0 0; cursor: pointer }
+#storage label:has(:checked) { border-color: var(--green); background: #f3fbf6; color: var(--green) }
+#storage label:has(:focus-visible) { outline: 2px solid #139b7d; outline-offset: 2px }
+#storage small { display: block; font-weight: 400; font-size: 13px; color: var(--muted) }
+#importDialog .panel-body { padding-bottom: 8px }
+.space { padding: 6px 26px 16px }
+.space p { font-size: 13px; margin: 0; line-height: 1.55 }
+#spaceError { color: #8a4219; font-weight: 600 }
+#importPanel {
+  margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 18px 24px; background: white; border-radius: 14px; border: 1px solid var(--line);
+}
+#importPanel[data-tone=error] { border-color: #f1d5bb; background: #fff7ee; color: #87431a }
+#importPanel[data-tone=success] { background: #e5f4ea; color: #00563e; border-color: #c9e8d4 }
+.import-info { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#importTitle { font-size: 16px; outline: none; scroll-margin: 24px }
+#importDetail { display: block; color: var(--muted); font-size: 14px; margin-top: 2px }
+#importPanel[data-tone=progress] #importDetail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#importCancel { flex-shrink: 0 }
+#transfer { display: flex; align-items: center; gap: 16px; margin-top: 8px }
+progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(--green) }
+#transferBytes { font-size: 13px; color: var(--green); font-weight: 600 }
+#transferBytes:empty { display: none }
+@media (max-width: 720px) {
+  .columns { display: none }
+  #recordings li { display: flex; flex-wrap: wrap; gap: 9px 14px; padding: 15px 18px }
+  #recordings li:first-child { border: 0 }
+  #recordings .file { width: 100%; gap: 11px }
+  #recordings .film { width: 34px; height: 34px; padding: 7px }
+  #recordings .method, .analysis, .filesize { font-size: 13px }
+  #pagination { padding: 12px 16px }
+  #importPanel { flex-wrap: wrap; gap: 10px; padding: 14px 16px }
+  .import-info { flex-basis: 100% }
+  #transfer { flex-direction: column; align-items: start; gap: 4px }
+  progress { flex: none }
+  #importCancel { margin-left: auto }
+  #importDialog .file { padding: 10px }
+  #storage label { padding: 10px }
+  #importDialog .file .film { display: none }
+  .space { padding: 6px 16px 10px }
+}
+@media (max-width: 460px) {
+  .toolbar:has(#importPick:not([hidden])) h1 { flex: 1 0 54% }
+  .toolbar:has(#importPick:not([hidden])) #refresh { margin-left: 0; margin-right: auto }
+  #pagination { gap: 7px }
+  #pagination button { padding-inline: 10px }
+}
+@media (max-height: 500px) {
+  #importDialog .panel-head, #importDialog .panel-actions { padding-block: 8px }
+  #importDialog .file { padding-block: 4px }
+  #storage { margin-top: 8px }
+  #storage label { margin-top: 5px; padding-block: 6px }
+}
+@media (max-height: 600px) and (min-width: 561px) {
+  #emptyAction #importPick { margin: 13px 0 0 }
+}

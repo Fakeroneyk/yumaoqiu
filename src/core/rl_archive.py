@@ -1,51 +1,23 @@
-"""Read and validate a local archive. Only bootstrap and receipt recovery write in M0."""
+"""One Windows writer. Reads legacy snapshots and publishes immutable import deltas."""
 from contextlib import ExitStack
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
+from threading import RLock
 from uuid import uuid4
 
 import rl_files as files
-from rl_wire import TOKEN, decode
+from rl_library import (
+    ID as _ID, HASH as _HASH, Catalog, LibraryError, argument, checked, check_cancel,
+    digest as _digest, encode as _encode, read_json as _read_json,
+    publishing, require as _require, valid_id, write_new as _write_new,
+)
+from rl_wire import TOKEN
 
 
-_LIMIT = 1048576
-_ID = re.compile(r"[0-9a-f]{32}")
-_HASH = re.compile(r"[0-9a-f]{64}")
 _NAME = re.compile(r"[0-9]{12}\.json")
 _TEMP = re.compile(r"\.[0-9a-f]{32}\.tmp")
 _LAYOUT = {"manifest.json", "commits", "receipts", "writer.lock"}
-
-
-def _require(valid):
-    if not valid:
-        raise ValueError("invalid archive")
-
-
-def _digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def _encode(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-
-
-def _read_json(path):
-    raw = files.read(path, _LIMIT)
-    obj = decode(raw)
-    _require(raw == _encode(obj))
-    return obj, _digest(raw)
-
-
-def _write_new(path, data):
-    # Used only for never-before-published names.
-    with path.open("xb") as output:
-        output.write(data)
-        output.flush()
-        os.fsync(output.fileno())
-    _require(files.read(path, len(data)) == data)
 
 
 def _receipt(archive, rev, digest):
@@ -90,14 +62,19 @@ def _names(directory):
     return result
 
 
-def _check_revision(envelope, archive, rev, parent):
+def _check_revision(envelope, archive, rev, parent, catalog, previous_count, verify_copy):
     _require(envelope.keys() == {"state", "sha256"})
     state = envelope["state"]
-    _require(isinstance(state, dict) and
-             state.keys() == {"format", "archive", "rev", "operation", "recordings", "parent"})
+    _require(isinstance(state, dict) and {"format", "archive", "rev", "parent"} <= state.keys())
     _require(_digest(_encode(state)) == envelope["sha256"] and state["parent"] == parent)
     _require(type(state["rev"]) is int and state["rev"] == rev and state["archive"] == archive)
-    _require(type(state["format"]) is int and state["format"] == 1)
+    _require(type(state["format"]) is int)
+    if state["format"] == 2:
+        _require(rev > 0 and previous_count == len(catalog.rows))
+        catalog.apply(state, verify_copy)
+        return len(catalog.rows)
+    _require(state["format"] == 1 and not catalog.operations)
+    _require(state.keys() == {"format", "archive", "rev", "operation", "recordings", "parent"})
     _require(isinstance(state["operation"], str) and TOKEN.fullmatch(state["operation"]))
     media = state["recordings"]
     _require(isinstance(media, list))
@@ -114,9 +91,13 @@ class Archive:
         self._root = Path.cwd() / "archive"
         self._writer = None
         self._last = None
+        self._lock = RLock()
+        self._closed = False
 
     def close(self):
-        self._pins.close()
+        with self._lock:
+            self._closed = True
+            self._pins.close()
 
     def _open(self):
         root = self._root
@@ -138,10 +119,20 @@ class Archive:
             self._pins = pins.pop_all()
 
     def status(self):
+        with self._lock:
+            rev, info, _ = self._scan()
+            return rev, info
+
+    def _scan(self):
+        _require(not self._closed)
         if self._writer is None:
             self._open()
         root = self._root
-        _require(set(os.listdir(root)) == _LAYOUT)
+        layout = set(os.listdir(root))
+        _require(layout == _LAYOUT or layout == _LAYOUT | {"videos"})
+        if "videos" in layout:
+            with files.pin(root / "videos"):
+                pass
         meta, parent = _read_json(root / "manifest.json")
         _require(meta.keys() == {"archive", "format"})
         _require(type(meta["format"]) is int and meta["format"] == 1)
@@ -149,13 +140,19 @@ class Archive:
         _require(isinstance(archive, str) and _ID.fullmatch(archive))
         commits = _names(root / "commits")
         receipts = _names(root / "receipts")
+        if len(receipts) > len(commits):
+            # Another process can advance the revision during the two listings.
+            commits = _names(root / "commits")
         _require(commits and len(commits) - len(receipts) in (0, 1))
         if self._last:
             old_rev, _ = self._last
             _require(len(commits) > old_rev)
+        catalog = Catalog(root)
+        count = 0
         for rev, name in enumerate(commits):
             row, digest = _read_json(root / "commits" / name)
-            count = _check_revision(row, archive, rev, parent)
+            count = _check_revision(row, archive, rev, parent, catalog, count,
+                                    verify_copy=rev >= len(receipts))
             if self._last and self._last[0] == rev:
                 _require(digest == self._last[1])
             receipt = _receipt(archive, rev, digest)
@@ -166,7 +163,66 @@ class Archive:
                 # Only a fully validated final commit with a missing receipt is repairable.
                 temp = target.with_name(f".{uuid4().hex}.tmp")
                 _write_new(temp, receipt)
-                temp.rename(target)
+                with publishing(temp, target, receipt):
+                    pass
             parent = digest
         self._last = rev, digest
-        return rev, {"archive": archive, "readOnly": not self._writer, "recordings": count}
+        return rev, {"archive": archive, "readOnly": not self._writer, "recordings": count}, catalog
+
+    def _current(self, archive):
+        argument(valid_id(archive))
+        rev, info, catalog = self._scan()
+        if archive != info["archive"]:
+            raise LibraryError("DENIED", "denied")
+        # M0 never published recordings. Synthetic legacy snapshots may have a
+        # count but no trustworthy metadata, so never fabricate recording rows.
+        _require(info["recordings"] == len(catalog.rows))
+        return rev, catalog
+
+    @checked
+    def library_find(self, archive, op, request_hash):
+        _, catalog = self._current(archive)
+        return catalog.find(op, request_hash)
+
+    @checked
+    def library_rows(self, archive, rev, offset, limit):
+        argument(type(rev) is int and 0 <= rev < 10 ** 12)
+        current, catalog = self._current(archive)
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        return catalog.page(offset, limit)
+
+    @checked
+    def library_commit(self, archive, rev, op, request_hash, item, cancelled):
+        argument(type(rev) is int and 0 <= rev < 10 ** 12 and callable(cancelled))
+        current, catalog = self._current(archive)
+        if not self._writer:
+            raise LibraryError("DENIED", "denied")
+        hit = catalog.find(op, request_hash)
+        if hit is not None:
+            return hit
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        next_rev = rev + 1
+        _require(next_rev < 10 ** 12)
+        state = dict(archive=archive, rev=next_rev, format=2, parent=self._last[1],
+                     operation=op, request=request_hash)
+        with ExitStack() as pins:
+            result = catalog.prepare(pins, state, item, cancelled)
+            data = _encode(dict(state=state, sha256=_digest(_encode(state))))
+            digest = _digest(data)
+            name = f"{next_rev:012}.json"
+            commits, receipts = self._root / "commits", self._root / "receipts"
+            pending = commits / f".{uuid4().hex}.tmp"
+            proof = receipts / f".{uuid4().hex}.tmp"
+            _write_new(pending, data)
+            receipt = _receipt(archive, next_rev, digest)
+            _write_new(proof, receipt)
+            # Both objects remain write-protected through verification. Publish
+            # the inner one first. Only a missing receipt is recoverable.
+            with publishing(proof, receipts / name, receipt):
+                with publishing(pending, commits / name, data):
+                    _require(self._scan()[0] == rev)
+                    check_cancel(cancelled)
+                self._last = next_rev, digest
+            return next_rev, result

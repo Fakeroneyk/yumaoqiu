@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import os
 import secrets
+import shutil
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -24,6 +25,26 @@ def files(location):
             for f in sorted(location.rglob('*')) if f.is_file()}
 
 
+MEDIA = {
+    'ffmpeg.exe':'0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c',
+    'ffprobe.exe':'758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb',
+}
+
+
+def local_media(target):
+    # Development build only. The application never consults PATH for codecs.
+    folder = target/'core/media'
+    folder.mkdir()
+    for name, pin in MEDIA.items():
+        source = shutil.which(name)
+        if not source or digest(Path(source)) != pin:
+            raise SystemExit('Missing or unverified local developer tool: '+name)
+        with Path(source).open('rb') as original, (folder/name).open('xb') as output:
+            shutil.copyfileobj(original, output, 1024*1024)
+        if digest(folder/name) != pin:
+            raise ValueError('Changed media tool: '+name)
+
+
 def assemble():
     before = source_snapshot()
     csharp = sorted((SRC/'desktop').glob('*.cs'))+sorted(LAUNCHER.glob('*.cs'))
@@ -43,7 +64,8 @@ def assemble():
          '--name','RallyCore','--log-level','WARN','--distpath',target,
          '--paths',entry.parent,entry],work,work/'package.log',180)
     (target/'RallyCore').rename(target/'core')
-    required = {'core/RallyCore.exe','WebView2Loader.dll',*libs}
+    local_media(target)
+    required = {'core/RallyCore.exe','WebView2Loader.dll',*libs,*('core/media/'+n for n in MEDIA)}
     tree = files(target)
     if not required <= set(tree):
         raise RuntimeError('Incomplete runtime')
@@ -58,13 +80,13 @@ def assemble():
          *['/resource:'+str(p)+','+p.name for p in [inventory,*WEB]],*csharp],target,work/'compile.log')
     if before != source_snapshot():
         raise SystemExit('Sources changed during build. Preserved previous current build.')
-    meta = dict(build=key,stage='M0',version='0.1.0.0',files=files(target),sources=before,
+    meta = dict(build=key,stage='M1',version='0.2.0.0',files=files(target),sources=before,
                 python=sys.version.split()[0],python_dll=digest(Path(sys.base_prefix)/'python312.dll'),
                 compiler=digest(CS), webview_sdk=SDK_HASH)
     (target/'bundle.json').write_text(json.dumps(meta,indent=2,ensure_ascii=False)+'\n',encoding='utf8')
     # Verify that the exact new binaries can start a real, private archive before activation.
     run([sys.executable,'-I','-B',ROOT/'tests/launch/test_bundle.py','--build',key],
-        work,work/'preflight.log',45)
+        work,work/'preflight.log',120)
     marker = work/'verified'
     marker.write_text(key+'\n',encoding='ascii')
     os.replace(marker, APPS/'current')
