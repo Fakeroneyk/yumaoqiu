@@ -1,0 +1,3 @@
+* text=auto eol=lf
+/羽迹-v1.0-*.html -text
+*.txt -text
