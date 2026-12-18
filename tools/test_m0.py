@@ -16,6 +16,7 @@ from bundle_check import verify_bundle
 
 APPS = ROOT/'out/app'
 PY = [sys.executable,'-B','-X','utf8']
+ISOLATED = [sys.executable,'-I','-B','-X','utf8']
 
 
 def sha(p):
@@ -29,8 +30,9 @@ def sources():
 
 
 def scripts():
-    paths = [ROOT/x for x in ('tools/test_m0.py','tools/bundle_check.py','start.ps1','test.ps1','build.ps1')]
-    for name in ('core','ui','desktop','launch','privacy'):
+    paths = [ROOT/x for x in ('tools/test_m0.py','tools/bundle_check.py','tools/measure_startup.py',
+                              'tools/observe_offline.py','start.ps1','test.ps1','build.ps1')]
+    for name in ('core','ui','desktop','launch','privacy','approval','dispatch','requests','offline'):
         paths.extend((ROOT/'tests'/name).glob('*'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
@@ -71,10 +73,20 @@ def main():
         ('core-source',core,{}),
         ('core-packaged',['test_core.py' if x=='test_*.py' else x for x in core],{'RL_TEST_CORE':str(bundle/'core/RallyCore.exe')}),
         ('privacy-state', [*PY,'tests/privacy/check.py']+(['--links'] if flags.desktop else []),{}),
+        ('requests', [*PY,'tests/requests/check.py'],{}),
+        ('approval', [*PY,'tests/approval/check.py']+(['--window'] if flags.desktop else []),{}),
+        ('dispatch', [*PY,'tests/dispatch/check.py'],{}),
+        ('flow', [*PY,'tests/requests/flow.py'],{}),
+        ('offline-tools', [*PY,'tests/offline/check.py'],{}),
         ('desktop', [*PY,'tests/desktop/check.py']+(['--window'] if flags.desktop else []),{}),
         ('ui', ['node','tests/ui/workspace.cjs'],{}),
         ('launch', [*PY,'tests/launch/test_bundle.py'],{'RL_TEST_DESKTOP':str(int(flags.desktop))})
     ]
+    if flags.desktop:
+        checks.append(('flow-native', [*ISOLATED,'tests/requests/flow.py','--build',key,
+                                        '--manifest-sha256',report['manifest']],{}))
+        checks.append(('offline-observation', [*ISOLATED,'tools/observe_offline.py','--build',key,
+                                                 '--manifest-sha256',report['manifest']],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

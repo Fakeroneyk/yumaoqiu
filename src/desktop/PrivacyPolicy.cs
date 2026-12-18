@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -97,6 +98,7 @@ internal sealed class PrivacyPolicy : IDisposable
     readonly object lifetime = new object();
     readonly Guid window = Guid.NewGuid();
     PrivacyStateLog log;
+    string archive;
     string global;
     Mutex gate;
     EventWaitHandle alive, leader, stop;
@@ -113,6 +115,7 @@ internal sealed class PrivacyPolicy : IDisposable
         try
         {
             policy.log = new PrivacyStateLog(work, archiveId);
+            policy.archive = archiveId;
             policy.global = @"Global\" + policy.log.Key;
             policy.stop = new EventWaitHandle(false, EventResetMode.ManualReset, policy.global + ".stop");
             policy.gate = new Mutex(false, policy.global + ".state");
@@ -230,6 +233,45 @@ internal sealed class PrivacyPolicy : IDisposable
     }
 
     internal string Inspect() { return Current().Json(window, "ready"); }
+
+    // Never grant from a UI snapshot. Verify disk outside the short mutex
+    // and identify the live writer, including the specific archive.
+    internal long RelaxedGeneration(string archiveId)
+    {
+        if (archive == null || archive != archiveId) return -1;
+        State s = Current();
+        return s.Phase == Mode.Relaxed && s.Owner == window && s.Fingerprint != null
+            ? s.Generation : -1;
+    }
+
+    // The caller duplicates existing handles under the same mutex used by
+    // TightenAsync. No payload or single-use authority goes in this view.
+    internal bool CaptureSend(long generation,
+        Action<Guid, SafeHandle, SafeHandle, SafeHandle> capture)
+    {
+        bool captured = false;
+        State state = Access(delegate(State s)
+        {
+            if (s.Owner != window || s.Generation != generation || s.Phase != Mode.Relaxed) return;
+            capture(window, shared.SafeMemoryMappedFileHandle, gate.SafeWaitHandle, stop.SafeWaitHandle);
+            captured = true;
+        });
+        return captured && state.Phase == Mode.Relaxed;
+    }
+
+    // Read-only projection of State.Load. Only called with the policy mutex
+    // held and a read-only mapping of the policy that granted the request.
+    internal static bool StillRelaxed(IntPtr data, Guid owner, long generation)
+    {
+        if (owner == Guid.Empty || generation <= 0 || Marshal.ReadInt64(data, 0) != generation ||
+            Marshal.ReadInt32(data, 8) != (int)Mode.Relaxed || Marshal.ReadByte(data, 44) != 1)
+            return false;
+        byte[] bytes = owner.ToByteArray();
+        for (int i = 0; i < bytes.Length; i++)
+            if (Marshal.ReadByte(data, 12 + i) != bytes[i] || Marshal.ReadByte(data, 28 + i) != 0)
+                return false;
+        return true;
+    }
 
     internal Task<string> TightenAsync()
     {

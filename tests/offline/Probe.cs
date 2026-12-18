@@ -1,0 +1,171 @@
+// TEST-106B b4. Local read-only helper. Its sole argument is an inherited
+// JOB_OBJECT_QUERY handle. Never enumerate machine-wide processes or sockets.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+internal static class Probe
+{
+    const uint QueryAndWait = 0x1000 | 0x100000;
+    const int ProcessIdList = 3;
+    const int Limit = 128;
+
+    [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(
+        IntPtr job, int type, [Out] byte[] buffer, int length, IntPtr returned);
+    [DllImport("kernel32.dll")] static extern bool IsProcessInJob(
+        IntPtr process, IntPtr job, out bool inside);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(
+        uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder path, ref int size);
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr process, int delay);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    static bool Inside(IntPtr job, IntPtr handle)
+    {
+        bool inside;
+        return IsProcessInJob(handle, job, out inside) && inside &&
+               WaitForSingleObject(handle, 0) == 258; // WAIT_TIMEOUT
+    }
+
+    internal static IntPtr OpenMember(IntPtr job, uint pid)
+    {
+        var process = OpenProcess(QueryAndWait, false, pid);
+        if (process == IntPtr.Zero || Inside(job, process)) return process;
+        CloseHandle(process);
+        return IntPtr.Zero;
+    }
+
+    static string Role(IntPtr process)
+    {
+        var capacity = 2048;
+        var path = new StringBuilder(capacity);
+        if (!QueryFullProcessImageName(process, 0, path, ref capacity)) return null;
+        switch (Path.GetFileName(path.ToString()).ToLowerInvariant())
+        {
+            case "rallylens.exe":
+            case "privacywindow.exe": return "host";
+            case "rallycore.exe": return "core";
+            case "msedgewebview2.exe": return "webview";
+            default: return "other";
+        }
+    }
+
+    internal static string Tcp(int state, string remote)
+    {
+        if (state == 2) return "listen";
+        if (state == 100) return "bound";
+        IPAddress address;
+        if (state < 1 || state > 12 || !IPAddress.TryParse(remote, out address)) return "unknown";
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)) return "unknown";
+        return IPAddress.IsLoopback(address) ? "loop" : "remote";
+    }
+
+    internal static string Filter(IEnumerable<uint> owners)
+    {
+        var ids = owners.ToArray();
+        if (ids.Length < 1 || ids.Length > Limit || ids.Contains(0u)) throw new InvalidOperationException();
+        return " WHERE " + String.Join(" OR ", ids.Select(
+            id => "OwningProcess=" + id.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    internal static void Add(Dictionary<uint, List<string>> rows, uint owner, string category)
+    {
+        if (!rows.ContainsKey(owner)) throw new InvalidOperationException();
+        rows[owner].Add(category);
+    }
+
+    static Dictionary<uint, List<string>> Query(uint[] ids, bool tcp)
+    {
+        var rows = ids.ToDictionary(id => id, id => new List<string>());
+        string select = tcp ? "SELECT OwningProcess, State, RemoteAddress FROM MSFT_NetTCPConnection"
+                            : "SELECT OwningProcess FROM MSFT_NetUDPEndpoint";
+        using (var search = new ManagementObjectSearcher(@"root\StandardCimv2", select + Filter(ids)))
+        {
+            search.Options.Timeout = TimeSpan.FromSeconds(4);
+            search.Options.Rewindable = false;
+            using (var result = search.Get())
+            foreach (ManagementBaseObject row in result)
+            using (row)
+            {
+                uint owner = Convert.ToUInt32(row["OwningProcess"], CultureInfo.InvariantCulture);
+                if (!rows.ContainsKey(owner)) throw new InvalidOperationException();
+                Add(rows, owner, tcp ? Tcp(Convert.ToInt32(row["State"], CultureInfo.InvariantCulture),
+                                          row["RemoteAddress"] as string) : "udp");
+            }
+        }
+        return rows;
+    }
+
+    internal static Dictionary<string, int> Measure(IntPtr job)
+    {
+        var totals = ("seen missed gone stale host core webview other " +
+                      "hits_host hits_core hits_webview hits_other listen bound loop remote unknown udp")
+                      .Split(' ').ToDictionary(name => name, name => 0);
+        var data = new byte[8 + Limit * 8];
+        if (IntPtr.Size != 8 || job == IntPtr.Zero ||
+            !QueryInformationJobObject(job, ProcessIdList, data, data.Length, IntPtr.Zero))
+            throw new InvalidOperationException();
+        int count = BitConverter.ToInt32(data, 4);
+        if (count != BitConverter.ToInt32(data, 0) || count > Limit || count < 0)
+            throw new InvalidOperationException();
+        var held = new Dictionary<uint, IntPtr>();
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                uint pid = checked((uint)BitConverter.ToUInt64(data, 8 + i * 8));
+                var handle = OpenMember(job, pid);
+                if (handle == IntPtr.Zero) totals["missed"]++;
+                else held.Add(pid, handle);
+            }
+            if (held.Count == 0) return totals; // No unscoped fallback, even on process exit.
+            var ids = held.Keys.ToArray();
+            var tcp = Task.Run(() => Query(ids, true));
+            var udp = Task.Run(() => Query(ids, false));
+            Task.WaitAll(tcp, udp); // Keep process handles alive until both providers have completed.
+            foreach (var pair in tcp.Result)
+            {
+                var process = held[pair.Key];
+                var endpoints = pair.Value.Concat(udp.Result[pair.Key]).ToList();
+                string role = Inside(job, process) ? Role(process) : null;
+                if (role == null)
+                {
+                    totals["gone"]++;
+                    totals["stale"] += endpoints.Count;
+                    continue;
+                }
+                totals["seen"]++;
+                totals[role]++;
+                totals["hits_" + role] += endpoints.Count;
+                foreach (var type in endpoints) totals[type]++;
+            }
+            return totals;
+        }
+        finally { foreach (var handle in held.Values) CloseHandle(handle); }
+    }
+
+    public static int Main(string[] args)
+    {
+        if (args.Length != 1) return 2;
+        try
+        {
+            var job = new IntPtr(long.Parse(args[0], CultureInfo.InvariantCulture));
+            var serializer = new JavaScriptSerializer();
+            while (Console.ReadLine() == "sample")
+                Console.WriteLine(serializer.Serialize(Measure(job)));
+            CloseHandle(job);
+            return 0;
+        }
+        catch (Exception) { return 1; } // Never print provider errors or row contents.
+    }
+}
