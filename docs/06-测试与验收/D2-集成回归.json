@@ -1,0 +1,65 @@
+{
+  "hashes": [
+    "DF18B6896A192CE29AB2BE26C52D8D0D056AAF8F2DC5B3481D9A192A47E07701",
+    "8D29884C9C34871211B76BC4402515589358B8A970DF0D96686E50D0157AF737",
+    "50A7E59689A92ABA62E99B2BE4939F5B74DDFF9E8BD63EF73530636DA7ACD914"
+  ],
+  "suites": [
+    {
+      "suite": "design",
+      "sha256": "DE8729010200D15297A4EA743DE066AC18436FBF06BED0D736518CB05D2E0246",
+      "exit": 0
+    },
+    {
+      "suite": "evidence",
+      "sha256": "234CCE116ED7C466C86005C75E57C98F97EDCEEDCB02445DDB2C2C986A84E9DC",
+      "exit": 0
+    },
+    {
+      "suite": "growth_design",
+      "sha256": "A47C3AA695F07C3DCAFFF7B15762A949389C5B33B294F9776DCA7F226CC466CD",
+      "exit": 0
+    },
+    {
+      "suite": "hub_design",
+      "sha256": "F14E36E15E1413BBB181F212EBDA5B2B74051ADE6949E941E20CCD284593A8A2",
+      "exit": 0
+    },
+    {
+      "suite": "review_flow",
+      "sha256": "780A6012C3837367DE5F949BDCE72E5024B8EB2F15AF3A2DF363AFCB430F56DF",
+      "exit": 0
+    },
+    {
+      "suite": "ranking",
+      "sha256": "D099208E50ED0D8E29A40C7A7E42437849CFA86B58773A85595D811780A673A5",
+      "exit": 0
+    },
+    {
+      "suite": "vision_edges",
+      "sha256": "B50AB7C9823A89FC1A911B6A4B72746A9BF48497A75F30328134AAF981D4696B",
+      "exit": 0
+    },
+    {
+      "suite": "ux_edges",
+      "sha256": "93310AD3E33700E0F4746835257EA125555922B3695D9FFBB2142F9C5AB33008",
+      "exit": 0
+    },
+    {
+      "suite": "technical_layout",
+      "sha256": "8F4F4328F4C1DA11ACBE32E0E94C8D0102277C062ED00814FB7B54896B56AF95",
+      "exit": 0
+    },
+    {
+      "suite": "scene_replay",
+      "sha256": "23DEC551C6C6F2981EC1810A6B7EAFA7B4803173C92F2B430605E110C7B6ACF7",
+      "exit": 0
+    },
+    {
+      "suite": "qa_draft",
+      "sha256": "99FBFE882A66085855FCC439ED9FB7EAAF2F887CF95D8F353CC27CB1EDE5F0BC",
+      "exit": 0
+    }
+  ],
+  "failed": []
+}

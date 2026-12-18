@@ -25,7 +25,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Rebuild failed.' }
     $b = @($pages | Get-FileHash | ForEach-Object { $_.Hash })
     if ($a.Count -ne 3 -or (Compare-Object $a $b)) { throw 'Non-reproducible output.' }
-    $suite = @('design','evidence','growth_design','hub_design','review_flow','ranking','vision_edges','ux_edges')
+    python -B tests/technical.py
+    if ($LASTEXITCODE -ne 0) { throw 'Technical cross-check failed.' }
+    $suite = @('design','evidence','growth_design','hub_design','review_flow','ranking','vision_edges','ux_edges','technical_layout')
     if ($ReplayLocalEvidence) { $suite += 'scene_replay' }
     if ($WithQA) { $suite += 'qa_draft' }
     $dir = Join-Path '.local/design-runs' ([Guid]::NewGuid().ToString('N'))

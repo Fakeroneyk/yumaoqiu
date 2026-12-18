@@ -24,3 +24,16 @@ Windows PowerShell 在项目根执行。仅构建需要 Python 3.11 以上。浏
 第四条还会复跑独立 QA 编写的用例。每轮测试的脚本摘要、页面摘要和退出码保存在 .local/design-runs/独立编号/result.json，另存逐项输出。复跑不会自动写入评审签署。
 
 不直接编辑生成页。规则源位于 design/，检查工具位于 tools/。开发自测采用隔离的合成片，真实场景抽查材料另见 [EXP-002](docs/07-算法实验/EXP-002.md)。本目录尚无正式应用的启动或安装脚本。
+
+## D2 风险实验
+
+[架构提案](docs/05-架构决策/ADR-002.md) 和 [实验记录](docs/07-算法实验/) 说明实测依据。每个实验独立于业务代码。已有三份 v1.0 保留原样，D2 更新只落入独立的 v1.1 生成目录及追踪文档。
+
+```powershell
+python -B tools/check_experiments.py
+python -B tools/check_experiments.py --local-evidence --package
+```
+
+在 Windows x64 开发机执行。默认使用虚构输入、本机环回、临时文件，检查两份归档的二进制实验摘要，再执行强杀恢复、隐私协议、撤销、视觉边界、时间映射、合成双屏和评测器。需要 Python、Node、FFmpeg、FFprobe 和 psutil。第二条增加 EXP-007 本机观测回放、EXP-008 报告哈希核验与 PyInstaller 独立进程构建，不重复原片推理。实验脚本摘要、运行范围、退出码和日志保存在 .local/experiment-runs 的新目录中。
+
+可选 `--desktop` 会额外运行隐藏 Windows 窗口，播放合成片，另由无窗口测试读取 6 个真实文件各 53 字节比对大文件偏移。需先具备 EXP-004 的本地 SDK 缓存。真实媒体实验按各自报告另验。没有真实样本或独立真值时不能据这些命令判断算法达标。

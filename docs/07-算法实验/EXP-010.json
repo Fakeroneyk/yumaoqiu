@@ -1,0 +1,44 @@
+{
+  "build_s": 8.022,
+  "system": "Windows-11-10.0.26300-SP0",
+  "sessions": [
+    {
+      "runtime": "3.14.5rc1",
+      "sqlite": "3.50.4",
+      "frozen": true,
+      "stage": "kill",
+      "init_ms": 329,
+      "exit": 1
+    },
+    {
+      "runtime": "3.14.5rc1",
+      "sqlite": "3.50.4",
+      "frozen": true,
+      "stage": "restart",
+      "init_ms": 71,
+      "exit": 0
+    },
+    {
+      "runtime": "3.14.5rc1",
+      "sqlite": "3.50.4",
+      "frozen": true,
+      "stage": "bound",
+      "init_ms": 70,
+      "exit": 4
+    },
+    {
+      "runtime": "3.14.5rc1",
+      "sqlite": "3.50.4",
+      "frozen": true,
+      "stage": "reopen",
+      "init_ms": 70,
+      "exit": 0
+    }
+  ],
+  "sources": {
+    "test_package.py": "b1cf226dd295215d4d429c54927127fc8dfe77844ac06b8be4f12ff831db3d5b",
+    "worker.py": "06aac658d4501a9b72784c0a357c028d0fd6496f1516fb45242b2f0bf3607455"
+  },
+  "bytes": 22653255,
+  "exe_sha256": "bf5d193777d83ac7032d4a2d0956f0926c028bd5ff8bfabfe2f655ea41e70da8"
+}

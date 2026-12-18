@@ -161,6 +161,7 @@ def revise():
     t=t[:a]+tech+t[t.index('</tbody>',a):]
     t=t.replace('如何验证</th><th scope="col">建议通过条件','正常验收</th><th scope="col">异常与边界')
     t=once(t,'按可以观察到的证据分为三档。',SKILL_NOTE+'按可以观察到的证据分为三档。')
+    t=__import__('technical').apply(t)
     for mod in ['workbench','plan','growth','hub','review_flow']:
         d=__import__(mod).apply(d)
     result={}

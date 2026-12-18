@@ -1,0 +1,17 @@
+编号	核心命令	最小输入与成功输出	写入边界
+L01	watch.preview / watch.enable / ingest.retry	目录凭票、托管策略 → 扫描代次、容量、来源任务号	确认后按稳定源创建任务，重复内容只增加别名，不覆盖同路径旧内容
+L02	job.control / job.resume	任务号、期望代次、动作 → 意图、连续段及可复用集合	优先、暂停、继续、结束各记一次操作。拒绝结束后迟到的片段
+L03	snapshot.preview / snapshot.pack / archive.restore	快照、目标凭票、原片选择 → 校验结果、新档案号	暂存验证完再激活。目标非空另建，缺引用仅恢复历史
+L04	cache.preview / cache.clean	到期间隔、缓存快照 → 跳过原因、实际释放字节	再核占用与路径。只释放再生项，部分失败独立报告
+L05	run.start / run.compare / run.adopt	原片编号、模型和参数摘要、校准、冲突重绑 → 分析版与差异	先生成后采用。当前采用指针唯一，回切保留人工链
+L06	privacy.set / privacy.inspect	显式开关 → 隐私代次、允许能力、已取消项	先持久化策略再允许放宽。重开立即拒发，读写故障默认隐私
+L07	memory.query / memory.evidence	球员、技术、条件、用途、判据 → 按日计数、证据、不可比原因	只读当前修订，按机会编号去重，改绑后重建受影响组
+M01	coach.configure / coach.preview / coach.ask	服务代次、提问范围、预览编号 → 来源、证据子集、复盘问题	单次消费。超时后不再发，凭据和授权不入档
+REQ-V01	library.import / library.query / media.link	文件凭票、托管策略、筛选 → 内容指纹、来源状态、媒体凭票	同内容只入库一次。失联重连须完整摘要一致
+REQ-P01	court.calibrate / identity.bind	四角、球网、时段、轨迹、球员与队伍 → 校准和绑定修订	重选只冻结疑段统计。人工覆盖可撤销，保留旧证据
+REQ-R01	scene.correct / rally.split / rally.merge	时间区间、用途、回合映射 → 受影响回合和冲突清单	相邻半开区间，改类撤回原贡献，跨机位先核对
+REQ-S01	game.open / review.correct / report.export	起分、赛制、回合、决定、责任、证据 → 逐分账和报告修订	一分只取一个生效决定，含未知则列缺口，导出引用相同修订
+REQ-MK01	mark.save / mark.undo / playlist.query	原片锚点、区间、标签、回合及事件 → 标记修订和有序片段	冲突先确认，撤销追加反向事件。快看不改区间
+REQ-C01	compare.align / compare.note / compare.export	两份证据、锚点、播放速率、画线和说明 → 交集与导出凭票	按机位分别保存观察，清除先明示范围，空交集禁止联动
+REQ-T01	plan.save / plan.export / attempt.record	卡号、目标、两例证据、组次、配对结果 → 计划号与逐组统计	证据不足只留草稿，机会只写一次，排除要记原因
+REQ-G01	retest.attach / growth.query	计划号、活动日、机会号和判据版本 → 复测进度、按日对比	按基线同条件取样，样本不足不出方向，手记隔离

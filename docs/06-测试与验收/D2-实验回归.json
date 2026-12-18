@@ -1,0 +1,129 @@
+{
+  "source": {
+    "experiments/exp004/Clip.cs": "71e743bf841e93d31294d4c834f1357150e95ec8c4a2365d5441bc1591cdddb2",
+    "experiments/exp004/fetch.ps1": "f344e934d31a0adaaa239519c521d58dc1e855feefd5331b9b4d2f2f835f8a69",
+    "experiments/exp004/page.html": "445d997b5bc36b7a8e443710c9e11eb102f419b5459602ca95547a278796664a",
+    "experiments/exp004/Probe.cs": "e906570d0b684175f7cf602e5dd8127355d0f69d66fa60591b49c018e55a4d23",
+    "experiments/exp004/probe.py": "57ffc7869e3588a9970807f98b3e11fac9333dd99de103f0d031eb455738e0fd",
+    "experiments/exp004/RangeCheck.cs": "77872ca6e751eb5691de972bc4a9e7dc767190be2192629f5488560cd4e82c98",
+    "experiments/exp005/probe.py": "b20cd2936e86f2722fc20a6558a6ee3652705a3bfba0bc4595cbb0700216c228",
+    "experiments/exp005/test_probe.py": "899faaa9fde8813e94bc717b6cf3af6c9acd4303a01e12c2a93b1b3cafbbac15",
+    "experiments/exp006/cases.py": "a559a62669ae6dcfbb701abb51b0eefaf01ec5b4857921c32f95896c94090c76",
+    "experiments/exp006/independent.py": "36021b9adde5a66937de0aae9f9bdb77f74a474cd87d6014d9af41ed411cfb82",
+    "experiments/exp006/protocol.py": "287ad2d98fa39f87daa4018436c4252318e64c34c88a9d17776aa781e767671d",
+    "experiments/exp006/run.py": "871de45a1fd9dfdb0f8791f3bf94863f9698d04de61ffab57ab49428989c0dc2",
+    "experiments/exp007/aggregate.cjs": "6118ac083ba24434cba6fa26c696f726e81200626382ac29a24f216246092586",
+    "experiments/exp007/checks.cjs": "6b71097004c95ee3b2f60d0d4e0ffc1c87797c695735365df8b566337f46fddc",
+    "experiments/exp007/geometry.cjs": "3cb3f106ba5d6d0dcbe8ee01d1a761ad487f689a8f9a56bc9346df13a574dd2a",
+    "experiments/exp007/run.py": "1b1865bd44f8e7ba2cd953c507470cd4d849206b68e7ba45ad62e6fa60d7578b",
+    "experiments/exp007/worker.cjs": "36d3354f3ff1196ffb2583aeda1c064990239f3495ffdd9b7e06bf47960e765c",
+    "experiments/exp008/measure.py": "c744b8ffebfeedcfb47282b452cea3ca92b3ad360c3230bdb17e7043b3f36a9c",
+    "experiments/exp008/probe.py": "217db5ceb7750dd5e7c4a66c93064f2e930f0122c61847b01a6f89c0c8bf1bac",
+    "experiments/exp008/test_timebase.py": "fd4e28808ecfc630fac2e9e0d84e15ad52a0222dd07d0900f50f2768786ebc81",
+    "experiments/exp008/timebase.py": "733039e456a99dcf6d8b047d66b565a3501b79473301df257ffee44ac2caedf3",
+    "experiments/exp009/contract.py": "98e185088b9e411d15cbce2b5cbd328e3852a82d01c98d51f4f5b4cfc64a5588",
+    "experiments/exp009/independent.py": "794d2b466e27e0cf1530e5e458f01d653b2543b2a188d3fd68efbe7486f12d23",
+    "experiments/exp009/matching.py": "1dc89ed6bbb2bc7b9927bd0c07c86ab5b212958ec84ab6044fded24a1b7b2b28",
+    "experiments/exp009/metrics.py": "aae036c2696bc428a6eeb4825781061a57187d0765eb2ad73f34691fbd25682c",
+    "experiments/exp009/qa_boundaries.py": "5eec2cc87f7ed6b5d9c8cb5b6e6ba8f7d89fdac508d2223166f20af93aafeef5",
+    "experiments/exp009/run.py": "b78035ed6d46ff470f3f2485433c0c0a1c5530e69152fde1baea7220cbe1093c",
+    "experiments/exp009/synthetic.py": "41f56d6af807e825473ffcdb322290d060715c21c0bc123ac47b663d89298853",
+    "experiments/exp009/test_metrics.py": "817b393ee3b94c6b902988311685c4cbb0378a2f62e6af7d3ee2d0ddaab8e14a",
+    "experiments/exp010/test_package.py": "b1cf226dd295215d4d429c54927127fc8dfe77844ac06b8be4f12ff831db3d5b",
+    "experiments/exp010/worker.py": "06aac658d4501a9b72784c0a357c028d0fd6496f1516fb45242b2f0bf3607455"
+  },
+  "runner": "55a98b598ecb46144b57ba5bf6539939ae56a565c6412daaecd8983c8a94f80d",
+  "flags": {
+    "local_evidence": true,
+    "package": true,
+    "desktop": false
+  },
+  "checks": [
+    {
+      "key": "storage",
+      "exit": 0,
+      "sha256": "a93d14d415fcd2e7eafc97b4b26b87ea7531e1f27f586a2f11bc2a7a63d0d207",
+      "elapsed_s": 14.512
+    },
+    {
+      "key": "transport",
+      "exit": 0,
+      "sha256": "e2f84ed5e248c720a826a3dfce76c56a6a22649ff00bb619c39c45ad022ec88c",
+      "elapsed_s": 0.792
+    },
+    {
+      "key": "cancellation",
+      "exit": 0,
+      "sha256": "d6fe0f17296c40dd580788b67e15a56766bea2963eb421a76683aa0967c7f3fc",
+      "elapsed_s": 0.899
+    },
+    {
+      "key": "revocation",
+      "exit": 0,
+      "sha256": "c459b86bd652fd88eb9560eaad7bb500025e4f30ca0ea1db2c82fe3fea3a64b7",
+      "elapsed_s": 0.704
+    },
+    {
+      "key": "vision",
+      "exit": 0,
+      "sha256": "cddf66d0e1954760a93cd2f9874dfea775dd0416a54964eaa8e6d8f792933b49",
+      "elapsed_s": 0.722
+    },
+    {
+      "key": "time",
+      "exit": 0,
+      "sha256": "8d3c83d44fb291ff6e5187900d27080b5dcb5419006c72b4d4c9536cd9f12ecd",
+      "elapsed_s": 0.12
+    },
+    {
+      "key": "synthetic-media",
+      "exit": 0,
+      "sha256": "34785e7b07f59561c395f1558c6376ae3fae9bd29f3cbef5f70fa69dd796afce",
+      "elapsed_s": 2.953
+    },
+    {
+      "key": "metrics",
+      "exit": 0,
+      "sha256": "a7a843a698f1cf09417319b3fad8289295441b2c430066e3635463d9156d0ace",
+      "elapsed_s": 1.392
+    },
+    {
+      "key": "metric-boundaries",
+      "exit": 0,
+      "sha256": "28f491b0fedbd13b2bb9668012e35f1793872f27e540e0c2f290059f58f258ab",
+      "elapsed_s": 0.229
+    },
+    {
+      "key": "metric-event-identity",
+      "exit": 0,
+      "sha256": "bb50a30041061c0d9655ae7dcec1a7a1ff5250409c1ae81ec84f18f571086128",
+      "elapsed_s": 0.438
+    },
+    {
+      "key": "aggregate",
+      "exit": 0,
+      "sha256": "4af40fb85d3a25a6aa52aa459c8647919db06d59cfa3fa232a46ece8972ce61a",
+      "elapsed_s": 0.169
+    },
+    {
+      "key": "comparison",
+      "exit": 0,
+      "sha256": "30eff1427ae69dd2cec8966519722ac843da41481978cd5dd754ebbda3d0f34b",
+      "elapsed_s": 0.852
+    },
+    {
+      "key": "package",
+      "exit": 0,
+      "sha256": "03a8273e22c5faa059dbedd796aecdf158f5577f40d04509883603710c8e7012",
+      "elapsed_s": 7.583
+    }
+  ],
+  "status": "pass",
+  "existing_reports": {
+    "EXP-004": "54fa97d626fa15744573e01bf938d6c8ce7d9029e9ae4fc8b77e94f220611e7d",
+    "EXP-010": "6bad90b91a60ce57ea5d865e14786a4cbeed4d1feb7023d50de59f4fa6ee1667",
+    "EXP-008-tmprrfr40_l": "d3be8216360c9b66bfc2b00739735e4d1dcd9a02e01eb40e094f60f0aa49c207",
+    "EXP-008-tmpli64vqwz": "cc5864ed5b042e9abc1d757396258ff8a840aeff3a277d313b91f12b3c153529"
+  },
+  "errors": []
+}
