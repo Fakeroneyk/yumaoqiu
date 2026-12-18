@@ -1,0 +1,204 @@
+"""M0 acceptance. All test writes use a private directory beneath .local."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PROJECT = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(PROJECT/'tools'))
+from bundle_check import verify_bundle
+
+APP = PROJECT / 'out' / 'app'
+DIAG = 'RallyLens-Diagnostic'
+BUILD = sys.argv.pop(2) if len(sys.argv) > 2 and sys.argv[1] == '--build' else None
+if BUILD:
+    sys.argv.pop(1)
+GUI = BUILD is None and os.environ.get('RL_TEST_DESKTOP') == '1'
+
+
+def digest(f):
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+
+
+def build_dir():
+    key = BUILD or (APP/'current').read_text(encoding='ascii').strip()
+    if len(key) != 12 or any(c not in '0123456789abcdef' for c in key):
+        raise ValueError('INVALID_BUILD')
+    return APP/key
+
+
+class Bundle(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bundle = build_dir()
+        cls.meta = verify_bundle(cls.bundle)
+
+    @classmethod
+    def tearDownClass(cls):
+        verify_bundle(cls.bundle,cls.meta)
+
+    def setUp(self):
+        verify_bundle(self.bundle,self.meta)
+        home = PROJECT/'.local'/'launch'
+        home.mkdir(exist_ok=True, parents=True)
+        self.root = Path(tempfile.mkdtemp(prefix='首次 启动-', dir=home))
+        self.tmp = self.root/'temp'
+        self.tmp.mkdir()
+        self.copy = self.root/'羽迹 离线'/self.bundle.name
+        self.env = {k: os.environ[k] for k in ('WINDIR', 'SystemRoot')}
+        self.env.update(TEMP=str(self.tmp), TMP=str(self.tmp), PATH=str(Path(self.env['WINDIR'])/'System32'))
+
+    def boot(self, location, expect):
+        diag = self.tmp/DIAG/'status.json'
+        before = diag.stat().st_mtime_ns if diag.exists() else 0
+        proc = subprocess.run([location/'RallyLens.exe','--diagnose'], cwd=self.root, env=self.env,
+                              capture_output=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertFalse(proc.stdout or proc.stderr)
+        self.assertTrue(diag.is_file(), proc.returncode)
+        self.assertGreater(diag.stat().st_mtime_ns, before)
+        payload = json.loads(diag.read_bytes())
+        self.assertEqual(payload['code'], expect)
+        self.assertEqual(proc.returncode == 0, expect == 'OK')
+        self.assertNotIn(str(self.root), str(payload))
+        return payload
+
+    def test_01_bundle(self):
+        paths = {p.relative_to(self.bundle).as_posix() for p in self.bundle.rglob('*') if p.is_file()}
+        self.assertEqual(set(self.meta['files'])|{'bundle.json'}, paths)
+        self.assertTrue({'RallyLens.exe','core/RallyCore.exe','WebView2Loader.dll'} <= paths)
+        for path, expected in self.meta['files'].items():
+            self.assertEqual(digest(self.bundle/path),expected)
+            self.assertNotIn((self.bundle/path).suffix.lower(), ('.py','.ps1','.pdb','.mp4','.key','.sqlite','.log'))
+        self.assertNotIn(str(PROJECT), str(self.meta))
+
+    def test_01_reject_extra_before_start(self):
+        from unittest.mock import patch
+        folder = self.root/self.bundle.name
+        shutil.copytree(self.bundle,folder)
+        (folder/'core'/'unlisted.txt').write_bytes(b'extra')
+        class Untrusted(Bundle):
+            pass
+        with patch(__name__+'.build_dir',return_value=folder), patch('subprocess.run') as calls:
+            with self.assertRaisesRegex(ValueError,'membership'):
+                Untrusted.setUpClass()
+            calls.assert_not_called()
+
+    def test_02_isolated_core(self):
+        work = self.root/'工作区'
+        work.mkdir()
+        record = {'v':1,'op':'archive.status','id':'first','rev':None,'archive':None,'body':{}}
+        request = (json.dumps(record)+'\n').encode()
+        identities = []
+        for _ in range(2):
+            run = subprocess.run([self.bundle/'core/RallyCore.exe'],cwd=work,env=self.env,
+                                 input=request,capture_output=True,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual((run.returncode,run.stderr),(0,b''))
+            result = json.loads(run.stdout)
+            self.assertTrue(result['ok'])
+            self.assertEqual(result['id'],'first')
+            self.assertFalse(result['result']['readOnly'])
+            self.assertEqual(result['result']['recordings'],0)
+            identities.append(result['result']['archive'])
+        self.assertRegex(identities[0], r'^[0-9a-f]{32}$')
+        self.assertEqual(*identities)
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_03_desktop(self):
+        shutil.copytree(self.bundle,self.copy)
+        first = self.boot(self.copy,'OK')
+        self.assertEqual(first['recordings'],0)
+        self.assertFalse(first['readOnly'])
+        self.assertRegex(first['archiveDigest'],r'^[a-f0-9]{64}$')
+        again = self.boot(self.copy,'OK')
+        self.assertEqual(first['archiveDigest'],again['archiveDigest'])
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_04_incomplete_distribution(self):
+        shutil.copytree(self.bundle,self.copy)
+        for rel, code in [('WebView2Loader.dll','RUNTIME'),('core/RallyCore.exe','CORE')]:
+            p = self.copy/rel
+            p.rename(self.root/p.name)
+            self.boot(self.copy,code)
+            (self.root/p.name).rename(p)
+        with (self.copy/'core/RallyCore.exe').open('ab') as out:
+            out.write(b'altered')
+        self.boot(self.copy,'RESOURCE')
+        self.assertFalse((self.tmp/DIAG/'work'/'archive').exists())
+
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_05_against_live_writer_and_corrupt_archive(self):
+        # Use the real bundled service to hold the write lease, then open the
+        # diagnostic desktop on the same private archive. No fabricated UI results.
+        import threading
+        folder = self.tmp/DIAG/'work'
+        folder.mkdir(parents=True)
+        request = b'{"v":1,"op":"archive.status","id":"hold","rev":null,"archive":null,"body":{}}\n'
+        with subprocess.Popen([self.bundle/'core/RallyCore.exe'],cwd=folder,env=self.env,
+                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                              creationflags=subprocess.CREATE_NO_WINDOW) as owner:
+            timer = threading.Timer(60,owner.kill)
+            timer.start()
+            try:
+                owner.stdin.write(request)
+                owner.stdin.flush()
+                status = json.loads(owner.stdout.readline())
+                self.assertFalse(status['result']['readOnly'])
+                locked = self.boot(self.bundle,'OK')
+                self.assertTrue(locked['readOnly'])
+                expected = hashlib.sha256(status['result']['archive'].encode()).hexdigest()
+                self.assertEqual(locked['archiveDigest'],expected)
+            finally:
+                owner.stdin.close()
+                owner.wait(timeout=10)
+                timer.cancel()
+        fresh = self.boot(self.bundle,'OK')
+        self.assertEqual(fresh['archiveDigest'],expected)
+        self.assertFalse(fresh['readOnly'])
+        commit = folder/'archive'/'commits'/'000000000000.json'
+        commit.rename(folder/'isolated-original.json')
+        before = {p:digest(p) for p in folder.rglob('*') if p.is_file()}
+        self.boot(self.bundle,'ARCHIVE')
+        self.assertEqual(before,{p:digest(p) for p in folder.rglob('*') if p.is_file()})
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_06_extra_components_and_environment_overrides(self):
+        shutil.copytree(self.bundle,self.copy)
+        self.env['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = str(self.root/'absent')
+        self.env['WEBVIEW2_USER_DATA_FOLDER'] = str(self.root/'redirect')
+        self.boot(self.copy,'OK')
+        self.assertFalse((self.root/'redirect').exists())
+        (self.copy/'core'/'extra.dll').write_bytes(b'unexpected')
+        self.boot(self.copy,'RESOURCE')
+
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_07_runtime_notices_and_asset_names(self):
+        shutil.copytree(self.bundle,self.copy)
+        for rel in ('licenses/unlisted.txt', '@app.js'):
+            extra = self.copy/rel
+            extra.write_bytes(b'not part of the build')
+            self.boot(self.copy,'RESOURCE')
+            extra.rename(self.root/extra.name)
+        verify_bundle(self.copy)
+        extra_dir = self.copy/'core'/'extra-dir'
+        extra_dir.mkdir()
+        with self.assertRaisesRegex(ValueError,'Unexpected bundle directory'):
+            verify_bundle(self.copy)
+        self.boot(self.copy,'RESOURCE')
+        extra_dir.rename(self.root/'extra-dir')
+        license_path = self.copy/'licenses'/'WebView2-NOTICE.txt'
+        license_path.rename(self.root/license_path.name)
+        self.boot(self.copy,'RESOURCE')
+        license_path.write_bytes(b'damaged')
+        self.boot(self.copy,'RESOURCE')
+        self.assertFalse((self.tmp/DIAG/'work').exists())
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

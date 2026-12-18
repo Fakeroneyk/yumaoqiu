@@ -1,0 +1,170 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Diagnostics;
+
+// All file operations are relative to a fresh fixture run, never the real profile.
+internal static class Unit
+{
+    static int checks;
+    const string Id = "startup-1";
+    const string A = "1234567890abcdef1234567890abcdef";
+    const string Valid = "{\"id\":\"startup-1\",\"ok\":true,\"rev\":2,\"result\":{\"archive\":\""+A+"\",\"readOnly\":true,\"recordings\":17}}";
+    const string Busy = "{\"id\":\"startup-1\",\"ok\":false,\"error\":\"BUSY\",\"retry\":true,\"hint\":\"busy\"}";
+
+    static void Check(bool success)
+    {
+        if (!success) throw new Exception("Unexpected result at check " + (checks+1));
+        ++checks;
+    }
+
+    static void Reject(Action test)
+    {
+        try { test(); }
+        catch (InvalidDataException) { checks++; return; }
+        throw new Exception("Invalid value accepted at check " + (checks+1));
+    }
+
+    static StatusReply Read(string text)
+    {
+        return DesktopProtocol.Read(new MemoryStream(Encoding.UTF8.GetBytes(text)), Id);
+    }
+
+    // Simulate an open pipe which supplies one byte over the payload limit
+    // and then stops writing. No additional read is allowed for a non-CR byte.
+    sealed class BoundaryStream : MemoryStream
+    {
+        internal int ExtraReads;
+        internal BoundaryStream(string text) : base(Encoding.UTF8.GetBytes(text)) { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Position == Length) { ExtraReads++; return 0; }
+            // Force the final LF into its own Read, even if the requested
+            // chunk could otherwise include both terminator bytes.
+            int wanted = Length - Position > 1 ? (int)Math.Min(117, Length - Position - 1) : 1;
+            return base.Read(buffer, offset, Math.Min(count, wanted));
+        }
+    }
+
+    static void Wire()
+    {
+        string origin = "https://studio.invalid/";
+        Check(DesktopProtocol.Accepts(origin, origin, "archive.status"));
+        Check(DesktopProtocol.Accepts(origin, origin, "ui.ready"));
+        foreach (var wrong in new[] { null, "", "data:text/html,hi", origin+"a", origin+"#hash",
+            origin+"?f=0", "https://studio.invalid.example/", "http://studio.invalid/" })
+        {
+            Check(!DesktopProtocol.Accepts(origin, wrong, "archive.status"));
+            Check(!DesktopProtocol.Accepts(wrong, origin, "archive.status"));
+            Check(DesktopProtocol.Asset("GET",wrong) == null);
+        }
+        Check(DesktopProtocol.Asset("GET", origin) == "index.html");
+        Check(DesktopProtocol.Asset("GET", origin+"app.js") == "app.js");
+        Check(DesktopProtocol.Asset("GET", origin+"app.css") == "app.css");
+        Check(DesktopProtocol.Asset("POST", origin) == null);
+        foreach (var wrong in new[] { null, "", "archive.status ", "archive.status\n", "Archive.Status",
+            "ui.ready!", "{\"op\":\"archive.status\"}" })
+            Check(!DesktopProtocol.Accepts(origin, origin, wrong));
+
+        var actual = Read(Valid + "\n");
+        Check(actual.Ok && actual.ReadOnly && actual.ArchiveId == A && actual.RecordingCount == 17 &&
+            actual.Revision == 2 && actual.Json == Valid);
+        Check(!Read(Busy + "\n").Ok);
+        Check(Read(Valid.Replace("true,\"recordings\"", "false,\"recordings\"")+"\r\n").ReadOnly == false);
+        foreach (var bad in new[] {
+            "", "\n", Valid, Valid + "\r", Valid + " x\n", "[]\n", "null\n",
+            Valid.Replace(A,"abc")+"\n", Valid.Replace(A,A.ToUpperInvariant())+"\n",
+            Valid.Replace("true","1")+"\n",Valid.Replace("17","2147483648")+"\n",
+            Valid.Replace("17","-1")+"\n", Valid.Replace("17","01")+"\n", Valid.Replace("17","true")+"\n",
+            Valid.Replace("17","NaN")+"\n", Valid.Replace("17","1.0")+"\n", Valid.Replace("17","1e4")+"\n",
+            Valid.Replace("17","null")+"\n", Valid.Replace("17","[17]")+"\n", "\ufeff"+Valid+"\n",
+            Valid.Replace("17","17,\"recordings\":17")+"\n",Valid.Replace("17","17,\"other\":17")+"\n",
+            Valid.Replace("17","17,\"\\u0072ecordings\":17")+"\n", Valid.Replace(Id,"unrelated")+"\n",
+            Valid.Replace("\"rev\":2","\"rev\":2,\"rev\":2")+"\n",Valid.Replace("\"rev\":2","\"Rev\":2")+"\n",
+            Busy.Replace("busy","uncontrolled")+"\n",Busy.Replace("true","false")+"\n",
+            Valid.Replace("17",new string('[',50000))+"\n"
+        }) Reject(delegate { Read(bad); });
+        Reject(delegate { DesktopProtocol.Read(new MemoryStream(new byte[]{0xff,10}), Id); });
+        Check(Read(Valid.PadRight(1048576)+"\n").Ok);
+        Check(Read(Valid.PadRight(1048576)+"\r\n").Ok);
+        Reject(delegate { Read(Valid.PadRight(1048577)+"\n"); });
+        Reject(delegate { Read(Valid.PadRight(1048577)+"\r\n"); });
+        using (var excess = new BoundaryStream(Valid.PadRight(1048577)))
+        {
+            Reject(delegate { DesktopProtocol.Read(excess, Id); });
+            Check(excess.ExtraReads == 0);
+        }
+        using (var incomplete = new BoundaryStream(Valid.PadRight(1048576)+"\r"))
+        {
+            Reject(delegate { DesktopProtocol.Read(incomplete, Id); });
+            Check(incomplete.ExtraReads == 1);
+        }
+        using (var split = new BoundaryStream(Valid.PadRight(1048576)+"\r\n"))
+            Check(DesktopProtocol.Read(split, Id).Ok && split.ExtraReads == 0);
+    }
+
+    static void Pipes()
+    {
+        Environment.SetEnvironmentVariable("M0_PRIVATE", "test-only");
+        foreach (string mode in new[] { "ok", "denied", "bad-id", "malformed", "lost", "hang" })
+        {
+            string work = Directory.CreateDirectory("临时 数据 " + mode).FullName;
+            File.WriteAllText(Path.Combine(work,"mode.txt"),mode);
+            using (var service = new CoreClient(work))
+            {
+                if (mode == "ok")
+                {
+                    var status = service.Query();
+                    var another = service.Query();
+                    Check(status.ArchiveId == A && status.RecordingCount == 17 && status.Json != another.Json);
+                }
+                if (mode == "denied") Check(!service.Query().Ok);
+                if (mode == "bad-id" || mode == "malformed") Reject(delegate { service.Query(); });
+                if (mode == "lost")
+                {
+                    bool failed = false;
+                    try { service.Query(); }
+                    catch (IOException) { failed = true; }
+                    catch (InvalidDataException) { failed = true; }
+                    Check(failed);
+                }
+                if (mode == "hang")
+                {
+                    var task = System.Threading.Tasks.Task.Run(delegate {
+                        try { service.Query(); } catch (Exception) { return true; }
+                        return false;
+                    });
+                    Check(SpinWait.SpinUntil(delegate { return File.Exists(Path.Combine(work,"pid.txt")); },3000));
+                    service.Dispose();
+                    Check(task.Wait(2500) && task.Result);
+                }
+            }
+            int pid = int.Parse(File.ReadAllText(Path.Combine(work,"pid.txt")));
+            try { using (var process = Process.GetProcessById(pid)) Check(process.WaitForExit(1500)); }
+            catch (ArgumentException) { checks++; }
+            if (mode == "ok") Check(File.Exists(Path.Combine(work,"eof.txt")));
+        }
+    }
+
+    public static int Main()
+    {
+        Wire();
+        Console.WriteLine("Wire " + checks);
+        var profile = Directory.CreateDirectory("profile").FullName;
+        string released;
+        using (var first = new BrowserSlot(profile))
+        {
+            using (var next = new BrowserSlot(profile))
+            {
+                released = next.Name;
+                Check(first.Name != next.Name);
+            }
+            using (var other = new BrowserSlot(profile)) Check(other.Name == released);
+        }
+        using (var final = new BrowserSlot(profile)) Check(final.Name == "RallyLens-0");
+        Pipes();
+        Console.WriteLine("PASS checks " + checks);
+        return 0;
+    }
+}

@@ -1,0 +1,84 @@
+{
+  "build": "ea51b78e3a10",
+  "manifest": "ceaa29d5dcb090756348f0a3bfecdc33bf309d4c519e4155f0ef6159cd6a2ac7",
+  "sources": {
+    "src/core/main.py": "3d2141f1de6735aa97b256977653845c47a3c1789f72c03707dbd9e8c8262bc8",
+    "src/core/rl_archive.py": "f9cb0dbac41274518f2487c2a8f267e34fe0523609a1ec3ae304b4b57d699928",
+    "src/core/rl_files.py": "2d8f887b8c4426ea32ad71b2fc03979d916fe07bac4f87f9f49f1ac3cc1a4580",
+    "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "src/desktop/CoreClient.cs": "b8612d79fdef6700a521e9f5783fef8b5f10cd25eb26039866e03788300b63d6",
+    "src/desktop/DesktopProtocol.cs": "a9d6dfd919f22feda3fff64e0ef407a2f47032e155829de75956364a9f45a379",
+    "src/desktop/StudioWindow.cs": "7a287eb2b3a06865cd42ff93dc2105c06ea2e473fbac923f1b70ac51d9da29ea",
+    "src/launcher/app.manifest": "b9f90d589370b0dab0234d3518030419ea619f54e999827c26cb464e2612bdb8",
+    "src/launcher/Program.cs": "d403e31c44039762e24d2b51ffb588b1796e1bd28caedf8aeef61b0f0219d31d",
+    "src/ui/app.css": "f43137c834178dd1b4a30f199ce1e87c38fc42fd326aa558ceeffc502ca60953",
+    "src/ui/app.js": "362a6aa4f2b5b0901b605749835e3b46710a2cb8ea695771cc0b66d01bf98458",
+    "src/ui/index.html": "f53bdff56feb3808bb840f313e4dede4939f0bc99d09e97800b5e05a8183edaa",
+    "build-support/assemble.py": "72dbcd6386378670c4760105a34e313b4d2ee128021c85a3424e624f2d5f081c",
+    "build-support/requirements.lock": "a1e7b0c3ba331a90560b674d7aa207ccce1ce0d28aca6fc4348a400be85b6b1e",
+    "build-support/restore.ps1": "96023bde8f78a41781db2f9b66ca12fa1a10d0a8cf4678582d873730d5831924",
+    "build-support/toolchain.py": "693c5ae0aca63660d34243a04fe38438005d4bc1fabcb0d40612364bfb963744"
+  },
+  "scripts": {
+    "build.ps1": "baee4e2c387d41812f576492302234e48246715e7690e657dfa3782c4b07b01e",
+    "start.ps1": "7cd53c0d4b1282d3c0e5e42099025e4c7f8a7a89a3764fb3fcaf5ee9923f5c1b",
+    "test.ps1": "c48615481c8dda05ce0b1d9fd8ee784356449fcc89358fe91f625614596da588",
+    "tests/core/test_core.py": "ef8db0e05414218b42cf0fbf2719dff8663d4e007ed4ab25719a21f1fee6aea1",
+    "tests/core/test_faults.py": "be90125e5b195feedd25b05513a528a35c0ab1a348c6257d66161e68da388c7c",
+    "tests/desktop/check.py": "f7898154cd4ac2c0bb22485180979f45e49c03bfced3bcda478308045530d784",
+    "tests/desktop/Unit.cs": "0f2f90632d8ae53d361a09adeb51369b0698c7b25faa7556bffda66969c16030",
+    "tests/desktop/WindowFixture.cs": "ca19fedbbab26920bc584431e976698ec748c5234ab8d6b6772527d4aa625fad",
+    "tests/desktop/WorkerFixture.cs": "45cf05ee8ff3427ae5a6e0d435ae691c0eaa35cca840dabdca5ef3045c1296d7",
+    "tests/launch/test_bundle.py": "6b32f60f342f12c25d8a6fa811a0a1fecfdedc7941b5a89b1f2cb964c5ab2e1d",
+    "tests/ui/workspace.cjs": "e33ecc539d4555d0a7db28eab5cd782f37b3e7903e7a9958c08731af637cd02d",
+    "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5",
+    "tools/test_m0.py": "5d9af00c8df80dc5f9eff28bd211193d82855ddf68f3a2636fe4092f61a82c15"
+  },
+  "desktop": true,
+  "checks": [
+    {
+      "test": "client-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "test-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "core-source",
+      "exit": 0,
+      "sha256": "7d7e4a43c12ef5f54b6e3e2bf29274c38c0f7ddd9335e41b798ed5daf157ede8",
+      "seconds": 4.093
+    },
+    {
+      "test": "core-packaged",
+      "exit": 0,
+      "sha256": "b3d68a94190fecdd9a827496da27319739753a25c99c97b0f2ab82de39a47df7",
+      "seconds": 3.469
+    },
+    {
+      "test": "desktop",
+      "exit": 0,
+      "sha256": "8ea5c6fa7623af67ea03866fbbc8da102205c333ed95a94dbc05c073b47c0359",
+      "seconds": 11.953
+    },
+    {
+      "test": "ui",
+      "exit": 0,
+      "sha256": "f041788ff9a755377eabd5d73e1038b383d982795d2a0e7ce5d4f0e9dffc15e2",
+      "seconds": 1.906
+    },
+    {
+      "test": "launch",
+      "exit": 0,
+      "sha256": "50e7f0ca1aa788464d6c2a2470e3e7d20b8878864b38028ed422673854c9361f",
+      "seconds": 5.203
+    }
+  ],
+  "status": "pass",
+  "failed": []
+}

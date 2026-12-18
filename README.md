@@ -6,9 +6,16 @@
 
 - 先读 [项目状态](PROJECT_STATUS.md)、[恢复点](management/NEXT_ACTION.md) 和 [委托全文](docs/01-项目规划/项目委托原文.txt)。
 - 只读基线 [产品](羽迹-v1.0-产品设计.html) · [技术](羽迹-v1.0-技术设计.html) · [Demo](羽迹-v1.0-交互Demo.html)。三份保持同目录，直接离线打开。Demo 的示例与真实工作台分开，不能据此判断软件或算法验收通过。
-- [任务](management/TASKS.md) · [缺陷](management/BUGS.md) · [验收](management/ACCEPTANCE.md) · [独立评审](docs/08-评审记录/)。
+- [任务](management/TASKS.md) · [缺陷](management/BUGS.md) · [实施账本](docs/06-测试与验收/实施账本.md) · [验收](management/ACCEPTANCE.md) · [独立评审](docs/08-评审记录/)。
 - 本机 Python、Node 和 FFmpeg 工具在项目根执行。用 `python tools/media_audit.py` 仅读取素材元数据。加 `--full --cuda` 计算全文摘要并硬解主视频与音频，去掉 `--cuda` 可软件解码。完整输出含路径信息，仅在 .local/media。本工具针对本批 MP4，不代表正式导入逻辑。
 - 历史 rallylens、技术设计 及实验视频原位保留，不入库。禁止运行旧版发布脚本。生成页与媒体缓存不进 Git。未经明确授权不外发任何真实数据。
+
+## M0 本机工程预览
+
+本机 PowerShell 7 执行 `./build.ps1` 生成开发包，`./start.ps1` 打开客户端，`./test.ps1 -Desktop` 对当前包运行完整启动回归。当前可打开、刷新真实档案和显示只读状态，尚不支持录像导入和分析。开发包需要已安装 WebView2 运行环境，未完成独立发布验收。
+
+- [本机启动说明](docs/09-用户手册/本机启动.md) · [依赖、构建和诊断](docs/03-技术设计/构建与启动.md) · [M0 验收用例](docs/06-测试与验收/TEST-201-M0启动.md)
+- 构建需要本地 SDK 和七份固定版本的轮包。开发者在可联网且缺少缓存时才需要单独执行 `./build-support/restore.ps1`，客户端不会下载组件。
 
 ## 生成和验证设计草案
 
@@ -25,7 +32,7 @@ Windows PowerShell 在项目根执行。仅构建需要 Python 3.11 以上。浏
 
 第四条还会复跑独立 QA 编写的用例。每轮测试的脚本摘要、页面摘要和退出码保存在 .local/design-runs/独立编号/result.json，另存逐项输出。复跑不会自动写入评审签署。
 
-不直接编辑生成页。规则源位于 design/，检查工具位于 tools/。开发自测采用隔离的合成片，真实场景抽查材料另见 [EXP-002](docs/07-算法实验/EXP-002.md)。本目录尚无正式应用的启动或安装脚本。
+不直接编辑生成页。规则源位于 design/，检查工具位于 tools/。开发自测采用隔离的合成片，真实场景抽查材料另见 [EXP-002](docs/07-算法实验/EXP-002.md)。Windows 客户端独立构建，见开头的 M0 说明。
 
 ## D2 风险实验
 

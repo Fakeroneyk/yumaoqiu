@@ -1,0 +1,114 @@
+"""Run M0 checks against one selected bundle. Keep failed runs and source hashes."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from bundle_check import verify_bundle
+
+APPS = ROOT/'out/app'
+PY = [sys.executable,'-B','-X','utf8']
+
+
+def sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def sources():
+    return {f.relative_to(ROOT).as_posix():sha(f)
+            for parent in ('src','build-support') for f in sorted((ROOT/parent).rglob('*'))
+            if f.is_file() and '__pycache__' not in f.parts}
+
+
+def scripts():
+    paths = [ROOT/x for x in ('tools/test_m0.py','tools/bundle_check.py','start.ps1','test.ps1','build.ps1')]
+    for name in ('core','ui','desktop','launch'):
+        paths.extend((ROOT/'tests'/name).glob('*'))
+    return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--desktop',action='store_true',help='launch hidden WebView2 and desktop processes')
+    flags = parser.parse_args()
+    if sys.platform != 'win32' or not __debug__:
+        raise SystemExit('Windows with assertions required')
+    key = (APPS/'current').read_text().strip()
+    if not re.fullmatch('[0-9a-f]{12}',key):
+        raise SystemExit('Invalid build marker')
+    bundle = APPS/key
+    manifest = bundle/'bundle.json'
+    meta = verify_bundle(bundle)
+    if meta['sources'] != sources() or meta['build'] != key:
+        raise SystemExit('Source or build marker changed. Run ./build.ps1 first.')
+    logroot = ROOT/'.local'/'m0-runs'
+    logroot.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=logroot))
+    print(folder.relative_to(ROOT),flush=True)
+    report = dict(build=key, manifest=sha(manifest),sources=meta['sources'],scripts=scripts(),
+                  desktop=flags.desktop, checks=[],status='running')
+    def save():
+        temp = folder/'next'
+        temp.write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf8')
+        os.replace(temp,folder/'result.json')
+    for f in (report['sources'] | report['scripts']):
+        if f.endswith('.py'):
+            compile((ROOT/f).read_bytes(),f,'exec')
+    save()
+    core = [*PY,'-W','error','-m','unittest','discover','-s','tests/core','-p','test_*.py','-v']
+    checks = [
+        ('client-syntax',['node','--check','src/ui/app.js'],{}),
+        ('test-syntax',['node','--check','tests/ui/workspace.cjs'],{}),
+        ('core-source',core,{}),
+        ('core-packaged',['test_core.py' if x=='test_*.py' else x for x in core],{'RL_TEST_CORE':str(bundle/'core/RallyCore.exe')}),
+        ('desktop', [*PY,'tests/desktop/check.py']+(['--window'] if flags.desktop else []),{}),
+        ('ui', ['node','tests/ui/workspace.cjs'],{}),
+        ('launch', [*PY,'tests/launch/test_bundle.py'],{'RL_TEST_DESKTOP':str(int(flags.desktop))})
+    ]
+    for name,command,extra in checks:
+        verify_bundle(bundle,meta)
+        if (APPS/'current').read_text().strip()!=key:
+            raise SystemExit('Build selection changed')
+        env = os.environ.copy()
+        for var in ('RL_TEST_CORE','RL_TEST_DESKTOP','PYTHONPATH','PYTHONHOME'):
+            env.pop(var,None)
+        env.update(extra)
+        start = time.monotonic()
+        log = folder/(name+'.log')
+        with log.open('xb') as out:
+            try:
+                code = subprocess.run(command,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,
+                                      stdout=out,stderr=subprocess.STDOUT,timeout=200).returncode
+            except subprocess.TimeoutExpired:
+                code = 'timeout'
+            except OSError as err:
+                code = type(err).__name__
+        report['checks'].append(dict(test=name,exit=code,sha256=sha(log),seconds=round(time.monotonic()-start,3)))
+        print(name,code,flush=True)
+        save()
+    failed = [r['test'] for r in report['checks'] if r['exit'] != 0]
+    if scripts() != report['scripts'] or sources() != report['sources'] or (APPS/'current').read_text().strip()!=key:
+        failed.append('source changed')
+    try:
+        verify_bundle(bundle,meta)
+        if sha(manifest) != report['manifest']:
+            failed.append('bundle changed')
+    except (OSError, ValueError, TypeError, KeyError):
+        failed.append('bundle changed')
+    report.update(failed=failed,status='failed' if failed else 'pass')
+    save()
+    if failed:
+        raise SystemExit('Failed: '+', '.join(failed))
+    print('M0 development checks passed. Desktop tests:',flags.desktop)
+
+
+if __name__ == '__main__':
+    main()
