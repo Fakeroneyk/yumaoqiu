@@ -1,0 +1,68 @@
+<section id="reconcile" aria-labelledby="rfTitle">
+  <div class="rfHead">
+    <div><small>双打决胜局　/　独立模拟样例</small><h2 id="rfTitle">核对这一局</h2></div>
+    <div class="rfActions">
+      <button class="plain" id="rfUndo" disabled>撤销上一步</button>
+      <button class="plain" id="rfExport">导出模拟明细 ↓</button>
+      <button class="link" id="rfReset">重置示例</button>
+    </div>
+  </div>
+  <div class="rfSummary">
+    <div><span>我方 A　/　对方 B</span><strong id="rfScore"></strong></div>
+    <div class="rfExplain"><b id="rfStatus"></b><p id="rfGap"></p><p id="rfResponsibility"></p></div>
+    <button class="btn lime" id="rfNext">下一处待核 →</button>
+  </div>
+  <div class="rfFilters">
+    <label>录像范围<select id="rfStart">
+      <option value="full">从 0∶0 开始</option><option value="mid">局中起分 13∶11</option><option value="unknown">局中起分未知</option>
+    </select></label>
+    <label>计分制<select id="rfRule"><option value="21">21 分制</option><option value="15">15 分制</option><option value="unknown">未知 / 其他</option></select></label>
+    <p id="rfRuleHint"></p>
+  </div>
+  <div class="rfColumns">
+    <div class="rfBox">
+      <div class="rfHead"><h3>逐分核对</h3><small id="rfCount"></small></div>
+      <p class="rfHint">选择一格查看证据。编号固定，灰色为不计分片段。</p>
+      <div id="rfRibbon" aria-label="逐分记录"></div>
+      <div class="rfKey"><span>我方得分</span><span>对方得分</span><span>？ 待核</span></div>
+      <p id="rfFlip"></p>
+      <details id="rfCheck">
+        <summary>单独验算局末</summary>
+        <div class="rfActions">
+          <input id="rfLeft" type="number" min="0" max="30" value="21" aria-label="试算我方分数">
+          ∶
+          <input id="rfRight" type="number" min="0" max="30" value="20" aria-label="试算对方分数">
+          <strong id="rfCheckResult" role="status"></strong>
+        </div>
+        <small>按上方计分制试算，不修改样例。</small>
+      </details>
+    </div>
+    <div class="rfBox">
+      <div class="rfHead"><h3 id="rfCurrent"></h3><select id="rfCamera" aria-label="证据机位"></select></div>
+      <div class="rfEvidence"><b id="rfFrame"></b><p id="rfEvidence"></p><small id="rfWindow"></small></div>
+      <div id="rfBoundary" hidden>
+        <label><input id="rfFine" type="checkbox"> 叠加精扫窗口</label>
+        <p id="rfOwner"></p>
+      </div>
+      <div class="rfFields">
+        <label>本回合判定<select id="rfDecision">
+          <option value="pending">待核对</option><option value="A">我方得分</option><option value="B">对方得分</option>
+          <option value="let">重发</option><option value="replay">重放镜头</option><option value="training">训练片段</option>
+        </select></label>
+        <label>我方关键人<select id="rfPerson">
+          <option value="unknown">身份待核</option><option value="A1">A1 · 我</option><option value="A2">A2 · 搭档</option>
+        </select></label>
+        <label>失分责任<select id="rfCause">
+          <option value="unknown">未确认</option><option value="A1">本人</option><option value="A2">搭档</option><option value="shared">共同</option>
+        </select></label>
+      </div>
+      <p id="rfImpact" class="rfHint"></p>
+      <div class="rfActions">
+        <button id="rfSave" class="btn">确认改判</button>
+        <button id="rfCancel" class="plain">取消修改</button>
+      </div>
+    </div>
+  </div>
+  <p id="rfNotice" role="status"></p>
+  <p class="rfHint">本页使用独立的第 3 局示例，证据为模拟文字记录。只改变这里的逐分、汇总和导出，刷新后复原。<a href="#match">返回比赛报告 ↗</a></p>
+</section>
