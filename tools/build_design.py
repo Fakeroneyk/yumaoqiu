@@ -125,7 +125,7 @@ def requirements():
     return '\n'.join(cards),'\n'.join(tech),'\n'.join(trace)+'\n'
 
 
-def revise():
+def revise(*, draft_labels=True):
     docs=sources()
     p,t,d=docs.values()
     index=skill_index(t)
@@ -167,7 +167,9 @@ def revise():
     result={}
     for kind,s in zip(PIN,[p,t,d]):
         s=once(s,'</head>','<style>'+load('common.css')+'</style></head>')
-        s=s.replace('v1.0','v1.1').replace('</title>',' · 复审草案</title>')
+        s=s.replace('v1.0','v1.1')
+        if draft_labels:  # Preserve the exact historical review inputs, including BUG-029.
+            s=s.replace('</title>',' · 复审草案</title>')
         result['羽迹-v1.1-'+kind+'.html']=s
     return result,matrix
 

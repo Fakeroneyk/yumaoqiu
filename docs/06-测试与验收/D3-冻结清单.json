@@ -1,0 +1,18 @@
+{
+  "version": "v1.1",
+  "originals": {
+    "产品设计": "193f34a1cb5ec3896baaf83232fae9996f0db6b69bcca2cc56203ef264907d2e",
+    "技术设计": "ccd9398f043420e18dbc424a65d5e4d845182dd18c4687e7483a880d55b00cee",
+    "交互Demo": "f2bc9dc4408110311296741380a8891f66e3f7bd4f1a41ab186039663c3796c1"
+  },
+  "reviewed": {
+    "产品设计": "df18b6896a192ce29ab2be26c52d8d0d056aaf8f2dc5b3481d9a192a47e07701",
+    "技术设计": "8d29884c9c34871211b76bc4402515589358b8a970df0d96686e50d0157af737",
+    "交互Demo": "50a7e59689a92aba62e99b2be4939f5b74ddff9e8bd63ef73530636da7acd914"
+  },
+  "frozen": {
+    "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+    "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7",
+    "羽迹-v1.1-交互Demo.html": "ca2b2ce438175000c83fa6692e7bcd3a385266e9c36be6e9ecf543fde1f4e80b"
+  }
+}

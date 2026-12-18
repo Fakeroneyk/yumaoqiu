@@ -1,0 +1,78 @@
+{
+  "manifest": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+  "sources": {
+    "tools/build_design.py": "dfe1a63eb1ed8338a09073e55ca88914f8a06dcb44c38600cd0329d5234c975a",
+    "tools/freeze_design.py": "5db9accbd40f363bb47511ef34ff51d89f7d7068a1d639d58d8f84950086a100",
+    "tests/freeze.py": "d5849927c9c499b5b0af33eb7c7b8b7184318c4ab076356294553f47a9dad07e",
+    "tests/freeze.cjs": "b493abe732e309289146add530e7be8add8e9a405486adc7c57a4f95750398e7",
+    "tests/technical_layout.cjs": "8f4f4328f4c1da11acbe32e0e94c8d0102277c062ed00814fb7b54896b56af95",
+    "tests/ux_edges.cjs": "93310ad3e33700e0f4746835257ea125555922b3695d9ffbb2142f9c5ab33008",
+    "verify-baseline.ps1": "e707600f6ce377bc98da1cc79dedbc377441271f0dfc12388df85bdd65b7059b"
+  },
+  "runs": {
+    "8e5f10efe54e4457904a6e9356f7f927": [
+      {
+        "test": "stage",
+        "exit": 0,
+        "sha256": "2E39E75F13B8F46C40FF915C42C474C829D474EE3285BCBEF15FE1B87DAF4C48"
+      },
+      {
+        "test": "diff",
+        "exit": 0,
+        "sha256": "505ACBA7CFC9F81B2DCA4B2149CED4ED688153E6BD7FED0E9A278736F69BBD5C"
+      },
+      {
+        "test": "candidate",
+        "exit": 0,
+        "sha256": "415860D6B9A67BAF619D7E1F1051C7668E5691F5E5767337D81C5D90C9CD8684"
+      },
+      {
+        "test": "layout",
+        "exit": 0,
+        "sha256": "FF27970ABFB2F75D179EB177ABA44984C68666B085E8C29B4BEB90ABB9C27F8D"
+      },
+      {
+        "test": "ux",
+        "exit": 0,
+        "sha256": "EA0D159F7939ACF8405AFBB596801A14C7A3A1C9C56CABB5FAEBD01213A325F9"
+      }
+    ],
+    "615f3ef0f9cb425f8ed9b8a55a1d4b6e": [
+      {
+        "test": "stage",
+        "exit": 0,
+        "sha256": "2E39E75F13B8F46C40FF915C42C474C829D474EE3285BCBEF15FE1B87DAF4C48"
+      },
+      {
+        "test": "diff",
+        "exit": 0,
+        "sha256": "BF92937846C132641CCC02A89E590A7AA3EB514CD47EE202EFA8BB061AF0E79C"
+      },
+      {
+        "test": "candidate",
+        "exit": 0,
+        "sha256": "415860D6B9A67BAF619D7E1F1051C7668E5691F5E5767337D81C5D90C9CD8684"
+      },
+      {
+        "test": "layout",
+        "exit": 0,
+        "sha256": "FF27970ABFB2F75D179EB177ABA44984C68666B085E8C29B4BEB90ABB9C27F8D"
+      },
+      {
+        "test": "ux",
+        "exit": 0,
+        "sha256": "61ECEBE4CB24029BC9EED7622D37B8DED8D1034D54108545DEFB071EC9F0F02E"
+      },
+      {
+        "test": "publish",
+        "exit": 0,
+        "sha256": "2E39E75F13B8F46C40FF915C42C474C829D474EE3285BCBEF15FE1B87DAF4C48"
+      },
+      {
+        "test": "published",
+        "exit": 0,
+        "sha256": "415860D6B9A67BAF619D7E1F1051C7668E5691F5E5767337D81C5D90C9CD8684"
+      }
+    ]
+  }
+}
