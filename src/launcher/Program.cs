@@ -209,17 +209,29 @@ internal static class AppDiagnostics
     internal static string ReportFile;
     internal static bool Completed;
     private static bool failed;
+    private static string protection;
+
+    // Reuse the host parser. No paths, identifiers or tokens from the policy
+    // belong in the diagnostic report.
+    internal static void Protection(string snapshot)
+    {
+        if (!Hidden || failed) return;
+        var status = DesktopProtocol.Protection(snapshot);
+        protection = ",\"privacyEnabled\":" + (status.Enabled ? "true" : "false") +
+                     ",\"privacySaved\":" + (status.Saved ? "true" : "false");
+    }
 
     internal static void Ready(string archiveId, bool readOnly, int count)
     {
         if (!Hidden || failed) return;
+        if (protection == null) throw new InvalidDataException();
         using (var sha = SHA256.Create())
         {
             string id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(archiveId)))
                                     .Replace("-", "").ToLowerInvariant();
             Save("{\"code\":\"OK\",\"archiveDigest\":\"" + id + "\",\"readOnly\":" +
                  (readOnly ? "true" : "false") + ",\"recordings\":" +
-                 count.ToString(CultureInfo.InvariantCulture) + "}");
+                 count.ToString(CultureInfo.InvariantCulture) + protection + "}");
         }
         Completed = true;
     }

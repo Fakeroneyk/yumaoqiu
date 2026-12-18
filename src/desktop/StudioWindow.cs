@@ -46,6 +46,9 @@ internal sealed class StudioWindow : Form
     CoreWebView2Environment environment;
     CoreClient client;
     BrowserSlot slot;
+    PrivacySession privacy;
+    long nextPrivacyCheck;
+    bool archiveAvailable;
     StatusReply previous;
     string failure;
     bool ended, ready, opened, waitingForUi;
@@ -96,6 +99,11 @@ internal sealed class StudioWindow : Form
             if (ended) return;
             if (Expired()) Finish("TIMEOUT");
             else if (client != null && !client.IsRunning) Finish("CORE");
+            else if (privacy != null && elapsed.ElapsedMilliseconds >= nextPrivacyCheck)
+            {
+                nextPrivacyCheck = elapsed.ElapsedMilliseconds + 1000;
+                privacy.Poll(false);
+            }
         };
     }
 
@@ -180,6 +188,28 @@ internal sealed class StudioWindow : Form
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'none'");
     }
 
+    bool Trusted()
+    {
+        return !ended && ready && client.IsRunning &&
+               view.CoreWebView2.Source == DesktopProtocol.Origin;
+    }
+
+    void OpenPrivacy()
+    {
+        var policy = PrivacyPolicy.Open(work, previous.ArchiveId, previous.ReadOnly);
+        privacy = new PrivacySession(this, policy, previous.ReadOnly, diagnose,
+            () => Trusted() && archiveAvailable,
+            delegate(string json) {
+                if (Trusted()) view.CoreWebView2.PostWebMessageAsJson(json);
+            });
+        privacy.Poll(true);
+        if (diagnose)
+        {
+            AppDiagnostics.Protection(policy.Inspect());
+            Finish(null);
+        }
+    }
+
     async void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (ended || !opened) return;
@@ -196,10 +226,21 @@ internal sealed class StudioWindow : Form
             waitingForUi = false;
             handshakeDeadline = 0;
             ready = true;
-            if (diagnose) Finish(null);
+            try { OpenPrivacy(); }
+            catch (Exception) { Finish("ARCHIVE"); }
+            return;
+        }
+        if (message != "archive.status")
+        {
+            if (ready && privacy != null)
+            {
+                if (requestDeadline != 0 && message == "privacy.set:off") privacy.Poll(true);
+                else privacy.Handle(message);
+            }
             return;
         }
         if (requestDeadline != 0 || waitingForUi) return;
+        if (privacy != null) privacy.OnRefresh();
         requestDeadline = elapsed.ElapsedMilliseconds + 8000;
         try
         {
@@ -214,6 +255,8 @@ internal sealed class StudioWindow : Form
             }
             if (!reply.Ok)
             {
+                archiveAvailable = false;
+                if (privacy != null) privacy.Handle("privacy.set:on");
                 if (diagnose) { Finish("ARCHIVE"); return; }
                 // The caller can explicitly retry BUSY or NO_SPACE in the displayed UI.
                 handshakeDeadline = 0;
@@ -221,16 +264,19 @@ internal sealed class StudioWindow : Form
             else
             {
                 if (previous != null &&
-                    (reply.ArchiveId != previous.ArchiveId || reply.Revision < previous.Revision))
+                    (reply.ArchiveId != previous.ArchiveId || reply.Revision < previous.Revision ||
+                     reply.ReadOnly != previous.ReadOnly))
                 {
                     Finish("CHANNEL");
                     return;
                 }
                 previous = reply;
+                archiveAvailable = true;
                 waitingForUi = !ready;
                 if (!ready && handshakeDeadline == 0) handshakeDeadline = elapsed.ElapsedMilliseconds + 8000;
             }
             browser.PostWebMessageAsJson(reply.Json);
+            if (privacy != null) privacy.Poll(true);
         }
         catch (Exception) { Finish("CHANNEL"); }
     }
@@ -241,8 +287,15 @@ internal sealed class StudioWindow : Form
         ended = true;
         failure = code;
         watchdog.Stop();
+        if (privacy != null) privacy.Dispose();
         // WebView2 events must return before the controller is disposed.
         BeginInvoke(new Action(Close));
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (privacy != null) privacy.Dispose();
+        base.OnFormClosing(e);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -257,9 +310,216 @@ internal sealed class StudioWindow : Form
         {
             ended = true;
             watchdog.Dispose();
+            if (privacy != null) privacy.Dispose();
             if (client != null) client.Dispose();
         }
         base.Dispose(disposing);
         if (disposing && slot != null) slot.Dispose();
+    }
+}
+
+// Bound once to a verified archive. The page can request a native decision,
+// but it can never supply one. All callbacks here run on the WinForms thread.
+internal sealed class PrivacySession : IDisposable
+{
+    readonly Form owner;
+    readonly PrivacyPolicy policy;
+    readonly bool readOnly, diagnose;
+    readonly Func<bool> active;
+    readonly Action<string> publish;
+    PrivacySnapshot last, confirming;
+    PrivacyConfirmation prompt;
+    long operation;
+    bool relaxing, tightening, closed;
+
+    internal PrivacySession(Form owner, PrivacyPolicy policy, bool readOnly, bool diagnose,
+                            Func<bool> active, Action<string> publish)
+    {
+        this.owner = owner;
+        this.policy = policy;
+        this.readOnly = readOnly;
+        this.diagnose = diagnose;
+        this.active = active;
+        this.publish = publish;
+    }
+
+    PrivacySnapshot Fault()
+    {
+        return PrivacySnapshot.Fault(last == null ? 0 : last.Generation);
+    }
+
+    PrivacySnapshot Current()
+    {
+        if (closed || !active()) return Fault();
+        try
+        {
+            var status = DesktopProtocol.Protection(policy.Inspect());
+            if (last != null && (status.Generation < last.Generation ||
+                (status.Generation == last.Generation && last.Enabled && !status.Enabled)))
+                return Fault();
+            if (readOnly || diagnose) status.CanRelax = false;
+            return status;
+        }
+        catch (Exception) { return Fault(); }
+    }
+
+    void CancelPrompt()
+    {
+        if (prompt != null && !prompt.IsDisposed) prompt.DialogResult = DialogResult.Cancel;
+    }
+
+    void Report(PrivacySnapshot status, bool force)
+    {
+        if (closed) return;
+        if (prompt != null && !status.SameState(confirming)) CancelPrompt();
+        if (!force && status.SameState(last)) return;
+        last = status;
+        publish(status.Json);
+    }
+
+    internal void Poll(bool force)
+    {
+        if (!closed) Report(Current(), force);
+    }
+
+    internal void OnRefresh()
+    {
+        // A pending native decision belongs to the previously displayed revision.
+        if (relaxing) Handle("privacy.set:on");
+    }
+
+    internal void Handle(string command)
+    {
+        if (closed) return;
+        if (command == "privacy.inspect") { Poll(true); return; }
+        if (command == "privacy.set:on")
+        {
+            if (tightening) { Poll(true); return; }
+            tightening = true;
+            relaxing = false;
+            long ticket = ++operation;
+            CancelPrompt();
+            // TightenAsync revokes any outstanding approval before its first await.
+            Change(ticket, false);
+            return;
+        }
+        if (command != "privacy.set:off" || relaxing) return;
+        var state = Current();
+        if (readOnly || diagnose || tightening || !state.CanRelax ||
+            !state.SameState(last) || state.Notice == "failed")
+        {
+            if (state.Saved && !state.Pending) state.Notice = "denied";
+            Report(state, true);
+            return;
+        }
+        relaxing = true;
+        long queued = ++operation;
+        // Never run a modal message loop inside WebMessageReceived.
+        owner.BeginInvoke(new Action(delegate {
+            if (closed || queued != operation) return;
+            var next = Current();
+            if (!next.SameState(state) || next.Notice == "failed")
+            {
+                relaxing = false;
+                Report(next, true);
+                return;
+            }
+            Change(queued, true);
+        }));
+    }
+
+    bool Confirm(long ticket)
+    {
+        if (closed || operation != ticket || diagnose || readOnly || !active()) return false;
+        confirming = Current();
+        if (!confirming.Pending || !confirming.Enabled || confirming.Notice == "failed") return false;
+        Report(confirming, true);
+        using (prompt = new PrivacyConfirmation(owner))
+        {
+            try
+            {
+                return prompt.ShowDialog(owner) == DialogResult.Yes && !closed &&
+                       ticket == operation && active() && Current().SameState(confirming);
+            }
+            finally { prompt = null; confirming = null; }
+        }
+    }
+
+    async void Change(long ticket, bool relax)
+    {
+        try
+        {
+            var task = relax ? policy.RelaxAsync(() => Confirm(ticket)) : policy.TightenAsync();
+            if (!task.IsCompleted && operation == ticket) Poll(true);
+            var result = await task;
+            if (closed || operation != ticket) return;
+            var status = Current();
+            var outcome = DesktopProtocol.Protection(result);
+            if (status.Saved && !status.Pending && status.SameState(outcome)) status.Notice = outcome.Notice;
+            Report(status, true);
+        }
+        catch (Exception)
+        {
+            if (!closed && operation == ticket) Report(Fault(), true);
+        }
+        finally
+        {
+            if (operation == ticket) relaxing = tightening = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (closed) return;
+        closed = true;
+        operation++;
+        CancelPrompt();
+        policy.Dispose();
+    }
+}
+
+internal sealed class PrivacyConfirmation : Form
+{
+    internal PrivacyConfirmation(Form owner)
+    {
+        Name = "PrivacyConfirmation";
+        Text = "关闭本次会话的隐私保护？";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        Opacity = owner.Opacity;
+        AutoScaleMode = AutoScaleMode.Font;
+        Font = SystemFonts.MessageBoxFont;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Padding = new Padding(18);
+        var body = new TableLayoutPanel {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill,
+            ColumnCount = 1, RowCount = 2
+        };
+        body.Controls.Add(new Label {
+            AutoSize = true, MaximumSize = new Size(410, 0), Margin = new Padding(0, 0, 0, 18),
+            Text = "关闭仅对本档案的本次主会话生效。重新启动主窗口后会恢复保护。\r\n\r\n" +
+                   "当前版本仍离线运行，不会发送数据。以后使用外部教练时，每次发送都需要另行确认，服务可能收费。\r\n\r\n" +
+                   "重新开启保护会阻止新的发送，已发送的数据无法保证撤回。"
+        }, 0, 0);
+        var buttons = new FlowLayoutPanel {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+            Margin = Padding.Empty, Anchor = AnchorStyles.Right
+        };
+        var cancel = new Button {
+            Name = "CancelPrivacy", Text = "取消", DialogResult = DialogResult.Cancel,
+            AutoSize = true, Padding = new Padding(8, 4, 8, 4), TabIndex = 0
+        };
+        var relax = new Button {
+            Name = "RelaxPrivacy", Text = "本次关闭隐私保护", DialogResult = DialogResult.Yes,
+            AutoSize = true, Padding = new Padding(8, 4, 8, 4), TabIndex = 1
+        };
+        buttons.Controls.Add(cancel);
+        buttons.Controls.Add(relax);
+        body.Controls.Add(buttons, 0, 1);
+        Controls.Add(body);
+        AcceptButton = CancelButton = cancel;
+        Shown += delegate { cancel.Focus(); };
     }
 }

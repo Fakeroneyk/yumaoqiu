@@ -16,6 +16,9 @@ UI = """<!doctype html><link rel="stylesheet" href="/app.css"><script src="/app.
 JS = """
 const bridge = window.chrome.webview;
 bridge.postMessage('ui.ready');
+bridge.postMessage('privacy.set:off');
+bridge.postMessage('privacy.set:on');
+bridge.postMessage({op:'privacy.set:off',confirmed:true});
 bridge.postMessage('other');
 bridge.postMessage({op:'archive.status'});
 bridge.addEventListener('message', event => {
@@ -48,7 +51,8 @@ def run():
 
     (run/'core').mkdir()
     compile_exe('core/RallyCore.exe','WorkerFixture.cs')
-    sources = sorted((ROOT/'src/desktop').glob('*.cs'))
+    sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs')]
+    sources += [HERE/'PolicyFixture.cs']
     refs = ['/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
             *['/r:'+Path(f).name for f in libs]]
     (run/'index.html').write_text(UI,encoding='utf-8')
@@ -57,6 +61,7 @@ def run():
     embedded = ['/resource:'+n+','+n for n in ('index.html','app.css','app.js')]
     compile_exe('Window.exe','WindowFixture.cs','/target:winexe',*refs,*sources,*embedded)
     compile_exe('Unit.exe','Unit.cs',*refs,*sources,HERE/'WindowFixture.cs','/main:Unit')
+    compile_exe('Privacy.exe','PrivacyWindow.cs',*refs,*sources,HERE/'WindowFixture.cs','/main:PrivacyWindow')
     units = subprocess.run([run/'Unit.exe'], cwd=run, timeout=30, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
     print(units.stdout.decode('utf-8','replace'), flush=True)
@@ -65,6 +70,12 @@ def run():
         units.check_returncode()
     if not args.window:
         return
+    privacy = subprocess.run([run/'Privacy.exe'], cwd=run, timeout=35, capture_output=True,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+    print(privacy.stdout.decode('utf-8','replace'),flush=True)
+    if privacy.returncode:
+        print(privacy.stderr.decode('utf-8','replace'))
+        privacy.check_returncode()
     for stage, result in [('ok','ready'),('denied','ARCHIVE'),('lost','failure'),('hang','TIMEOUT')]:
         folder = run/stage
         folder.mkdir()
@@ -75,11 +86,12 @@ def run():
         passed = (folder/'ready.txt').exists()
         print(stage, windows.returncode, error, passed, flush=True)
         if result == 'ready':
-            assert windows.returncode == 0 and passed and not error
+            assert windows.returncode == 0 and passed and not error and (folder/'protection.txt').exists()
             profiles = set((folder/'profile/EBWebView').glob('WV2Profile_rallylens-*'))
             assert len(profiles) == 1
             # A fresh diagnostic must reuse the slot and successfully query again.
             (folder/'ready.txt').rename(folder/'first-ready.txt')
+            (folder/'protection.txt').rename(folder/'first-protection.txt')
             second = subprocess.run([run/'Window.exe'],cwd=folder,timeout=40,
                                     creationflags=subprocess.CREATE_NO_WINDOW)
             assert second.returncode == 0 and (folder/'ready.txt').exists()
@@ -87,6 +99,7 @@ def run():
             print('Verified profile reuse', flush=True)
         else:
             assert windows.returncode != 0 and not passed and error
+            assert not (folder/'protection.txt').exists()
             assert error == result or (result == 'failure' and error in ('CHANNEL','CORE'))
 
 

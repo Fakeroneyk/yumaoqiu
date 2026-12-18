@@ -15,6 +15,38 @@ internal sealed class StatusReply
     internal long Revision;
 }
 
+// Closed, typed snapshot. Never forward raw policy strings to the page.
+internal sealed class PrivacySnapshot
+{
+    internal bool Enabled, CanRelax, Pending, Saved;
+    internal long Generation;
+    internal string Notice;
+
+    internal static PrivacySnapshot Fault(long generation)
+    {
+        return new PrivacySnapshot { Enabled = true, Generation = generation, Notice = "failed" };
+    }
+
+    internal bool SameState(PrivacySnapshot other)
+    {
+        return other != null && Generation == other.Generation && Enabled == other.Enabled &&
+               CanRelax == other.CanRelax && Pending == other.Pending && Saved == other.Saved;
+    }
+
+    static string Toggle(bool value) { return value ? "true" : "false"; }
+
+    internal string Json
+    {
+        get
+        {
+            return "{\"type\":\"privacy\",\"enabled\":" + Toggle(Enabled) +
+                   ",\"generation\":" + Generation.ToString(CultureInfo.InvariantCulture) +
+                   ",\"canRelax\":" + Toggle(CanRelax) + ",\"pending\":" + Toggle(Pending) +
+                   ",\"saved\":" + Toggle(Saved) + ",\"notice\":\"" + Notice + "\"}";
+        }
+    }
+}
+
 // The only values a page can send are command names. The archive never sees
 // arbitrary JSON, a renderer-supplied ID, URL or path.
 internal static class DesktopProtocol
@@ -25,7 +57,14 @@ internal static class DesktopProtocol
     internal static bool Accepts(string source, string current, string message)
     {
         return source == Origin && current == Origin &&
-               (message == "archive.status" || message == "ui.ready");
+               (message == "archive.status" || message == "ui.ready" ||
+                message == "privacy.inspect" || message == "privacy.set:on" || message == "privacy.set:off");
+    }
+
+    internal static PrivacySnapshot Protection(string json)
+    {
+        if (String.IsNullOrEmpty(json) || json.Length > 512) throw new InvalidDataException();
+        return new StatusReader(json).Protection();
     }
 
     internal static string Asset(string method, string url)
@@ -154,6 +193,38 @@ internal static class DesktopProtocol
             } while (Take(','));
             Need('}');
             return keys;
+        }
+
+        internal PrivacySnapshot Protection()
+        {
+            var state = new PrivacySnapshot();
+            var keys = Fields(delegate(string key) {
+                switch (key)
+                {
+                    case "type": if (Token() != "privacy") throw new InvalidDataException(); break;
+                    case "enabled": state.Enabled = Flag(); break;
+                    case "canRelax": state.CanRelax = Flag(); break;
+                    case "generation": state.Generation = Number(9007199254740991L); break;
+                    case "pending": state.Pending = Flag(); break;
+                    case "saved": state.Saved = Flag(); break;
+                    case "notice":
+                        state.Notice = Token();
+                        switch (state.Notice)
+                        {
+                            case "ready": case "denied": case "cancelled":
+                            case "changed": case "failed": break;
+                            default: throw new InvalidDataException();
+                        }
+                        break;
+                    default: throw new InvalidDataException();
+                }
+            });
+            WhiteSpace();
+            if (keys.Count != 7 || pos != wire.Length ||
+                (state.CanRelax && (!state.Enabled || !state.Saved || state.Pending || state.Notice == "failed")) ||
+                (!state.Enabled && (!state.Saved || state.Pending || state.Notice == "failed")))
+                throw new InvalidDataException();
+            return state;
         }
 
         internal StatusReply Parse(string id)

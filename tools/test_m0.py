@@ -30,7 +30,7 @@ def sources():
 
 def scripts():
     paths = [ROOT/x for x in ('tools/test_m0.py','tools/bundle_check.py','start.ps1','test.ps1','build.ps1')]
-    for name in ('core','ui','desktop','launch'):
+    for name in ('core','ui','desktop','launch','privacy'):
         paths.extend((ROOT/'tests'/name).glob('*'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
@@ -67,8 +67,10 @@ def main():
     checks = [
         ('client-syntax',['node','--check','src/ui/app.js'],{}),
         ('test-syntax',['node','--check','tests/ui/workspace.cjs'],{}),
+        ('privacy-syntax',['node','--check','tests/ui/privacy.cjs'],{}),
         ('core-source',core,{}),
         ('core-packaged',['test_core.py' if x=='test_*.py' else x for x in core],{'RL_TEST_CORE':str(bundle/'core/RallyCore.exe')}),
+        ('privacy-state', [*PY,'tests/privacy/check.py']+(['--links'] if flags.desktop else []),{}),
         ('desktop', [*PY,'tests/desktop/check.py']+(['--window'] if flags.desktop else []),{}),
         ('ui', ['node','tests/ui/workspace.cjs'],{}),
         ('launch', [*PY,'tests/launch/test_bundle.py'],{'RL_TEST_DESKTOP':str(int(flags.desktop))})

@@ -69,8 +69,9 @@ async function run() {
       await page.screenshot({path:path.join(folder,name+'.png'),fullPage:true})
     }
     await page.goto(origin)
-    const action = page.getByRole('button')
+    const action = page.locator('.toolbar').getByRole('button')
     assert.equal(await action.count(),1)
+    assert.equal(await page.getByRole('button',{name:/隐私/}).isEnabled(),false)
     assert.equal(await page.locator('a,input,form,[style],script:not([src]),style,iframe').count(),0)
     assert.match(await visible(),/离线/)
     assert.match(await visible(),/隐私/)
@@ -95,6 +96,8 @@ async function run() {
     await reply(status('outside',1,78,true))
     await page.evaluate(()=>window.postMessage({ok:true},location.origin))
     assert.match(await visible(),/没有录像/)
+    await page.keyboard.press('Tab')
+    assert.equal(await page.getByRole('button',{name:/隐私/}).evaluate(el=>el === document.activeElement),true)
     await page.keyboard.press('Tab')
     assert.equal(await action.evaluate(el=>el === document.activeElement && el.matches(':focus-visible')),true)
     await page.keyboard.press('Enter')
@@ -207,6 +210,7 @@ async function run() {
     assert.equal(await action.count(),0)
     pass('非授权页面路径即使有宿主桥也不发送任何请求')
 
+    await require('./privacy.cjs')({page,origin,reply,status,requests,visible,action,pass,snap})
     await page.setViewportSize({width:1280,height:720})
     assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie]),[0,0,''])
     assert.deepEqual(report.errors,[])

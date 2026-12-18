@@ -20,10 +20,14 @@
         <strong>羽迹</strong><b>RallyLens</b>
       </div>
       <div class="privacy" hidden>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.7 11.7l2.2 2.2 4.6-4.6"/>
-        </svg>
-        <span>隐私模式<span class="wide">已开启</span></span>
+        <button type="button" id="privacyMenu" aria-haspopup="dialog" aria-controls="privacyDialog" disabled>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5z"/>
+            <path class="tick" d="M8.7 11.7l2.2 2.2 4.6-4.6"/>
+          </svg>
+          <span>隐私模式<span id="privacyLabel">待核实</span></span>
+          <svg class="chevron icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
         <span class="offline">离线<span class="wide">运行</span></span>
       </div>
     </div>
@@ -98,5 +102,29 @@
       </footer>
     </section>
   </main>
+  <dialog id="privacyDialog" aria-labelledby="privacyTitle">
+    <div class="panel-head">
+      <h2 id="privacyTitle">隐私模式</h2>
+      <button type="button" id="privacyClose" aria-label="返回录像库" autofocus>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="panel-body" role="region" aria-label="保护状态与使用说明" tabindex="0">
+      <div id="privacyStatus" role="status" aria-atomic="true">
+        <strong id="privacyState"></strong>
+        <p id="privacyNotice"></p>
+      </div>
+      <p id="privacyAccess"></p>
+      <h3>只在本机处理</h3>
+      <p>录像、声音、姿态数据和笔记留在本机。应用不发送遥测，不自动更新或从外部下载资源。</p>
+      <h3>关闭后仍然离线</h3>
+      <p>关闭仅对本次主窗口会话生效。下次启动主窗口时自动开启。当前版本未接入外部服务，将来发送内容仍需逐次授权。</p>
+    </div>
+    <div class="panel-actions">
+      <button type="button" id="privacyInspect">检查状态</button>
+      <button type="button" id="privacyRelax" hidden>申请关闭隐私模式</button>
+      <button type="button" id="privacyTighten" hidden>开启隐私模式</button>
+    </div>
+  </dialog>
 </body>
 </html>

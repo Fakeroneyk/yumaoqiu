@@ -53,7 +53,7 @@ class Bundle(unittest.TestCase):
         self.env = {k: os.environ[k] for k in ('WINDIR', 'SystemRoot')}
         self.env.update(TEMP=str(self.tmp), TMP=str(self.tmp), PATH=str(Path(self.env['WINDIR'])/'System32'))
 
-    def boot(self, location, expect):
+    def boot(self, location, expect, *, saved=True):
         diag = self.tmp/DIAG/'status.json'
         before = diag.stat().st_mtime_ns if diag.exists() else 0
         proc = subprocess.run([location/'RallyLens.exe','--diagnose'], cwd=self.root, env=self.env,
@@ -64,6 +64,15 @@ class Bundle(unittest.TestCase):
         payload = json.loads(diag.read_bytes())
         self.assertEqual(payload['code'], expect)
         self.assertEqual(proc.returncode == 0, expect == 'OK')
+        if expect == 'OK':
+            self.assertIs(payload['privacyEnabled'], True)
+            self.assertIsInstance(payload['privacySaved'], bool)
+            if not payload['readOnly']:
+                self.assertIs(payload['privacySaved'], saved)
+            self.assertEqual(set(payload), {'code', 'archiveDigest', 'readOnly', 'recordings',
+                                            'privacyEnabled', 'privacySaved'})
+        else:
+            self.assertEqual(set(payload), {'code'})
         self.assertNotIn(str(self.root), str(payload))
         return payload
 
@@ -151,6 +160,7 @@ class Bundle(unittest.TestCase):
                 self.assertFalse(status['result']['readOnly'])
                 locked = self.boot(self.bundle,'OK')
                 self.assertTrue(locked['readOnly'])
+                self.assertIs(locked['privacySaved'], False)
                 expected = hashlib.sha256(status['result']['archive'].encode()).hexdigest()
                 self.assertEqual(locked['archiveDigest'],expected)
             finally:
@@ -198,6 +208,81 @@ class Bundle(unittest.TestCase):
         license_path.write_bytes(b'damaged')
         self.boot(self.copy,'RESOURCE')
         self.assertFalse((self.tmp/DIAG/'work').exists())
+
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_08_bad_privacy_record_preserves_archive(self):
+        first = self.boot(self.bundle,'OK')
+        work = self.tmp/DIAG/'work'
+        policies = list((work/'privacy').glob('*.rlp'))
+        self.assertEqual(len(policies), 1)
+        self.assertEqual(hashlib.sha256(policies[0].stem.encode('ascii')).hexdigest(), first['archiveDigest'])
+        archive = work/'archive'
+        before = {p:digest(p) for p in archive.rglob('*') if p.is_file()}
+        # Only this test's own newly created preference is damaged.
+        record = policies[0]
+        original = record.read_bytes()
+        self.assertGreater(len(original), 5)
+        held = record.rename(self.root/'isolated-preference.rlp')
+        missing = self.boot(self.bundle,'OK',saved=False)
+        self.assertEqual(missing['archiveDigest'],first['archiveDigest'])
+        self.assertFalse(record.exists())
+        self.assertEqual(held.read_bytes(),original)
+        self.assertEqual(before,{p:digest(p) for p in archive.rglob('*') if p.is_file()})
+        record.write_bytes(original[:5])
+        for _ in range(2):
+            again = self.boot(self.bundle,'OK',saved=False)
+            self.assertEqual(again['archiveDigest'],first['archiveDigest'])
+            self.assertEqual(record.read_bytes(),original[:5])
+            self.assertEqual(before,{p:digest(p) for p in archive.rglob('*') if p.is_file()})
+
+    @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    def test_09_native_confirmation_and_second_window(self):
+        # A private test runner loads the actual StudioWindow from the unchanged
+        # application. Give that runner its own byte-identical core and SDK.
+        fixture = self.root/'client'
+        fixture.mkdir()
+        for rel, sha in self.meta['files'].items():
+            if rel.startswith('core/') or rel.endswith('.dll'):
+                target = fixture/rel
+                target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(self.bundle/rel,target)
+                self.assertEqual(digest(target),sha)
+        csc = Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+        driver = fixture/'PrivacyWindow.exe'
+        subprocess.run([csc, '/nologo','/target:exe','/langversion:5','/platform:x64',
+                        '/warnaserror','/utf8output','/codepage:65001','/r:System.Windows.Forms.dll',
+                        '/r:System.Drawing.dll','/r:Microsoft.Web.WebView2.Core.dll',
+                        '/r:Microsoft.Web.WebView2.WinForms.dll','/out:'+driver.name,
+                        Path(__file__).with_name('PrivacyWindow.cs').resolve()],
+                        cwd=fixture,timeout=30,check=True)
+        verify_bundle(self.bundle,self.meta)
+        base = self.tmp/DIAG
+        base.mkdir()
+        def run(mode):
+            return subprocess.Popen([driver, self.bundle/'RallyLens.exe', mode], cwd=base,
+                                    env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
+        with run('main') as owner, run('viewer') as reader:
+            try:
+                out,err = owner.communicate(timeout=70)
+                second,errors = reader.communicate(timeout=45)
+            finally:
+                for p in (owner,reader):
+                    if p.poll() is None:
+                        p.kill()
+            results = [data.decode('ascii','replace') for data in (out,err,second,errors)]
+            self.assertEqual((owner.returncode,reader.returncode),(0,0),results)
+            self.assertFalse(err or errors)
+            self.assertIn('PASS main',results[0])
+            self.assertIn('PASS viewer',results[2])
+        # The writer exits while privacy is relaxed. A real clean boot of
+        # that same archive must re-enable protection.
+        again = self.boot(self.bundle,'OK')
+        self.assertFalse(again['readOnly'])
+        ids = list((base/'work/privacy').glob('*.rlp'))
+        self.assertEqual(len(ids),1)
+        self.assertEqual(hashlib.sha256(ids[0].stem.encode('ascii')).hexdigest(),again['archiveDigest'])
 
 
 if __name__ == '__main__':

@@ -147,6 +147,37 @@ internal static class Unit
         }
     }
 
+    static void Privacy()
+    {
+        const string here = "https://studio.invalid/";
+        foreach (var command in new[] {"privacy.inspect","privacy.set:on","privacy.set:off"})
+        {
+            Check(DesktopProtocol.Accepts(here,here,command));
+            foreach (var bad in new[] { null, "", here+"?a", here+"frame", "https://studio.invalid.example/" })
+            {
+                Check(!DesktopProtocol.Accepts(here,bad,command));
+                Check(!DesktopProtocol.Accepts(bad,here,command));
+            }
+        }
+        foreach (var bad in new[] { "privacy.set", "privacy.set:off\n", "privacy.set:off:true",
+            "privacy.set:on ", "privacy.inspect\0", "privacy.confirm", "PRIVACY.SET:OFF",
+            "{\"op\":\"privacy.set:off\",\"accepted\":true}", "privacy.set:off?yes" })
+            Check(!DesktopProtocol.Accepts(here,here,bad));
+        string good = "{\"type\":\"privacy\",\"enabled\":true,\"generation\":1,\"canRelax\":true," +
+            "\"pending\":false,\"saved\":true,\"notice\":\"ready\"}";
+        var state = DesktopProtocol.Protection(good);
+        Check(state.CanRelax && state.Generation == 1 && state.Enabled && state.Saved && !state.Pending);
+        Check(DesktopProtocol.Protection(state.Json).Generation == 1);
+        foreach (var bad in new[] { "null", "", good + "[]", good.Replace("privacy","other"),
+            good.Replace("ready","other"), good.Replace(":1",":-1"), good.Replace(":1",":1.0"),
+            good.Replace(":1",":9007199254740992"), good.Replace(":1",":true"),
+            good.Replace("pending\":false","pending\":true"), good.Replace("saved\":true","saved\":false"),
+            good.Replace("ready","failed"),
+            good.Replace("enabled\":true","enabled\":false"), good.Replace(":1",":1,\"path\":\"private\""),
+            good.Replace(":1",":1,\"generation\":2"), good.Replace("\"canRelax\":true,","") })
+            Reject(delegate { DesktopProtocol.Protection(bad); });
+    }
+
     public static int Main()
     {
         Wire();
@@ -164,6 +195,7 @@ internal static class Unit
         }
         using (var final = new BrowserSlot(profile)) Check(final.Name == "RallyLens-0");
         Pipes();
+        Privacy();
         Console.WriteLine("PASS checks " + checks);
         return 0;
     }
