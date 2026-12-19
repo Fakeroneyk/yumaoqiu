@@ -1,0 +1,435 @@
+{
+  "artifacts": {
+    "tmp9r6pknib": "1fff9849f9ccaed4270470a85624336519a2cf3734d806d986383e6707fceccc",
+    "tmpwgtbv875": "024bfabd7666273dd6010be49d92f5103a05a514faa615056c697f293cf68f72"
+  },
+  "experiment": "EXP-018",
+  "review": {
+    "docs/08-评审记录/REVIEW-083-工具并行校验代码.md": "8c88f16b50d7e98a502711156104e191f1661eb52c1a1d899ec73154095f1c63"
+  },
+  "run": {
+    "config": {
+      "build": "3899847a1add",
+      "conditions": [
+        "original",
+        "serial",
+        "parallel",
+        "serial",
+        "parallel",
+        "original",
+        "parallel",
+        "original",
+        "serial"
+      ],
+      "inputs": {
+        "build-support/assemble.py": "2c15329df16b48d1152cffc26676cb31bcef7f4666875f201772b886efa7ea66",
+        "build-support/requirements.lock": "a1e7b0c3ba331a90560b674d7aa207ccce1ce0d28aca6fc4348a400be85b6b1e",
+        "build-support/restore.ps1": "96023bde8f78a41781db2f9b66ca12fa1a10d0a8cf4678582d873730d5831924",
+        "build-support/toolchain.py": "693c5ae0aca63660d34243a04fe38438005d4bc1fabcb0d40612364bfb963744",
+        "components/rl_audio/__init__.py": "254fa561ffddb2a8999f99037b309d870475ac594211e4601a8082e483f20483",
+        "components/rl_audio/window.py": "dbfadb822f723b2c4767b9c99bdc952d6b67ef266762ee7c13cb3283938dc47e",
+        "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+        "components/rl_clip/preview.py": "f53367154092efbcb875505ca78fbb3710be11f6950b18ae3ea521e01214e987",
+        "components/rl_clip/sound.py": "2b9984d2a1ba875585534374c9f90caf46fd836f519cdb89f00f7ffe64b7e632",
+        "components/rl_clip/writer.py": "71b15f9b8584e6ac2600fa592ddf5e66ed3ed4d25b134e0c07e0426b5b2c3fbb",
+        "components/rl_compare/__init__.py": "34ee02d2557c64d2fe1b3e5629510d57569d52d70a835f59581f792e2eeedcda",
+        "components/rl_compare/alignment.py": "52a5426fd633ea9375decf0141f2e939024c2008022868ff1fe88c8f6406b3cd",
+        "components/rl_preview/__init__.py": "95a8d87df5ee381a7f7df3e61db6c9fcf3d9bee5661e69234009d5d27cc5fb10",
+        "components/rl_preview/mapping.py": "5ee1cbf5a2ec57857c857679c64ef008007d0e660ece48d452f534a3f5a9f956",
+        "components/rl_session/__init__.py": "7cb5211232868e6625c78d0c0c6d86af9f70fc3c6db99709b91b8f2266721f87",
+        "components/rl_session/session.py": "dfaee20af81effca9946086ae4706e34bece59e5e1890fad80cb8c856a697c3f",
+        "components/rl_session/tools.py": "6fa4a42b17576e8dd58bdc0dae2abacf7b86fb8e9b9ea2440df0cd89979f1f14",
+        "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+        "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+        "components/rl_timeline/reader.py": "f2cdeddc4f00f20b5fda40ff592db1f2b28ea8e858704630961e7bb44fac6496",
+        "docs/06-测试与验收/M1-预览会话集成.json": "eecc82877bdbb102f4449c34b8256d298d0b202ca37c62e22e5575f64516f29d",
+        "docs/06-测试与验收/M1-预览性能集成.json": "0d2acf01767f35b1e39f2ee052aba185641ddce594c552f150749e4278d50c11",
+        "experiments/exp012/run.py": "f20bdfb8e92837ad8c3c7c4c823cc5778b6d03a2cd6bf25606b4178caa1d8940",
+        "experiments/exp015/fixture.py": "125b815870020a29a36c05a3964b9d53ec626377836f243619cb85dfa236451f",
+        "experiments/exp015/observe.py": "821ac124266b05a82bf205d7a643cab8732c10005a116b957ea45579c2f1128d",
+        "experiments/exp015/run.py": "d1341ee67d2f1a10d339248ffb5cf03900ca1d8e457c990f4e4151e5a337372e",
+        "experiments/exp015/test_fixture.py": "096492c24f985bb62f2a608eb33fb26da9efb6f6f39b836d75407e5783e7e4b9",
+        "experiments/exp015/test_observe.py": "2b5696202b21f006f45fd0d2c129a6f6c6c18299c7d7070c987bfea64b46ca3a",
+        "experiments/exp015/test_run.py": "0c0290bf93ee55083d5971fc1f819b4589cfdffed966dff3b79d62f5b648f0b1",
+        "experiments/exp015/worker.py": "db29331d722b2cde9fe8cad1908e77be72a542b0e67b90a0c9d3d2624eb75bd4",
+        "experiments/exp018/run.py": "0a7537c52581bc46eeb1025ddfc310481cd3a98f6065e2146e62c262bb69b4b7",
+        "experiments/exp018/test_verify.py": "ef69062c8feac84ee84260fddec6a13212e9cb6f49c4e20c70bd1e798a4d1aa7",
+        "experiments/exp018/verify_tools.py": "4a9b09fb591fc6247a9e0b742c97cfe34dc37a2b39b28dba828582bd16bd9851",
+        "src/core/main.py": "180b70236f21e9c2d6dfe53b63bea9462f97eaf363793fe24b37ba7863bec3a0",
+        "src/core/rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+        "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+        "src/core/rl_imports.py": "5fd648e9646cf81dddb9b5173fc87cb351deedbb78a9d17d99bd3688c0917502",
+        "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+        "src/core/rl_library.py": "c2a182c558c3a5c1d64c6ac16b4b5d3b5bc56c623f92c69a8fedf98933433521",
+        "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+        "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+        "src/desktop/ApprovalBroker.cs": "98045a5a243897a2d2da0edf4d94214beb3899aa19d56362eae11deac685775f",
+        "src/desktop/ApprovalConfirmation.cs": "e38f8eb0b1e7d49bb787ff308b7b5d861454265be6da45c477066b834f8f48c1",
+        "src/desktop/ApprovalTime.cs": "7e0fdbf67013bc2a03d44ed466e348b48e7822f5a13d6e902e1d4eefd19bc428",
+        "src/desktop/CoachRequest.cs": "fdd663926beb604bc0b6ec7f6fb563a52f8a0574fc802eee951889281e5d39d5",
+        "src/desktop/CoreClient.cs": "11920f140676c1c7a44394ace812de4fdfe6759f4c1f6d0b1e2f6bea0d98063c",
+        "src/desktop/DesktopProtocol.cs": "f5e84f629aef619f29b50a730a14fd0c2b16e45fa83e0dd128a2ef9c63cb408c",
+        "src/desktop/ImportController.cs": "c75700230d6210455b6a52fedf7d22c03e10da17fd2f7a06dc1531e9bf27045f",
+        "src/desktop/ImportProtocol.cs": "58d355d60b5445a2929a86fdab33687daeb2e40a2cd09b2eef6aa517d216c597",
+        "src/desktop/NativePicker.cs": "8e0432be9e1a9a988937e0ee1f7587b7f10f56217cb7f13ba9adc74b8b2aa70a",
+        "src/desktop/PickerFiles.cs": "321b9e4c9acee5a4bb453af0f32330ca54fdf1e24c44cba26c76af2e71012c09",
+        "src/desktop/PrivacyPolicy.cs": "c3a273b6401ea91e957d5edc81ae7e00cc594de2916c86b766e8e0ff5f89b629",
+        "src/desktop/PrivacyStateLog.cs": "df304aed8298315c8026c71ffa56d8784964945f61fbcb5102d675c9a555a31f",
+        "src/desktop/SendBoundary.cs": "ca3f82c21cfe2ce699b987e6d627b1d43b0eeff86ba49f9945ebc5654e9b844f",
+        "src/desktop/SendLease.cs": "edc5120d9fa2c9e8f3674439a282492cde597976f92f5de2016f7531ac7d8464",
+        "src/desktop/SendProcess.cs": "bf3c7156f7f05c279c261d805225a3b5e68a371ed0d03cf74dff74b0482a5072",
+        "src/desktop/SendTransfer.cs": "f819b75895a496983edbbadc7aa3cc48eeaf8b43482981dd41bb80d6d27900f4",
+        "src/desktop/StudioWindow.cs": "d1dc993d7a07db71171af4112fea5f8c19c0053f0042fed94d61603f93eb87ec",
+        "src/launcher/Program.cs": "b120bd2bf722db3f34009b7f5722b87c052059f5eb8ca099d2926debf50d5800",
+        "src/launcher/app.manifest": "b9f90d589370b0dab0234d3518030419ea619f54e999827c26cb464e2612bdb8",
+        "src/ui/app.css": "5cc1faf9f0e1228a84b590fd4702664a8557fe2a8c17cf923262410f8fb663e5",
+        "src/ui/app.js": "9abe08f5eb3d4f6156151807d60f0deafbfe52b0de6a8db661973f2714e305eb",
+        "src/ui/index.html": "1a04a870de4783e41ee681cae2ab87f34131a656ea8b7753c8c0347b9d57464a",
+        "tests/session/measure.py": "2886dd4c6f244add6b66cf23d59d6ba4f301c68899208f675b69e7eba2d11028",
+        "tests/session/profile_open.py": "a2fcf5931446a8f8b92d839a7c7894baa484956c29a7e9575774796227a37799",
+        "tests/session/test_media.py": "3758e01006e6b343f90c6265a1d24a30512b948a9a0ec8f5fc23c2cb479de7cb",
+        "tests/session/test_session.py": "9826343663c4f82f9fbd6b03ca678ab9774e3a3e6df910f7f2699c9a9ec24ee0",
+        "tests/session/test_tools.py": "c2075d3db1221d772d74e23e7a797a59aae4aa687374e74b2bde6747a4f518ad",
+        "tests/session/worker.py": "cbd38203a767b33703e9f776f68ee1b0f4082f160bb3841356ac6778d2acdc3d",
+        "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+        "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+        "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+        "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+        "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+        "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f",
+        "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5",
+        "tools/measure_startup.py": "dd583d51fc0222bcb2e9eeae3d72aacf3854e026a399a8a713e3e70419080c36",
+        "tools/observe_offline.py": "30c10f7799b24c62469a494a2f047b64e532589790e92b75ef7ae3cac109c045",
+        "tools/test_m0.py": "d335fb59b0a9b5ba020df4e54c1fdd1cbecae83d280e61779cd88b9020d2201a"
+      },
+      "logical_cpus": 20,
+      "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+      "order": [
+        89,
+        82,
+        86,
+        60,
+        25,
+        47,
+        51,
+        8,
+        29,
+        108,
+        102,
+        95,
+        64,
+        69,
+        115,
+        59,
+        119,
+        17,
+        73,
+        4,
+        55,
+        12,
+        0,
+        43,
+        78,
+        39,
+        35,
+        90,
+        30,
+        21
+      ],
+      "python": "3.12.14",
+      "python_sha": "73dbf1f40507275d6fa636b49eb80b4753e313f649f52591abba86b31f1a1bce",
+      "sizes": {
+        "ffmpeg.exe": 224073216,
+        "ffprobe.exe": 223869440
+      },
+      "source_limit": 134217728,
+      "task": "017L-l04",
+      "tools": {
+        "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+        "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+      },
+      "windows": [
+        0,
+        60,
+        120,
+        0
+      ],
+      "windows_build": 26300
+    },
+    "controls": [
+      "missing",
+      "order",
+      "parent_bool",
+      "empty",
+      "prior",
+      "late",
+      "parent_cpu",
+      "too_many",
+      "worker",
+      "identity",
+      "size",
+      "hash",
+      "outside",
+      "worker_bool",
+      "worker_zero",
+      "worker_cpu",
+      "serial_overlap",
+      "double_0",
+      "double_1",
+      "owner_2",
+      "double_3",
+      "owner_4",
+      "double_5",
+      "owner_6",
+      "double_7",
+      "double_8"
+    ],
+    "elapsed_ns": 2140006000,
+    "passed": true,
+    "stable": true,
+    "summary": {
+      "all_overlapped": true,
+      "entry_ns": {
+        "original": [
+          320758900,
+          328538500,
+          322007000
+        ],
+        "parallel": [
+          139050500,
+          140690100,
+          138419700
+        ],
+        "serial": [
+          247357700,
+          251850000,
+          249884300
+        ]
+      },
+      "median_ns": {
+        "original": 322007000,
+        "parallel": 139050500,
+        "serial": 249884300
+      },
+      "overlap_ns": [
+        123484400,
+        122381000,
+        124435300
+      ]
+    },
+    "task": "017L-l04",
+    "trials": [
+      {
+        "begin": 21500,
+        "cpu_ns": 312500000,
+        "end": 320948600,
+        "mode": "original",
+        "ready": 320780400,
+        "workers": []
+      },
+      {
+        "begin": 320976800,
+        "cpu_ns": 250000000,
+        "end": 568453600,
+        "mode": "serial",
+        "ready": 568334500,
+        "workers": [
+          {
+            "cpu_ns": 125000000,
+            "end": 444908300,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 322649100
+          },
+          {
+            "cpu_ns": 125000000,
+            "end": 568142000,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 444958500
+          }
+        ]
+      },
+      {
+        "begin": 568490000,
+        "cpu_ns": 250000000,
+        "end": 707651600,
+        "mode": "parallel",
+        "ready": 707540500,
+        "workers": [
+          {
+            "cpu_ns": 125000000,
+            "end": 693915600,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 570136400
+          },
+          {
+            "cpu_ns": 125000000,
+            "end": 694132900,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 570431200
+          }
+        ]
+      },
+      {
+        "begin": 707681500,
+        "cpu_ns": 250000000,
+        "end": 959643000,
+        "mode": "serial",
+        "ready": 959531500,
+        "workers": [
+          {
+            "cpu_ns": 125000000,
+            "end": 834760200,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 708738600
+          },
+          {
+            "cpu_ns": 125000000,
+            "end": 959471800,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 834812700
+          }
+        ]
+      },
+      {
+        "begin": 959675000,
+        "cpu_ns": 250000000,
+        "end": 1100476400,
+        "mode": "parallel",
+        "ready": 1100365100,
+        "workers": [
+          {
+            "cpu_ns": 125000000,
+            "end": 1084668000,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 961999600
+          },
+          {
+            "cpu_ns": 125000000,
+            "end": 1085809500,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 962287000
+          }
+        ]
+      },
+      {
+        "begin": 1100506200,
+        "cpu_ns": 328125000,
+        "end": 1429209000,
+        "mode": "original",
+        "ready": 1429044700,
+        "workers": []
+      },
+      {
+        "begin": 1429230000,
+        "cpu_ns": 218750000,
+        "end": 1567775200,
+        "mode": "parallel",
+        "ready": 1567649700,
+        "workers": [
+          {
+            "cpu_ns": 109375000,
+            "end": 1555605600,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 1430402200
+          },
+          {
+            "cpu_ns": 109375000,
+            "end": 1555113500,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 1430678200
+          }
+        ]
+      },
+      {
+        "begin": 1567805100,
+        "cpu_ns": 312500000,
+        "end": 1889970800,
+        "mode": "original",
+        "ready": 1889812100,
+        "workers": []
+      },
+      {
+        "begin": 1889991100,
+        "cpu_ns": 250000000,
+        "end": 2139984300,
+        "mode": "serial",
+        "ready": 2139875400,
+        "workers": [
+          {
+            "cpu_ns": 125000000,
+            "end": 2015407400,
+            "sha256": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb",
+            "size": 223869440,
+            "start": 1891029200
+          },
+          {
+            "cpu_ns": 125000000,
+            "end": 2139817000,
+            "sha256": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+            "size": 224073216,
+            "start": 2015465900
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "017L-l04 / diagnostics only",
+  "units": {
+    "errors": 0,
+    "failures": 0,
+    "inputs": {
+      "components/rl_session/tools.py": "6fa4a42b17576e8dd58bdc0dae2abacf7b86fb8e9b9ea2440df0cd89979f1f14",
+      "experiments/exp015/run.py": "d1341ee67d2f1a10d339248ffb5cf03900ca1d8e457c990f4e4151e5a337372e",
+      "experiments/exp018/run.py": "0a7537c52581bc46eeb1025ddfc310481cd3a98f6065e2146e62c262bb69b4b7",
+      "experiments/exp018/test_verify.py": "ef69062c8feac84ee84260fddec6a13212e9cb6f49c4e20c70bd1e798a4d1aa7",
+      "experiments/exp018/verify_tools.py": "4a9b09fb591fc6247a9e0b742c97cfe34dc37a2b39b28dba828582bd16bd9851",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+      "tests/session/measure.py": "2886dd4c6f244add6b66cf23d59d6ba4f301c68899208f675b69e7eba2d11028"
+    },
+    "log": "6b178f785b570fb46b97094d24c8e4275d22740e1aadbc960550b66d7745afbf",
+    "passed": true,
+    "python": "3.12.14",
+    "residue": 0,
+    "run": 15,
+    "sha256": [
+      "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+      "11af189426dba7887121c318749253b08513aba9c6bda5a163e1ab2778bedb71"
+    ],
+    "sizes": [
+      1048576,
+      1048579
+    ],
+    "skipped": 0,
+    "synthetic": true,
+    "task": "017L-l04",
+    "tests": [
+      "__main__.Verify.test_both_locked_before_read_during_workers_and_at_delivery",
+      "__main__.Verify.test_cancellation_before_lock_after_lock_and_after_join",
+      "__main__.Verify.test_cli_defers_interrupt_across_submission",
+      "__main__.Verify.test_corrupt_empty_and_inaccessible_files",
+      "__main__.Verify.test_first_worker_error_wins_and_pins_outlive_both",
+      "__main__.Verify.test_interrupted_join_preserves_first_error_and_both_locks",
+      "__main__.Verify.test_interrupted_start_before_ident",
+      "__main__.Verify.test_malformed_worker_results",
+      "__main__.Verify.test_only_owner_can_enter_or_exit",
+      "__main__.Verify.test_reentrant_entry_and_caller_exception",
+      "__main__.Verify.test_reentrant_exit_from_callback",
+      "__main__.Verify.test_reverse_release_and_late_cleanup_error",
+      "__main__.Verify.test_short_reads_eof_invalid_count_and_read_error",
+      "__main__.Verify.test_start_fails_before_or_after_launch",
+      "__main__.Verify.test_worker_cancellation_and_owner_faults"
+    ],
+    "threads": 1
+  }
+}
