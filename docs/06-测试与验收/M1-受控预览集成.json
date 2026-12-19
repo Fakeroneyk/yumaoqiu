@@ -1,0 +1,712 @@
+{
+  "checks": {
+    "017h-sound": {
+      "cases": [
+        "test_bounded_metadata",
+        "test_cancel_during_scan_and_pcm_then_reuse",
+        "test_fractional_bounds_and_short_audio",
+        "test_long_source_audio_first_and_empty_tail",
+        "test_malformed_or_unsupported_tracks",
+        "test_streamed_packets_frames_and_pcm_limits"
+      ],
+      "residue": 0,
+      "stable": true,
+      "synthetic": [
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "800841aa210ab647e4f7a7bdb84fb7f38241659334aae4f413973b128fe2baff",
+          "order": "va",
+          "rate": 48000,
+          "samples": 96096
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "74d4c921d73bc74074479411c0ecec6bb10411006a22e13d582a72c827212f98",
+          "order": "va",
+          "rate": 44100,
+          "samples": 88288
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "13a931dfeff265b01460992fa1c555140ba54f15d6311553e5095447be83d248",
+          "order": "va",
+          "rate": 44100,
+          "samples": 88289
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "f52945f74463cb26356b8a5eb97108b0cc8e23af47b7d003a4ef33038a40f500",
+          "order": "va",
+          "rate": 44100,
+          "samples": 88290
+        },
+        {
+          "channels": 1,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "05b7959cbfc27f64155849b426f6b23cfc1414d7a3ca3d593bac67c7cef6466c",
+          "order": "va",
+          "rate": 48000,
+          "samples": 1
+        },
+        {
+          "channels": 1,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "5bd33f1e20d6e320ea872f9b22e54b3f5e9824f1b24d3a02e4faa2183d332432",
+          "order": "va",
+          "rate": 48000,
+          "samples": 1024
+        },
+        {
+          "channels": 1,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "e934fd1bd49bf72c37d20b970ec828d210379a90c63a5d348ad34d1260e9a8f9",
+          "order": "va",
+          "rate": 48000,
+          "samples": 1025
+        },
+        {
+          "channels": null,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "04284c38ac4295076d079a593bbba042503e471c9879c6655c90a03272afd921",
+          "order": "v",
+          "rate": null,
+          "samples": null
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "47bb9770d5c732c9e66aa1bcd96ecd04d33c7d395738b429f39779ca67fa6132",
+          "order": "va",
+          "rate": 48000,
+          "samples": 384000
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "bc1bff0581d256cec06a6998b7c183eb16ce9150545eee9d668808c384564d47",
+          "order": "av",
+          "rate": 48000,
+          "samples": 384000
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "e50b96a01b61a1a58342d1f59bdc3434ea5de3bd13e3f32ad57c484a6d2078e5",
+          "order": "vaa",
+          "rate": 48000,
+          "samples": 96096
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "02d55fdabc736167f9849d0cd38711cc0fa4fb7b7b0f9cfc061146129529e497",
+          "order": "va",
+          "rate": 32000,
+          "samples": 96096
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": false,
+          "fingerprint": "afd38db1e6e4253f1c61dbe8998bde1b6ef7525537259746cdff8f845aae50b8",
+          "order": "va",
+          "rate": 48000,
+          "samples": 96096
+        },
+        {
+          "channels": 2,
+          "delay": 2048,
+          "edit": true,
+          "fingerprint": "67be959eb93c730cf3b13d2779c058252379559e47024f01432965a54d071518",
+          "order": "va",
+          "rate": 48000,
+          "samples": 96096
+        },
+        {
+          "channels": 2,
+          "delay": 0,
+          "edit": true,
+          "fingerprint": "800841aa210ab647e4f7a7bdb84fb7f38241659334aae4f413973b128fe2baff",
+          "order": "va",
+          "rate": 48000,
+          "samples": 96096
+        }
+      ],
+      "tests": 6,
+      "tools": {
+        "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+        "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+      }
+    },
+    "017h-writer": {
+      "cases": [
+        "test_h05_cleanup_preserves_caller_error_and_reports_normal_failure",
+        "test_h05_collision_preserves_existing_file",
+        "test_h05_real_readonly_handoff_and_revocation",
+        "test_h05_scratch_directory_blocks_delete_access",
+        "test_h05_scratch_lexical_guard_before_io",
+        "test_h06_bound_arguments_and_preflight_cancel",
+        "test_h06_crt_wrap_and_duplicate_failures",
+        "test_h06_incomplete_excess_and_oversize_records",
+        "test_h06_interrupt_timeout_change_and_retry",
+        "test_h06_read_error_after_all_actual_records",
+        "test_h06_tool_failure_and_worker_start",
+        "test_h06_zero_and_excess_actual_file_size"
+      ],
+      "stable": true,
+      "synthetic": {
+        "after": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5",
+        "args": [
+          "-v",
+          "error",
+          "-xerror",
+          "-nostdin",
+          "-nostats",
+          "-copyts",
+          "-noautorotate",
+          "-protocol_whitelist",
+          "fd",
+          "-f",
+          "mov",
+          "-max_streams",
+          "32",
+          "-enable_drefs",
+          "0",
+          "-use_absolute_path",
+          "0",
+          "-i",
+          "fd:",
+          "-map",
+          "0:V:0",
+          "-map_metadata",
+          "-1",
+          "-map_metadata:s",
+          "-1",
+          "-map_chapters",
+          "-1",
+          "-an",
+          "-sn",
+          "-dn",
+          "-vf",
+          "trim=start_pts=17017:end_pts=137137,setpts=PTS-STARTPTS,format=yuv420p",
+          "-c:v",
+          "libx264",
+          "-threads:v",
+          "1",
+          "-preset",
+          "veryfast",
+          "-g",
+          "30",
+          "-bf",
+          "0",
+          "-enc_time_base:v",
+          "1/60000",
+          "-fps_mode:v",
+          "passthrough",
+          "-movie_timescale",
+          "240000",
+          "-video_track_timescale",
+          "120000",
+          "-stats_enc_pre:v",
+          "pipe:2",
+          "-stats_enc_pre_fmt:v",
+          "{n} {pts} {ptsi} {tb} {tbi}",
+          "-fs",
+          "67108864",
+          "-f",
+          "mp4",
+          "-fd",
+          "1",
+          "fd:"
+        ],
+        "frames": 120,
+        "interrupt_args": [
+          "-v",
+          "error",
+          "-xerror",
+          "-nostdin",
+          "-nostats",
+          "-copyts",
+          "-noautorotate",
+          "-re",
+          "-protocol_whitelist",
+          "fd",
+          "-f",
+          "mov",
+          "-max_streams",
+          "32",
+          "-enable_drefs",
+          "0",
+          "-use_absolute_path",
+          "0",
+          "-i",
+          "fd:",
+          "-map",
+          "0:V:0",
+          "-map_metadata",
+          "-1",
+          "-map_metadata:s",
+          "-1",
+          "-map_chapters",
+          "-1",
+          "-an",
+          "-sn",
+          "-dn",
+          "-vf",
+          "trim=start_pts=17017:end_pts=137137,setpts=PTS-STARTPTS,format=yuv420p",
+          "-c:v",
+          "libx264",
+          "-threads:v",
+          "1",
+          "-preset",
+          "veryfast",
+          "-g",
+          "30",
+          "-bf",
+          "0",
+          "-enc_time_base:v",
+          "1/60000",
+          "-fps_mode:v",
+          "passthrough",
+          "-movie_timescale",
+          "240000",
+          "-video_track_timescale",
+          "120000",
+          "-stats_enc_pre:v",
+          "pipe:2",
+          "-stats_enc_pre_fmt:v",
+          "{n} {pts} {ptsi} {tb} {tbi}",
+          "-fs",
+          "67108864",
+          "-f",
+          "mp4",
+          "-fd",
+          "1",
+          "fd:"
+        ],
+        "manifest": "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec",
+        "preview": "61c5d30b48199e93a1cebc4a55168588bf723355c0b216fcb681f332ade5947d",
+        "rejected_sizes": [
+          0,
+          67108865
+        ],
+        "size": 101955,
+        "source": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5",
+        "stats": "ea105bda00199a9c1687e7407314c3448224449da82043a1213aa6904a44c089"
+      },
+      "tests": 12,
+      "tools": {
+        "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+        "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+      }
+    },
+    "clip-tests": {
+      "cases": {
+        "alternate": {
+          "duration": "71071/60000",
+          "first": 6,
+          "frames": 71,
+          "last": 76,
+          "preview": "1ef1f41ecabe5cc8f9dd9c426aca39558f54172febf1456833ab827693497e3e",
+          "rgb": "e9959a892de97021ff5a1200e2f8f391459ce43af15ad87808632e5a215fdc1f",
+          "samples": 52238,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "64210002f0c77de163ea64ed0e0123a326ecb2993e55e1bb15359e364e8d87d0",
+          "stats": "294726f4360805682231b863b6a0e6c11f103cbf82cbe3b02d43acee7ee769a8",
+          "stream": 0
+        },
+        "audio-first": {
+          "duration": "3003/2000",
+          "first": 360,
+          "frames": 90,
+          "last": 449,
+          "preview": "8ca11b515dd831e3b7bef559a8ac5435b6063ae88230831b5c68be5cc5c73687",
+          "rgb": "4d4bcbad8ab40d2a1fa0422c9d0a1eb2a70f9070658569d688d106b74c58729e",
+          "samples": 48048,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "97e7a97eda215ca9b53243b58695be816e923a911ff260d2a6b17163e82f1a42",
+          "stats": "927d414dd24b16ca9f6743583e5a57ababe1f77d701d54dab6b0eb1491866e6c",
+          "stream": 1
+        },
+        "cover": {
+          "duration": "11011/10000",
+          "first": 114,
+          "frames": 66,
+          "last": 179,
+          "preview": "aca96dee84bd441bb22b62f742930ed136bed0b3c0a992bf6095e12c2b086ea8",
+          "rgb": "b2cc63e9048157977779ee439ddb22788e1a8d54023c979f0546a2fb5a28c724",
+          "samples": null,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "absent",
+          "source": "eba0ef5331e4fcf4797a3c3273b75951055635382a1be4f5b9bafb777ed7e162",
+          "stats": "33c0e804f50f3f0da9fa0098dab9caf791b215ecb186bb70936f0cbb368f31ee",
+          "stream": 0
+        },
+        "empty": {
+          "duration": "91091/60000",
+          "first": 449,
+          "frames": 91,
+          "last": 539,
+          "preview": "504b6c4d473922f715403db598737e5e1750cfb8b96275c9de8d4686506d4223",
+          "rgb": "47833efc0ab99f14ec97db4cc1bcbae100221086521eb425e61ae921f6ac87e2",
+          "samples": 0,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "empty",
+          "source": "97e7a97eda215ca9b53243b58695be816e923a911ff260d2a6b17163e82f1a42",
+          "stats": "905e69fb91e4fcd17f04f5af922ae93234b48eb3e816eeab80e8c66cf06149fa",
+          "stream": 1
+        },
+        "g01": {
+          "duration": "1001/500",
+          "first": 17,
+          "frames": 120,
+          "last": 136,
+          "preview": "c3f4057b7e5e8db07a9044cc873bc5116c3c55954882a86e37e494a63cffdf67",
+          "rgb": "8658c71423617e6c17f71fe9bca66d0698c28f8b7d434382a5c32a56b2032f89",
+          "samples": 96096,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "49217be1e08d01e6c53b48f53f34aaab45df0a07d3227ed9463f8f1c7c6421ea",
+          "stats": "ea105bda00199a9c1687e7407314c3448224449da82043a1213aa6904a44c089",
+          "stream": 0
+        },
+        "g02": {
+          "duration": "1001/500",
+          "first": 17,
+          "frames": 120,
+          "last": 136,
+          "preview": "5f200f5a2423d035594cbdc96e6daa337844f1d797d8d9de672fad25b53361c2",
+          "rgb": "8658c71423617e6c17f71fe9bca66d0698c28f8b7d434382a5c32a56b2032f89",
+          "samples": 88289,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "64210002f0c77de163ea64ed0e0123a326ecb2993e55e1bb15359e364e8d87d0",
+          "stats": "ea105bda00199a9c1687e7407314c3448224449da82043a1213aa6904a44c089",
+          "stream": 0
+        },
+        "g03": {
+          "duration": "1001/500",
+          "first": 60,
+          "frames": 120,
+          "last": 179,
+          "preview": "ed06ffec8ed6e09f85c6b1fa8a6c4989df97d8a921a424c0ecd13d15d5ca2bce",
+          "rgb": "998c207b187a6b7981c420d39336c1f46b66b9f94eb3fcfe0ae7eda422c18aea",
+          "samples": 96096,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "81d12ee32a70ebd353fa8f8d678506111cfd67c89fe34d25c2c849657e83b72f",
+          "stats": "7b991b080b91e2585eb6e12869ca283dc735df7c4fff92d7d9caf36fc9cb210e",
+          "stream": 0
+        },
+        "g04": {
+          "duration": "1001/500",
+          "first": 60,
+          "frames": 120,
+          "last": 179,
+          "preview": "1a47da7ec11fd361cbb2b157e681e23650e87d66e93ee31b1bf421fbcb1197f7",
+          "rgb": "998c207b187a6b7981c420d39336c1f46b66b9f94eb3fcfe0ae7eda422c18aea",
+          "samples": 86016,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "655330e5e8f374c3b7e1556d9db1b884ace74be946671e6c0eaa1dd261660570",
+          "stats": "7b991b080b91e2585eb6e12869ca283dc735df7c4fff92d7d9caf36fc9cb210e",
+          "stream": 0
+        },
+        "g05": {
+          "duration": "37037/30000",
+          "first": 50,
+          "frames": 41,
+          "last": 90,
+          "preview": "a85779de2cf630d2126b737ec5b3ad731308c6ab98a1faaee716f43ed0318e1d",
+          "rgb": "d5de2d57b6b0f443ce3902bf2ede7b7b52349814af53cd6284b766f28d33f35a",
+          "samples": 59259,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "6c94eebbd3f70124f55c03081486b6682acc39fa358db327c42f43e4bc7068e4",
+          "stats": "ecc5b1919aebea50fbb89704eb5b8c427b30f7f1df1b92ed47a2701ac091c264",
+          "stream": 0
+        },
+        "g06": {
+          "duration": "1001/500",
+          "first": 17,
+          "frames": 120,
+          "last": 136,
+          "preview": "fa447c4beb3ffcaa15bb9cfe1d2e2b54cfe12fd2efa2c2b9026e66e3f1fb96a9",
+          "rgb": "8658c71423617e6c17f71fe9bca66d0698c28f8b7d434382a5c32a56b2032f89",
+          "samples": null,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "absent",
+          "source": "32f0f460f94c09cad3aff37fbafa4765fb84fc0b41a354c1c3fecd304c2407c6",
+          "stats": "ea105bda00199a9c1687e7407314c3448224449da82043a1213aa6904a44c089",
+          "stream": 0
+        },
+        "single": {
+          "duration": "1001/15000",
+          "first": 90,
+          "frames": 1,
+          "last": 90,
+          "preview": "9d75380bfb502388e34fe0907464c0efdb6ab9dfbf6eb215b32a60077918fe0f",
+          "rgb": "92c998d8f871eee9e58a54f823d42ea32a548da48fa94251c21ba91e31664f1b",
+          "samples": 3203,
+          "size": [
+            320,
+            180
+          ],
+          "sound": "present",
+          "source": "6c94eebbd3f70124f55c03081486b6682acc39fa358db327c42f43e4bc7068e4",
+          "stats": "64850ad67f943e738524407ccd7c2cfe9158970f0d8d0303831a5fb64e9da3fd",
+          "stream": 0
+        },
+        "wide": {
+          "duration": "1001/5000",
+          "first": 0,
+          "frames": 12,
+          "last": 11,
+          "preview": "f20f39baf8ac2aa3501e8c4caea9f475e186fb0274c69cf471e8e322a3a3abe2",
+          "rgb": "a963a0a3f31560b147872aa21ac7fb1f3fbf05f0f719baeac8fc06caa4786497",
+          "samples": null,
+          "size": [
+            1280,
+            720
+          ],
+          "sound": "absent",
+          "source": "cd0c202e35f856137d26b320ec9feaa7ef75093bad111f22d2d645e6b7ac2c41",
+          "stats": "fc6e3fb8028293cea3d48a6dc44d0377c372704b9a6b601af677d5df011c0ee4",
+          "stream": 0
+        }
+      },
+      "residue": 0,
+      "stable": true,
+      "tests": 8,
+      "tools": {
+        "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+        "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+      }
+    },
+    "exp012": {
+      "cases": 5,
+      "match": true
+    },
+    "exp013": {
+      "cases": 7,
+      "match": true
+    },
+    "exp014": {
+      "cases": 7,
+      "match": true
+    },
+    "preview-tests": {
+      "cases": 3,
+      "match": true
+    },
+    "timeline": {
+      "cases": 5,
+      "match": true
+    }
+  },
+  "digest": "8abb7b3e50348cf8875e7a9b79c580d07d35db526cad8b033755b4b3caa5d9a3",
+  "result": {
+    "build": "3899847a1add",
+    "driver": "d41b55b71fed7e2e522c3cc975ebf9350a63b29426ca1c6aaa323daaeb88d934",
+    "inputs": {
+      "components/rl_audio/__init__.py": "254fa561ffddb2a8999f99037b309d870475ac594211e4601a8082e483f20483",
+      "components/rl_audio/window.py": "dbfadb822f723b2c4767b9c99bdc952d6b67ef266762ee7c13cb3283938dc47e",
+      "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+      "components/rl_clip/preview.py": "57188cecd952af03909b0e67a8eb8d4446dbfc36688c7abdd23001fece6adf60",
+      "components/rl_clip/sound.py": "10657b08f0ee40d2c41b970ad1948a2597cd14f4671effbde1634bedb54b117b",
+      "components/rl_clip/writer.py": "f7b1f51102ea3ecb227e39d7addc62bf0cc6e2f2c9054d21eaad834f32f2b527",
+      "components/rl_preview/__init__.py": "95a8d87df5ee381a7f7df3e61db6c9fcf3d9bee5661e69234009d5d27cc5fb10",
+      "components/rl_preview/mapping.py": "5ee1cbf5a2ec57857c857679c64ef008007d0e660ece48d452f534a3f5a9f956",
+      "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+      "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+      "components/rl_timeline/reader.py": "7e88fb53f0652a8d7dadd6c9242f1a8dbdc7bfbeed8a44c9993164892ada50d4",
+      "experiments/exp012/run.py": "f20bdfb8e92837ad8c3c7c4c823cc5778b6d03a2cd6bf25606b4178caa1d8940",
+      "experiments/exp012/test_handles.py": "d3dc0fd91296765e1b296f5451753c04c4110f2d24d31da535cd30aac01a8eb6",
+      "experiments/exp013/run.py": "2727b38d9a3d6bc1560e4e4c38e796340fc9f548fed9d8bd473777b6d6087dde",
+      "experiments/exp014/run.py": "6304a83c2af573cff42d40b972a65b86820d16deac2369cfae6428cbccdb83d3",
+      "experiments/exp014/sound.py": "c467dfdfaa997e8a3ec4a69ae87f122a6d2776ec6139afa2fcd417a94ac80033",
+      "experiments/exp014/sources.py": "bd02c61ea40fce4392b55daac9ef179f9d2cd6b8005deb473339d430eadac1c1",
+      "src/core/main.py": "180b70236f21e9c2d6dfe53b63bea9462f97eaf363793fe24b37ba7863bec3a0",
+      "src/core/rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "src/core/rl_imports.py": "5fd648e9646cf81dddb9b5173fc87cb351deedbb78a9d17d99bd3688c0917502",
+      "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+      "src/core/rl_library.py": "c2a182c558c3a5c1d64c6ac16b4b5d3b5bc56c623f92c69a8fedf98933433521",
+      "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+      "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+      "tests/audio/test_window.py": "ebdf2c99efad474b8d4de4d950d2f35d0ff34a39551038444192347f0ae0471f",
+      "tests/clip/test_clip.py": "eacad2a43170cf48ea3a943a3eafb468bec2a431208a425999979fe647e935b0",
+      "tests/clip/test_sound.py": "9efdc64bd7d85c421fbce12ec58b86c5b547d63b60dad5ff44bf07fe2e57d1be",
+      "tests/clip/test_writer.py": "dac249e17ce5aa277126a28757e8a5ea6185d5379d3a769e13bc0aa627f5e4df",
+      "tests/preview/run.py": "317d58046d92e621d3b0d91b1ae5406ea0716c8a5b18e2086158d67a96141c2d",
+      "tests/preview/test_mapping.py": "859dc2e276f1d076fd56da89aaa094653bafdff8927c664809f72fa8ad89255b",
+      "tests/preview/test_media.py": "35ecd98c63da1dbf6ac254327d0436e023ed73d6e1d592ded027024910b4f13a",
+      "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+      "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+      "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+      "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+      "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+      "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f"
+    },
+    "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+    "records": [
+      {
+        "exit": 0,
+        "log": "2c27c817b4bd758b11e878ca952e411f328c84681e79d46ec754afb0ab4ded36",
+        "script": "tests/audio/test_window.py",
+        "tests": 13
+      },
+      {
+        "exit": 0,
+        "log": "106b3c9e99084d595e164edcf05381ac2dc60ffa76bcf4bbda06dad0af10c203",
+        "report": "8c40c7cb63a935ab13f627a0ba76be5b4444b680cdc149b9b926a5ae4f0b10d5",
+        "run": "tmp5tyo6w0s",
+        "script": "experiments/exp013/run.py"
+      },
+      {
+        "exit": 0,
+        "log": "9b948469e7a95f9f082e7edec85d7518625939fe72a969c09b4592b82e7ef1d1",
+        "report": "bc599f219234602e654076853924ff7bb697aa93a840a6c6331ea00f06d7f10e",
+        "run": "tmpg1pft3l2",
+        "script": "tests/timeline/check.py",
+        "tests": 17
+      },
+      {
+        "exit": 0,
+        "log": "0e58c7847e263dabe251ad1b134ac635b9b891970d0baf09380cd552dade41d1",
+        "report": "0bbd6e5ddacbe0e0fc8236cde3631685b71cc9df98bf28c5477a1c58066801ac",
+        "run": "tmpybougz3j",
+        "script": "tests/preview/run.py",
+        "tests": 9
+      },
+      {
+        "exit": 0,
+        "log": "0130ad29e24b8659d5c1f935c5e8ede75b4bdb37bf36877e308cf12e18663656",
+        "script": "experiments/exp012/test_handles.py",
+        "tests": 5
+      },
+      {
+        "exit": 0,
+        "log": "61b9da736c86421f2af24173e0aff57dd3c897b4696774335b8dd59603d1e32f",
+        "report": "bd9e4e44f707681221612628b1cdd67561d02bc55b659c506a5d6f579f8eedb7",
+        "run": "tmppwbyd1uj",
+        "script": "experiments/exp012/run.py"
+      },
+      {
+        "exit": 0,
+        "log": "bff7e23f6c99dcee48783a8d60345527fe9756dfb35f37c6d8a75eb0f6695011",
+        "report": "80b5605d7a3b194b6e3e65ba16d72d878bf3be1eee94ce08c6dc72a0ca565a78",
+        "run": "tmpp9s48z09",
+        "script": "experiments/exp014/run.py"
+      },
+      {
+        "exit": 0,
+        "log": "16521de04429f9de341c8cf0febcd67f3a51e3a9add60f506e485b2d7de22b73",
+        "report": "eef4b3e67596ebf3abdccf6ed1f017292b8d0050673f58177ae10503f9f56ecc",
+        "run": "tmpa2eurmyv",
+        "script": "tests/clip/test_writer.py",
+        "tests": 12
+      },
+      {
+        "exit": 0,
+        "log": "61f73f77a41caa3aa366ca02e630b61d1b50d9ef4d2fc149f6b72622457f54e6",
+        "report": "01ff23ac8bd041220243db7fee5f1408fe3153e10b9055db768e9e339fc80c87",
+        "run": "tmp2vgylhfd",
+        "script": "tests/clip/test_sound.py",
+        "tests": 6
+      },
+      {
+        "exit": 0,
+        "log": "ece78991006262fd61fa20483482aa5d70d354bf2e1ebde27c34ef13bee19ec5",
+        "report": "c559d4ae1d9c45d7a7ca782424f68558781558a4a20a7f239496ecb1aa05e537",
+        "run": "tmpoi9ubzl1",
+        "script": "tests/clip/test_clip.py",
+        "tests": 8
+      }
+    ],
+    "references": {
+      "017h-sound": [
+        ".local/017h-sound/tmpn3c973n9/result.json",
+        "01ff23ac8bd041220243db7fee5f1408fe3153e10b9055db768e9e339fc80c87"
+      ],
+      "017h-writer": [
+        ".local/017h-writer/tmpdnk9embp/result.json",
+        "eef4b3e67596ebf3abdccf6ed1f017292b8d0050673f58177ae10503f9f56ecc"
+      ],
+      "clip-tests": [
+        ".local/clip-tests/tmplr_qzolr/result.json",
+        "c559d4ae1d9c45d7a7ca782424f68558781558a4a20a7f239496ecb1aa05e537"
+      ],
+      "exp012": [
+        "docs/07-算法实验/EXP-012.json",
+        "dc30bc41b56a29b832c2bcb5971875c79cfcd51fc87f2ab8f8ba6a7e27cfa713"
+      ],
+      "exp013": [
+        "docs/07-算法实验/EXP-013.json",
+        "fee8ed7d810d5f90b3ff73e7e8c5522b34a82cae5c62863f6a698f46e9580d0c"
+      ],
+      "exp014": [
+        "docs/07-算法实验/EXP-014.json",
+        "2006cb03655de8aefa3793ab5147a7199e788522f8435070169cbfc237efc15d"
+      ],
+      "preview-tests": [
+        ".local/preview-tests/tmp54q42s_s/result.json",
+        "e157c87c9737252d934492a11471d2d5612db27fbd4b525ce2d1af5df462cc40"
+      ],
+      "timeline": [
+        ".local/timeline/tmpsdao3mrv/result.json",
+        "0d2f84d68990b97f686474b38e3b9ee9e6d80c1005d5cf8acfc582cb1b22b699"
+      ]
+    },
+    "stable": true
+  },
+  "run": "tmpwnpf51hv"
+}

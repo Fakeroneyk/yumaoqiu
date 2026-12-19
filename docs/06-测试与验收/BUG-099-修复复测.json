@@ -1,0 +1,60 @@
+{
+  "after": {
+    "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+    "components/rl_clip/preview.py": "57188cecd952af03909b0e67a8eb8d4446dbfc36688c7abdd23001fece6adf60",
+    "components/rl_clip/sound.py": "10657b08f0ee40d2c41b970ad1948a2597cd14f4671effbde1634bedb54b117b",
+    "components/rl_clip/writer.py": "f7b1f51102ea3ecb227e39d7addc62bf0cc6e2f2c9054d21eaad834f32f2b527",
+    "tests/clip/test_clip.py": "eacad2a43170cf48ea3a943a3eafb468bec2a431208a425999979fe647e935b0",
+    "tests/clip/test_sound.py": "9efdc64bd7d85c421fbce12ec58b86c5b547d63b60dad5ff44bf07fe2e57d1be",
+    "tests/clip/test_writer.py": "dac249e17ce5aa277126a28757e8a5ea6185d5379d3a769e13bc0aa627f5e4df"
+  },
+  "before": {
+    "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+    "components/rl_clip/preview.py": "24f1ccfd446231fcf8829183b5312271ca2a7d4f526bd9a288c030850968c647",
+    "components/rl_clip/sound.py": "10657b08f0ee40d2c41b970ad1948a2597cd14f4671effbde1634bedb54b117b",
+    "components/rl_clip/writer.py": "f7b1f51102ea3ecb227e39d7addc62bf0cc6e2f2c9054d21eaad834f32f2b527",
+    "tests/clip/test_clip.py": "1508b86bfa97c58c6f247f48003484f68f770495fd7a65b8b167a691bee79a1b",
+    "tests/clip/test_sound.py": "9efdc64bd7d85c421fbce12ec58b86c5b547d63b60dad5ff44bf07fe2e57d1be",
+    "tests/clip/test_writer.py": "dac249e17ce5aa277126a28757e8a5ea6185d5379d3a769e13bc0aa627f5e4df"
+  },
+  "build": "3899847a1add",
+  "development": [
+    {
+      "area": "017h-writer",
+      "run": "tmpdnk9embp",
+      "sha": "eef4b3e67596ebf3abdccf6ed1f017292b8d0050673f58177ae10503f9f56ecc",
+      "tests": 12
+    },
+    {
+      "area": "017h-sound",
+      "run": "tmpn3c973n9",
+      "sha": "01ff23ac8bd041220243db7fee5f1408fe3153e10b9055db768e9e339fc80c87",
+      "tests": 6
+    },
+    {
+      "area": "clip-tests",
+      "run": "tmplr_qzolr",
+      "sha": "c559d4ae1d9c45d7a7ca782424f68558781558a4a20a7f239496ecb1aa05e537",
+      "tests": 8
+    }
+  ],
+  "logs": {
+    "clip099.log": "45f91a1907b657cc5ba1be4095fec689cbc29a19ae424f9a33dfe8a8671b2ead",
+    "sound099.log": "f7727551a88ddc0058abc6866e9270daafdd0d2ea8166ad3e0591d06dc7ca7ca",
+    "worker-green.log": "b4e9f68d22261fa56a68a80f319d4292b1499761869d9c2061e6e542416e07ba",
+    "worker-red.log": "79c0e04b15d2a4d8501526824a056c5ab21d3375a43e44d2b11ad8260a6146ac",
+    "worker_case.py": "f0286a84aa33fbdb27f0b3b6c13fb8c3dc6b99a396090ae107bc51f1cf7edf0b",
+    "writer099.log": "49f16e16f10a3fba8b01d73407e979fa5475547e9cdd7b88d95c31ff3c0e9e34"
+  },
+  "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+  "matching_windows": 12,
+  "probe_thread_errors": {
+    "after": 0,
+    "before": 4
+  },
+  "rejected": {
+    "065/tmpebzxeccz": "701a8ae4896b694950b82f16f74b36dfc4c460f55a04f15e120cd6f8a787cbfe",
+    "065/tmpvqjj_iq0": "dc1456d42bfeeac4733c1863ea3c0f3b4cb065ddae48c381afa3875c8afe96ee",
+    "065A/tmp_2d4yibj": "32db21514bf19d021ecda8791b522c0f6faba1581be5eb2f6e202caae766fe19"
+  }
+}
