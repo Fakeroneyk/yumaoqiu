@@ -33,7 +33,7 @@ def _check_size(rows):
 def _check_time(t):
     if type(t) is not Fraction:
         raise ValueError("rational seconds required")
-    a, b = t.numerator, t.denominator
+    a, b = getattr(t, "numerator", None), getattr(t, "denominator", None)
     if (type(a) is not int or type(b) is not int or a < 0 or b <= 0
             or max(a.bit_length(), b.bit_length()) > MAX_BITS or gcd(a, b) != 1):
         raise ValueError("invalid or oversized time")

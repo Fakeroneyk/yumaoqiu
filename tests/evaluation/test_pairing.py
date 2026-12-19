@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.rl_evaluation.pairing import Axis, Time, Rally, Contact, match_contacts, match_rallies
+from tools.rl_evaluation import assign
 
 
 SOURCE = "a" * 64
@@ -377,6 +378,22 @@ class Pairing(unittest.TestCase):
                 for left, right in (([], []), ([make("t")], [make("p")])):
                     with self.subTest(n=n, d=d, empty=not left), self.assertRaises(ValueError):
                         match(axes, left, right)
+
+    def test_p06_missing_slots(self):
+        missing = object.__new__(Fraction)
+        for match, kind, factory in ((match_rallies, Rally, rally), (match_contacts, Contact, hit)):
+            for axis in (object.__new__(Axis), Axis(SOURCE, 0, 0, missing, STOP)):
+                with self.subTest(case="axis"), self.assertRaises(ValueError):
+                    match([axis], [], [])
+            for row in (object.__new__(kind), factory("bad", object.__new__(Time))):
+                for left, right in (([row], []), ([], [row])):
+                    with self.subTest(case="event"), self.assertRaises(ValueError):
+                        match(AXES, left, right)
+        for solver, data in ((assign.contacts, (missing,)), (assign.rallies, ((missing, BASE),)),
+                             (assign.rally_edges, ((Fraction(0), missing),))):
+            for left, right in ((data, ()), ((), data)):
+                with self.subTest(solver=solver.__name__), self.assertRaises(ValueError):
+                    solver(left, right)
 
     def test_p06_immutable_report(self):
         truth = rally("t")

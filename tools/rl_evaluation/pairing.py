@@ -266,9 +266,14 @@ def _pair(group, refs, predictions, kind):
 
 
 def _match(axes, truth, predictions, kind):
-    sources = _axes(axes)
-    left = _normalize(sources, truth, kind, reference=True)
-    right = _normalize(sources, predictions, kind, reference=False)
+    try:
+        sources = _axes(axes)
+        left = _normalize(sources, truth, kind, reference=True)
+        right = _normalize(sources, predictions, kind, reference=False)
+    except AttributeError:
+        # A slotted record created without its initializer can have the exact
+        # type we expect yet still lack a field. Reject it before matching.
+        raise ValueError("missing record field") from None
     groups = tuple(_pair(key, left[key], right[key], kind)
                    for key in sorted(left.keys() | right.keys()))
     totals = {field.name: sum(getattr(g.counts, field.name) for g in groups)
