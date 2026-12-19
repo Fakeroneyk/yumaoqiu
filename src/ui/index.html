@@ -137,6 +137,42 @@
             <strong>没有匹配的录像</strong>
             <p>可少填一个条件，或清空条件查看全部录像。</p>
           </div>
+          <dialog id="sourceDialog" aria-labelledby="sourceTitle">
+            <div class="panel-head">
+              <h2 id="sourceTitle">核对原片</h2>
+              <span class="method reference">仅引用</span>
+            </div>
+            <div class="panel-body" role="region" aria-label="原片与当前状态" tabindex="0" autofocus>
+              <div class="source-card">
+                <div class="source-meta"><span>原记录</span><span id="sourceSize"></span></div>
+                <details id="sourceFile">
+                  <summary title="展开或收起录像名称"><strong id="sourceName"></strong></summary>
+                </details>
+                <span class="digest" id="sourceDigest"></span>
+              </div>
+              <div class="source-card" id="sourceChoice" hidden>
+                <div class="source-meta"><span>已选择</span><span id="sourceCandidateSize"></span></div>
+                <details id="sourceChosen">
+                  <summary title="展开或收起所选名称"><strong id="sourceCandidate"></strong></summary>
+                </details>
+              </div>
+              <div id="sourceReport" role="status" aria-atomic="true" tabindex="-1">
+                <strong id="sourceStatus"></strong>
+                <p id="sourceNote"></p>
+              </div>
+              <div id="sourceTransfer" hidden>
+                <progress id="sourceProgress" aria-label="核验进度"></progress>
+                <span id="sourceBytes"></span>
+              </div>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="sourceBack" class="secondary">关闭</button>
+              <button type="button" id="sourceLocate" class="secondary">重新关联</button>
+              <button type="button" id="sourceVerify">核对原片</button>
+              <button type="button" id="sourceStop" class="secondary" hidden>取消核对</button>
+              <button type="button" id="sourceConfirm" hidden>确认关联</button>
+            </div>
+          </dialog>
           <dialog id="infoDialog" aria-labelledby="infoTitle">
             <div class="panel-head">
               <h2 id="infoTitle">录像资料</h2>

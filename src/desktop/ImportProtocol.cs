@@ -49,6 +49,12 @@ internal sealed class CatalogCommand
     internal bool Write { get { return FindSequence != 0; } }
 }
 
+internal sealed class SourceCommand
+{
+    internal string Operation;
+    internal int Sequence, ParentSequence, Index;
+}
+
 internal static partial class DesktopProtocol
 {
     const long MaxSafe = 9007199254740991L;
@@ -62,7 +68,7 @@ internal static partial class DesktopProtocol
             case "library.pick": case "library.cancel":
             case "library.import:managed": case "library.import:reference":
             case "library.prev": case "library.next": return true;
-            default: return CatalogAction(message) != null;
+            default: return CatalogAction(message) != null || SourceAction(message) != null;
         }
     }
 
@@ -99,6 +105,32 @@ internal static partial class DesktopProtocol
             value < min || value > max || Integer(value) != token)
             throw new InvalidDataException();
         return value;
+    }
+
+    internal static SourceCommand SourceAction(string message)
+    {
+        if (message == null || message.Length > 48) return null;
+        string[] parts = message.Split(':');
+        int length;
+        switch (parts[0])
+        {
+            case "library.verify": case "library.locate": length = 4; break;
+            case "library.relink": length = 3; break;
+            case "library.stop": length = 2; break;
+            default: return null;
+        }
+        if (parts.Length != length) return null;
+        try
+        {
+            var command = new SourceCommand {
+                Operation = parts[0].Substring("library.".Length),
+                Sequence = (int)CatalogNumber(parts[1], 1, Int32.MaxValue)
+            };
+            if (length >= 3) command.ParentSequence = (int)CatalogNumber(parts[2], 1, command.Sequence - 1);
+            if (length == 4) command.Index = (int)CatalogNumber(parts[3], 0, 19);
+            return command;
+        }
+        catch (InvalidDataException) { return null; }
     }
 
     internal static CatalogCommand CatalogAction(string message)
@@ -145,7 +177,7 @@ internal static partial class DesktopProtocol
         if (op == "find") op = "query";
         if (!status.Ok || !Regex.IsMatch(status.ArchiveId, @"\A[0-9a-f]{32}\z") ||
             !Regex.IsMatch(id, @"\A[0-9a-f]{32}\z") ||
-            !Regex.IsMatch(op, @"\A(prepare|query|annotate|import|progress|cancel)\z") ||
+            !Regex.IsMatch(op, @"\A(prepare|query|annotate|import|progress|cancel|verify|locate|relink)\z") ||
             !Regex.IsMatch(body, @"\A\{[\x20-\x7e]*\}\z"))
             throw new InvalidDataException();
         string text = "{\"v\":1,\"op\":\"library." + op + "\",\"id\":\"" + id +
@@ -155,7 +187,7 @@ internal static partial class DesktopProtocol
         return Encoding.ASCII.GetBytes(text);
     }
 
-    internal static string SelectionBody(string file)
+    internal static string SelectionBody(string file, string fingerprint = null)
     {
         // This is the host-to-core envelope boundary. Never resolve, normalize
         // or ask the filesystem about an untrusted picker result here.
@@ -176,7 +208,9 @@ internal static partial class DesktopProtocol
         try { encoded = Convert.ToBase64String(StrictUtf8.GetBytes(file)); }
         catch (EncoderFallbackException) { throw new InvalidDataException(); }
         if (encoded.Length > 43700) throw new InvalidDataException();
-        return "{\"path\":\"" + encoded + "\"}";
+        if (fingerprint != null && !Regex.IsMatch(fingerprint, @"\A[0-9a-f]{64}\z")) throw new InvalidDataException();
+        return "{\"path\":\"" + encoded + "\"" +
+            (fingerprint == null ? "" : ",\"fingerprint\":\"" + fingerprint + "\"") + "}";
     }
 
     internal static LibraryReply ReadLibrary(Stream stream, string id, string op)
@@ -193,6 +227,13 @@ internal static partial class DesktopProtocol
             result.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
         }
         return result.Append('"').ToString();
+    }
+
+    internal static bool SourceProgress(LibraryReply reply, string op)
+    {
+        if (reply.Phase == "hash") return reply.Total > 0;
+        return reply.Total == 0 && (reply.Phase == "waiting" ||
+            (op == "relink" && (reply.Phase == "probe" || reply.Phase == "retry" || reply.Phase == "commit")));
     }
 
     sealed partial class StatusReader
@@ -301,7 +342,7 @@ internal static partial class DesktopProtocol
             {
                 switch (key)
                 {
-                    case "state": reply.State = Choice("running","added","duplicate","cancelled"); break;
+                    case "state": reply.State = Choice("running","added","duplicate","cancelled","verified","relinked"); break;
                     case "phase":
                         reply.Phase = Choice("waiting","probe","copy","hash","verify","retry","commit");
                         break;
@@ -318,9 +359,9 @@ internal static partial class DesktopProtocol
                 }
             });
             bool valid;
-            if (op == "prepare")
+            if (op == "prepare" || op == "locate")
                 valid = keys.SetEquals(new[] { "name", "size", "free", "copyBytes" }) &&
-                    reply.CopyBytes <= reply.Size;
+                    (op == "locate" ? reply.CopyBytes == 0 : reply.CopyBytes <= reply.Size);
             else if (op == "query")
                 valid = keys.SetEquals(new[] { "rows", "recordings", "offset" }) &&
                     reply.Offset % 20 == 0 &&
@@ -332,13 +373,23 @@ internal static partial class DesktopProtocol
             else if (op == "annotate")
                 valid = keys.SetEquals(new[] { "recordings", "fingerprint", "version" }) &&
                     reply.Count > 0 && reply.Version > 0;
+            else if (op != "import" && op != "verify" && op != "relink" && op != "progress" && op != "cancel")
+                valid = false;
             else if (reply.State == "running")
-                valid = keys.SetEquals(new[] { "state", "phase", "done", "total" }) && reply.Done <= reply.Total;
+                valid = keys.SetEquals(new[] { "state", "phase", "done", "total" }) && reply.Done <= reply.Total
+                    && (op != "verify" && op != "relink" || SourceProgress(reply, op));
             else if (reply.State == "cancelled")
                 valid = keys.SetEquals(new[] { "state" });
             else
-                valid = keys.SetEquals(new[] { "state", "mode", "fingerprint", "recordings" })
-                    && reply.Count > 0;
+            {
+                bool poll = op == "progress" || op == "cancel";
+                valid = keys.SetEquals(new[] { "state", "mode", "fingerprint", "recordings" }) &&
+                    reply.Count > 0 && (
+                        ((op == "import" || poll) && (reply.State == "added" || reply.State == "duplicate")) ||
+                        (reply.Mode == "reference" && (
+                            ((op == "verify" || poll) && reply.State == "verified") ||
+                            ((op == "relink" || poll) && reply.State == "relinked"))));
+            }
             if (!valid) throw new InvalidDataException();
         }
 
@@ -360,7 +411,7 @@ internal static partial class DesktopProtocol
                         break;
                     case "hint":
                         reply.Hint = Choice("busy","space","missing","denied","format","changed","expired",
-                            "archive","stale","conflict","tool","timeout","invalid","partial");
+                            "archive","stale","conflict","tool","timeout","invalid","partial","origin");
                         break;
                     case "retry": retry = Flag(); break;
                     default: throw new InvalidDataException();
@@ -371,6 +422,8 @@ internal static partial class DesktopProtocol
             if (ok)
             {
                 if (!top.SetEquals(new[] { "id","ok","rev","result" })) throw new InvalidDataException();
+                if (reply.Revision > MaxRevision && (op == "verify" || op == "locate" || op == "relink" ||
+                    reply.State == "verified" || reply.State == "relinked")) throw new InvalidDataException();
                 if (op == "annotate" && reply.Version != reply.Revision) throw new InvalidDataException();
                 if (op == "find" && (reply.Revision > MaxRevision || reply.Rows.Exists(row => row.Version > reply.Revision)))
                     throw new InvalidDataException();
@@ -381,6 +434,8 @@ internal static partial class DesktopProtocol
                     (retry && (code == "DENIED" || code == "INVALID" || code == "CONFLICT")) ||
                     (!retry && (code == "BUSY" || code == "NO_SPACE" || code == "STALE" || code == "MISSING")))
                     throw new InvalidDataException();
+                if (reply.Hint == "origin" && (!retry || (code != "MISSING" && code != "UNAVAILABLE") ||
+                    (op != "verify" && op != "progress" && op != "cancel"))) throw new InvalidDataException();
                 reply.State = "failed";
             }
             return reply;

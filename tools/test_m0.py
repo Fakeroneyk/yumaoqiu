@@ -35,6 +35,7 @@ def scripts():
     for name in ('core','ui','desktop','launch','privacy','approval','dispatch','requests','offline','imports','ingest','library'):
         paths.extend((ROOT/'tests'/name).glob('*'))
     paths.extend(p for p in (ROOT/'tests/catalog').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
+    paths.extend(p for p in (ROOT/'tests/relink').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -111,6 +112,17 @@ def main():
     ])
     if flags.desktop:
         checks.append(('catalog-window', [*ISOLATED,'-W','error','tests/catalog/window.py'],{}))
+    checks.extend([
+        ('relink-syntax', ['node','--check','tests/relink/ui/browser.cjs'],{}),
+        ('relink-sources', [*ISOLATED,'-W','error','tests/relink/test_sources.py']+
+                           (['--links'] if flags.desktop else []),{}),
+        ('relink-core', [*ISOLATED,'-W','error','tests/relink/test_relink.py'],{}),
+        ('relink-host', [*ISOLATED,'-W','error','tests/relink/host/check.py'],{}),
+        ('relink-ui', ['node','tests/relink/ui/browser.cjs'],{}),
+        ('relink-pipe', [*ISOLATED,'-W','error','tests/relink/wire.py','--packaged'],{})
+    ])
+    if flags.desktop:
+        checks.append(('relink-window', [*ISOLATED,'-W','error','tests/relink/window.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

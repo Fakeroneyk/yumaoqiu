@@ -287,6 +287,11 @@ def annotation_hash(archive, item):
     return digest(encode(dict(op="library.annotate", archive=archive, body=item)))
 
 
+def relink_hash(archive, selection, fingerprint):
+    body = dict(selection=selection, fingerprint=fingerprint, mode="reference")
+    return digest(encode(dict(op="library.relink", archive=archive, body=body)))
+
+
 class Catalog:
     """Replay imports and manual changes without reordering edited recordings."""
 
@@ -294,6 +299,7 @@ class Catalog:
         self.root = root
         self.operations = {}
         self.rows = {}
+        self.locations = {}
         self.editable_labels = editable_labels
         self.labels = labels.Labels()
 
@@ -319,9 +325,19 @@ class Catalog:
                 if verify_copy:
                     require(_intact(source, row, lambda: False))
         self.rows[fp] = row
+        self.locations[fp] = op, request
         result = dict(fingerprint=fp, mode=row["mode"], duplicate=previous is not None,
                       recordings=len(self.rows))
         self.operations[op] = (request, state["rev"], result)
+
+    def reference(self, fingerprint):
+        if fingerprint not in self.rows:
+            raise LibraryError("MISSING", "missing")
+        row = self.rows[fingerprint]
+        if row["mode"] != "reference":
+            raise LibraryError("DENIED", "denied")
+        op, request = self.locations[fingerprint]
+        return op, request, row.copy()
 
     def apply_annotation(self, state, protect):
         require(self.editable_labels and state.keys() == {

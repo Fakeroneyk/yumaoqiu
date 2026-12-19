@@ -15,6 +15,7 @@ import time
 
 from rl_wire import decode, error
 import rl_labels
+from rl_library import relink_hash
 
 
 _ID = re.compile(r"[0-9a-f]{32}")
@@ -23,9 +24,12 @@ _MODES = ("managed", "reference")
 _PHASES = ("waiting", "probe", "copy", "hash", "verify", "retry", "commit")
 _CODES = ("INVALID", "STALE", "CONFLICT", "BUSY", "NO_SPACE", "MISSING", "DENIED", "UNAVAILABLE")
 _HINTS = ("busy", "space", "missing", "denied", "format", "changed", "expired", "archive",
-          "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled")
+          "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled", "origin")
 _FIELDS = {
     "library.prepare": {"path"},
+    "library.locate": {"path", "fingerprint"},
+    "library.relink": {"selection", "fingerprint"},
+    "library.verify": {"fingerprint"},
     "library.import": {"selection", "mode", "player"},
     "library.query": {"offset"},
     "library.annotate": {"fingerprint", "version", "labels"},
@@ -56,13 +60,19 @@ def parse(raw):
     _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
              and (body.keys() == _FIELDS[op] or
                   (op == "library.query" and body.keys() == {"offset", "filters"})))
-    if op == "library.prepare":
+    if op in ("library.locate", "library.relink", "library.verify"):
+        _require(type(body["fingerprint"]) is str and re.fullmatch("[a-f0-9]{64}", body["fingerprint"]))
+    if op in ("library.prepare", "library.locate"):
         value = body["path"]
         _require(isinstance(value, str) and value.isascii() and 0 < len(value) <= 43700)
         path = base64.b64decode(value, validate=True).decode("utf8")
         _require(base64.b64encode(path.encode()).decode() == value
                  and re.match(r"^[a-zA-Z]:\\", path) and not any(ord(c) < 32 for c in path))
         body["path"] = path
+    elif op == "library.verify":
+        pass
+    elif op == "library.relink":
+        _require(_identifier(body["selection"]) and body["selection"] != obj["id"])
     elif op == "library.import":
         _require(_identifier(body["selection"]) and body["selection"] != obj["id"]
                  and body["mode"] in _MODES and body["player"] is None)
@@ -124,6 +134,16 @@ def _completed(key, rev, result):
                               fingerprint=result["fingerprint"], recordings=result["recordings"]))
 
 
+def _published(req, rev, item):
+    if req["op"] != "library.relink":
+        return _completed(req["id"], rev, item)
+    _require(item["mode"] == "reference" and item["duplicate"] is True
+             and item["fingerprint"] == req["body"]["fingerprint"]
+             and _number(rev) and _number(item["recordings"]) and item["recordings"] > 0)
+    return _ok(req["id"], rev, dict(state="relinked", mode="reference",
+                                     fingerprint=item["fingerprint"], recordings=item["recordings"]))
+
+
 def _payload(body):
     raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("ascii")
     return hashlib.sha256(raw).hexdigest()
@@ -136,6 +156,7 @@ class _Grant:
     key: str
     expires: float
     selection: object
+    target: str | None = None
 
 
 class _Cancelled(Exception):
@@ -194,8 +215,13 @@ class ImportSession:
             if self.stop.is_set():
                 raise _Cancelled
             try:
-                saved = self.archive.library_commit(task["archive"], rev, key, request_hash,
-                                                     item, self.stop.is_set)
+                if task["op"] == "library.relink":
+                    body = task["body"]
+                    saved = self.archive.library_relink(task["archive"], rev, key, body["selection"],
+                                                        body["fingerprint"], item, self.stop.is_set)
+                else:
+                    saved = self.archive.library_commit(task["archive"], rev, key, request_hash,
+                                                         item, self.stop.is_set)
             except Exception:
                 # The manifest rename is the commit point. A failing receipt rename
                 # can leave an already published result. Only return it after the
@@ -206,20 +232,28 @@ class ImportSession:
             return saved
 
         try:
-            transfer = self.ingest
-            if transfer is None:
-                from rl_ingest import ingest
-                transfer = ingest
-            transfer(selection, task["body"]["mode"], self.stop.is_set, self._progress, publish)
-            if saved is None:
-                raise RuntimeError("no publication")
-            answer = _completed(key, *saved)
+            if task["op"] == "library.verify":
+                item = self.archive.library_verify(task["archive"], rev, task["body"]["fingerprint"],
+                                                   self.stop.is_set, self._progress)
+                if self.stop.is_set():
+                    raise _Cancelled
+                answer = _ok(key, rev, dict(item, state="verified"))
+            else:
+                transfer = self.ingest
+                if transfer is None:
+                    from rl_ingest import ingest
+                    transfer = ingest
+                mode = "reference" if task["op"] == "library.relink" else task["body"]["mode"]
+                transfer(selection, mode, self.stop.is_set, self._progress, publish)
+                if saved is None:
+                    raise RuntimeError("no publication")
+                answer = _published(task, *saved)
         except Exception as exc:
             # A post-commit cleanup failure or late cancel must not hide a published result.
             answer = _problem(key, exc)
             if saved is not None:
                 try:
-                    answer = _completed(key, *saved)
+                    answer = _published(task, *saved)
                 except (TypeError, KeyError, ValueError):
                     answer = error(key, "UNAVAILABLE")
             elif isinstance(exc, _Cancelled) or (answer["hint"] == "cancelled" and self.stop.is_set()):
@@ -312,28 +346,37 @@ class ImportSession:
         if self.busy:
             return error(key, "BUSY")
         try:
-            if op == "library.prepare":
+            if op in ("library.prepare", "library.locate"):
                 self.grant = None
             rev, status = self.archive.status()
-            if req["archive"] != status["archive"] or (status["readOnly"] and op != "library.query"):
+            if (req["archive"] != status["archive"] or
+                    status["readOnly"] and op not in ("library.query", "library.verify")):
                 self.grant = None
                 return error(key, "DENIED")
             if op == "library.annotate":
                 return self._annotate(key, req["archive"], req["rev"], body)
-            if op == "library.import":
-                request_hash = _payload(body)
+            if op in ("library.import", "library.relink"):
+                request_hash = (_payload(body) if op == "library.import" else
+                                relink_hash(req["archive"], body["selection"], body["fingerprint"]))
                 found = self.archive.library_find(req["archive"], key, request_hash)
                 if found is not None:
-                    return _completed(key, *found)
+                    return _published(req, *found)
             if rev != req["rev"]:
                 self.grant = None
                 return _failure(key, "STALE", "stale")
             if op == "library.query":
                 return self._query(key, rev, status, body["offset"], body.get("filters"))
-            if op == "library.prepare":
+            if op == "library.verify":
+                if self.grant is not None:
+                    return error(key, "BUSY")
+                return self._start(req, None, None)
+            if op in ("library.prepare", "library.locate"):
                 if key in self.issued:
                     return error(key, "DENIED")
                 self.issued.add(key)
+                target = body.get("fingerprint")
+                if target is not None:
+                    size = self.archive.library_reference_size(req["archive"], rev, target)
                 choose = self.prepare
                 if choose is None:
                     from rl_ingest import prepare
@@ -341,30 +384,37 @@ class ImportSession:
                 selection = choose(body["path"])
                 _require(_number(selection.size) and selection.size > 0 and _number(selection.free))
                 _require(_number(selection.copy_bytes) and selection.copy_bytes <= selection.size)
+                if target is not None and selection.size != size:
+                    return _failure(key, "CONFLICT", "changed")
                 answer = dict(name=_name(selection.name), size=selection.size, free=selection.free,
-                              copyBytes=selection.copy_bytes)
-                self.grant = _Grant(req["archive"], rev, key, self.clock()+300, selection)
+                              copyBytes=0 if target is not None else selection.copy_bytes)
+                self.grant = _Grant(req["archive"], rev, key, self.clock()+300, selection, target)
                 return _ok(key, rev, answer)
             grant, self.grant = self.grant, None
-            if not grant or (req["archive"], rev, body["selection"]) != (grant.archive, grant.rev, grant.key):
+            if (not grant or grant.target != body.get("fingerprint")
+                    or (req["archive"], rev, body["selection"]) != (grant.archive, grant.rev, grant.key)):
                 return error(key, "DENIED")
             if self.clock() >= grant.expires:
                 return _failure(key, "DENIED", "expired")
-            if key in self.issued:
-                return error(key, "DENIED")
-            self.issued.add(key)
-            self.job = req
-            self.terminal = None
-            self.stop = Event()
-            self._progress("waiting", 0, 0)
-            self.worker = Thread(target=self._run, args=(grant.selection, request_hash))
-            try:
-                self.worker.start()
-            except RuntimeError:
-                self.worker = self.job = None
-                return error(key, "UNAVAILABLE")
-            return self._poll(dict(op="library.progress", archive=grant.archive, rev=rev,
-                                   id=key, body=dict(operation=key)))
+            return self._start(req, grant.selection, request_hash)
         except Exception as exc:
             self.grant = None
             return _problem(key, exc)
+
+    def _start(self, req, selection, request_hash):
+        key = req["id"]
+        if key in self.issued:
+            return error(key, "DENIED")
+        self.issued.add(key)
+        self.job = req
+        self.terminal = None
+        self.stop = Event()
+        self._progress("waiting", 0, 0)
+        self.worker = Thread(target=self._run, args=(selection, request_hash))
+        try:
+            self.worker.start()
+        except RuntimeError:
+            self.worker = self.job = None
+            return error(key, "UNAVAILABLE")
+        return self._poll(dict(op="library.progress", archive=req["archive"], rev=req["rev"],
+                               id=key, body=dict(operation=key)))

@@ -61,6 +61,15 @@ internal static partial class DesktopProtocol
                 LibraryAction(message) || message == "privacy.inspect" || message == "privacy.set:on" || message == "privacy.set:off");
     }
 
+    internal static bool AllowedDuringRequest(string message, bool sourceRunning)
+    {
+        if (!sourceRunning) return message == "library.cancel";
+        // The source worker owns the pipe. Its controller can record a stop
+        // or return busy to a page that's already timed out, never start I/O.
+        return message == "library.pick" || message == "library.prev" || message == "library.next" ||
+            SourceAction(message) != null || CatalogAction(message) != null;
+    }
+
     internal static PrivacySnapshot Protection(string json)
     {
         if (String.IsNullOrEmpty(json) || json.Length > 512) throw new InvalidDataException();

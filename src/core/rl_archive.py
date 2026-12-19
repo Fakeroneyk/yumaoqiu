@@ -13,7 +13,7 @@ from rl_library import (
     publishing, require as _require, valid_id, write_new as _write_new,
 )
 from rl_wire import TOKEN
-from rl_library import annotation_hash, valid_hash
+from rl_library import annotation_hash, relink_hash, valid_hash
 from rl_labels import clean
 
 
@@ -243,11 +243,45 @@ class Archive:
             raise LibraryError("INVALID", "invalid") from None
         return self._commit(archive, rev, op, annotation_hash(archive, body), body, lambda: False, annotation=True)
 
+    def _reference(self, archive, rev, fingerprint):
+        argument(valid_hash(fingerprint) and type(rev) is int and 0 <= rev < 10**12)
+        current, catalog = self._current(archive)
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        return catalog.reference(fingerprint)
+
+    @checked
+    def library_reference_size(self, archive, rev, fingerprint):
+        return self._reference(archive, rev, fingerprint)[2]["size"]
+
+    @checked
+    def library_verify(self, archive, rev, fingerprint, cancelled, progress):
+        from rl_sources import verified
+        argument(callable(cancelled) and callable(progress))
+        check_cancel(cancelled)
+        op, request, row = self._reference(archive, rev, fingerprint)
+        with verified(self._root.parent, archive, op, request, row, cancelled, progress):
+            # A second window may have committed while this reader was hashing.
+            current, catalog = self._current(archive)
+            if rev != current or catalog.reference(fingerprint) != (op, request, row):
+                raise LibraryError("STALE", "stale")
+            check_cancel(cancelled)
+            return dict(fingerprint=fingerprint, mode="reference", recordings=len(catalog.rows))
+
+    @checked
+    def library_relink(self, archive, rev, op, selection, fingerprint, item, cancelled):
+        argument(valid_id(selection) and valid_id(op) and selection != op and valid_hash(fingerprint))
+        if (type(item) is not dict or item.get("mode") != "reference" or item.get("staged") is not None
+                or item.get("fingerprint") != fingerprint):
+            raise LibraryError("CONFLICT", "changed")
+        request = relink_hash(archive, selection, fingerprint)
+        return self._commit(archive, rev, op, request, item, cancelled, annotation=False, target=fingerprint)
+
     @checked
     def library_commit(self, archive, rev, op, request_hash, item, cancelled):
         return self._commit(archive, rev, op, request_hash, item, cancelled, annotation=False)
 
-    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, annotation):
+    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, annotation, target=None):
         argument(type(rev) is int and 0 <= rev < 10 ** 12 and callable(cancelled))
         current, catalog = self._current(archive)
         if not self._writer:
@@ -257,6 +291,13 @@ class Archive:
             return hit
         if current != rev:
             raise LibraryError("STALE", "stale")
+        if target is not None:
+            from rl_sources import check_destination, pin_destination
+            # Never turn a failed association into an ordinary import. Check
+            # the target on the same validated revision used for publication.
+            _, _, row = catalog.reference(target)
+            if row["size"] != item.get("size"):
+                raise LibraryError("CONFLICT", "changed")
         next_rev = rev + 1
         _require(next_rev < 10 ** 12)
         state = dict(archive=archive, rev=next_rev, format=3 if annotation else 2, parent=self._last[1],
@@ -265,6 +306,8 @@ class Archive:
             if annotation:
                 result = catalog.prepare_annotation(pins, state, item)
             else:
+                if target is not None:
+                    pin_destination(pins, self._root.parent, archive, op, target)
                 result = catalog.prepare(pins, state, item, cancelled)
             data = _encode(dict(state=state, sha256=_digest(_encode(state))))
             digest = _digest(data)
@@ -280,6 +323,8 @@ class Archive:
             with publishing(proof, receipts / name, receipt):
                 with publishing(pending, commits / name, data, retain=pins):
                     _require(self._replay(pins)[0] == rev)
+                    if target is not None:
+                        check_destination(pins, self._root.parent, state, item)
                     check_cancel(cancelled)
                 self._last = next_rev, digest
             return next_rev, result

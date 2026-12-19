@@ -255,7 +255,8 @@ internal sealed class StudioWindow : Form
         }
         if (DesktopProtocol.LibraryAction(message))
         {
-            if (ready && imports != null && (requestDeadline == 0 || message == "library.cancel"))
+            if (ready && imports != null && (requestDeadline == 0 ||
+                DesktopProtocol.AllowedDuringRequest(message, imports.SourceRunning)))
                 imports.Handle(message);
             return;
         }

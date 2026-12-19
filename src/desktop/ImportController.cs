@@ -20,6 +20,17 @@ internal sealed class ImportController
     string ticket;
     int catalogSequence, boundSequence;
     LibraryReply boundPage;
+    int sourceRunning;
+    SourceGrant location;
+
+    // A re-link grant is tied to one row of a specific displayed find page.
+    // Only native code holds the ID that the core will accept as a selection.
+    sealed class SourceGrant
+    {
+        internal int Sequence;
+        internal string Ticket;
+        internal LibraryRow Target;
+    }
 
     internal ImportController(Func<string, string, StatusReply, string, LibraryReply> exchange,
         Func<string> select, Func<bool> active, Action<string> send, Action<bool> deadline,
@@ -34,7 +45,9 @@ internal sealed class ImportController
     }
 
     internal bool Listing { get { return pagePending || catalogPending; } }
-    internal bool Busy { get { return transferring || ticket != null; } }
+    internal bool Busy { get { return transferring || ticket != null || location != null; } }
+    internal bool SourceRunning { get { return sourceRunning != 0; } }
+    bool SourceBusy { get { return SourceRunning || location != null; } }
 
     static string NewId() { return Guid.NewGuid().ToString("N"); }
     static string N(long value) { return DesktopProtocol.Integer(value); }
@@ -127,6 +140,25 @@ internal sealed class ImportController
     internal void Handle(string action)
     {
         if (!active()) return;
+        var source = DesktopProtocol.SourceAction(action);
+        if (source != null)
+        {
+            if (source.Operation == "stop")
+            {
+                // Stop reuses the target sequence even when a busy reply has
+                // advanced the page's high-water mark. No second pipe reader.
+                if (source.Sequence == sourceRunning) cancel = true;
+                else if (!transferring && location != null && source.Sequence == location.Sequence)
+                    Dispatch(action, null, source);
+                return;
+            }
+            if (source.Sequence <= catalogSequence) return;
+            catalogSequence = source.Sequence;
+            if (!listed || transferring || ticket != null || (location != null && source.Operation != "relink"))
+                SourceFailure(source, "busy");
+            else Dispatch(action, null, source);
+            return;
+        }
         var command = DesktopProtocol.CatalogAction(action);
         if (command != null)
         {
@@ -138,12 +170,13 @@ internal sealed class ImportController
             return;
         }
         if (!listed || !DesktopProtocol.LibraryAction(action)) return;
-        if (transferring)
+        if (transferring || SourceBusy)
         {
-            if (action == "library.cancel") cancel = true;
-            // A catalog timeout can return the UI to the previous list before
-            // the pipe drains. Unblock its picker or paging state immediately.
-            else if (catalogPending && (action == "library.pick" || action == "library.prev" || action == "library.next"))
+            if (action == "library.cancel" && !SourceBusy) cancel = true;
+            // A timeout can return the UI to the previous list before the
+            // pipe drains. Unblock its picker or paging state immediately.
+            else if ((catalogPending || SourceBusy) &&
+                (action == "library.pick" || action == "library.prev" || action == "library.next"))
                 Notify(new LibraryReply { State = "failed", Hint = "busy" });
             return;
         }
@@ -158,13 +191,15 @@ internal sealed class ImportController
             action == "library.import:reference") Dispatch(action);
     }
 
-    async void Dispatch(string action, CatalogCommand command = null)
+    async void Dispatch(string action, CatalogCommand command = null, SourceCommand source = null)
     {
         transferring = true;
         cancel = false;
+        sourceRunning = source == null ? 0 : source.Sequence;
         try
         {
-            if (command != null) await Catalog(command);
+            if (source != null) await Source(source);
+            else if (command != null) await Catalog(command);
             else if (action == "open") await Page(0);
             else if (action == "library.prev") await Page(offset-20);
             else if (action == "library.next") await Page(offset+20);
@@ -173,7 +208,7 @@ internal sealed class ImportController
         }
         catch (OperationCanceledException) { if (active()) channelFailed(); }
         catch (Exception) { channelFailed(); }
-        finally { transferring = false; }
+        finally { transferring = false; sourceRunning = 0; }
     }
 
     static string CatalogHeader(CatalogCommand command, string state)
@@ -255,6 +290,135 @@ internal sealed class ImportController
         }
     }
 
+    void SourceNotice(SourceCommand command, string state, string fields = "")
+    {
+        if (active()) send("{\"type\":\"source\",\"seq\":" + N(command.Sequence) +
+            ",\"state\":\"" + state + "\"" + fields + "}");
+    }
+
+    void SourceFailure(SourceCommand command, string hint)
+    {
+        SourceNotice(command, "failed", ",\"hint\":\"" + hint + "\"");
+    }
+
+    async Task Revoke(SourceCommand command, string selection)
+    {
+        var r = await Call("cancel", NewId(), "{\"operation\":\"" + selection + "\"}");
+        if (r.State == "failed") { SourceFailure(command, r.Hint); return; }
+        if (r.State != "cancelled" || r.Revision != archive.Revision) throw new InvalidDataException();
+        SourceNotice(command, "cancelled");
+    }
+
+    async Task Locate(SourceCommand command, LibraryRow target)
+    {
+        await Task.Yield();
+        if (!active()) return;
+        if (cancel) { SourceNotice(command, "cancelled"); return; }
+        string file;
+        try { file = select(); }
+        catch (Exception) { SourceFailure(command, "denied"); return; }
+        if (!active()) return;
+        if (file == null || cancel) { SourceNotice(command, "cancelled"); return; }
+
+        string body;
+        try { body = DesktopProtocol.SelectionBody(file, target.Fingerprint); }
+        catch (InvalidDataException) { SourceFailure(command, "invalid"); return; }
+        string id = NewId();
+        var r = await Call("locate", id, body);
+        if (r.State == "failed") { SourceFailure(command, r.Hint); return; }
+        if (r.Revision != archive.Revision || r.Size != target.Size || r.CopyBytes != 0 ||
+            r.Name != file.Substring(file.LastIndexOf('\\') + 1)) throw new InvalidDataException();
+        if (cancel) { await Revoke(command, id); return; }
+        location = new SourceGrant { Sequence = command.Sequence, Ticket = id, Target = target };
+        SourceNotice(command, "selected", ",\"name\":" + DesktopProtocol.FilenameJson(r.Name) +
+            ",\"size\":" + N(r.Size) + ",\"fingerprint\":\"" + target.Fingerprint + "\"");
+    }
+
+    async Task Source(SourceCommand command)
+    {
+        LibraryRow target;
+        string body;
+        bool write = command.Operation == "relink";
+        if (write || command.Operation == "stop")
+        {
+            int selected = write ? command.ParentSequence : command.Sequence;
+            if (location == null || selected != location.Sequence) { SourceFailure(command, "stale"); return; }
+            var grant = location;
+            location = null;
+            if (!write) { await Revoke(command, grant.Ticket); return; }
+            if (archive.ReadOnly) { SourceFailure(command, "denied"); return; }
+            if (boundPage == null || boundPage.Revision != archive.Revision)
+            {
+                SourceFailure(command, "stale");
+                return;
+            }
+            target = grant.Target;
+            body = "{\"selection\":\"" + grant.Ticket + "\",\"fingerprint\":\"" + target.Fingerprint + "\"}";
+        }
+        else
+        {
+            if (boundPage == null || command.ParentSequence != boundSequence ||
+                boundPage.Revision != archive.Revision || command.Index >= boundPage.Rows.Count)
+            {
+                SourceFailure(command, "stale");
+                return;
+            }
+            target = boundPage.Rows[command.Index];
+            if (target.Mode != "reference" || (command.Operation == "locate" && archive.ReadOnly))
+            {
+                SourceFailure(command, "denied");
+                return;
+            }
+            if (command.Operation == "locate") { await Locate(command, target); return; }
+            body = "{\"fingerprint\":\"" + target.Fingerprint + "\"}";
+        }
+
+        string id = NewId();
+        var r = await Call(command.Operation, id, body);
+        r = await MonitorJob(id, r, command, target);
+        if (r.State == "failed") { SourceFailure(command, r.Hint); return; }
+        if (r.State == "cancelled")
+        {
+            if (r.Revision != archive.Revision) throw new InvalidDataException();
+            SourceNotice(command, "cancelled");
+            return;
+        }
+        if (r.State != (write ? "relinked" : "verified") || r.Mode != "reference" ||
+            r.Fingerprint != target.Fingerprint || r.Count != archive.RecordingCount ||
+            r.Revision != archive.Revision + (write ? 1 : 0)) throw new InvalidDataException();
+        if (write)
+        {
+            archive.Revision = r.Revision;
+            boundPage = null;
+        }
+        SourceNotice(command, r.State, ",\"fingerprint\":\"" + r.Fingerprint + "\",\"rev\":" +
+            N(r.Revision) + ",\"recordings\":" + N(r.Count));
+    }
+
+    async Task<LibraryReply> MonitorJob(string id, LibraryReply r, SourceCommand source = null, LibraryRow target = null)
+    {
+        bool requested = false;
+        while (r.State == "running")
+        {
+            if (r.Revision != archive.Revision) throw new InvalidDataException();
+            if (source == null) Notify(r);
+            else
+            {
+                if (!DesktopProtocol.SourceProgress(r, source.Operation) ||
+                    (r.Phase == "hash" && r.Total != target.Size)) throw new InvalidDataException();
+                SourceNotice(source, "running", ",\"phase\":\"" + r.Phase + "\",\"done\":" +
+                    N(r.Done) + ",\"total\":" + N(r.Total));
+            }
+            await Task.Delay(120);
+            if (!active()) throw new OperationCanceledException();
+            bool stopping = !requested && cancel;
+            requested |= stopping;
+            r = await Call(stopping ? "cancel" : "progress", NewId(), "{\"operation\":\"" + id + "\"}");
+        }
+        if (r.Hint == "origin" && (source == null || source.Operation != "verify")) throw new InvalidDataException();
+        return r;
+    }
+
     async Task Pick()
     {
         boundPage = null;
@@ -309,17 +473,7 @@ internal sealed class ImportController
         string mode = action == "library.import:managed" ? "managed" : "reference";
         var r = await Call("import", id, "{\"selection\":\"" + selection +
                            "\",\"mode\":\"" + mode + "\",\"player\":null}");
-        bool requested = false;
-        while (r.State == "running")
-        {
-            if (r.Revision != archive.Revision) throw new InvalidDataException();
-            Notify(r);
-            await Task.Delay(120);
-            if (!active()) return;
-            bool stopping = !requested && cancel;
-            requested |= stopping;
-            r = await Call(stopping ? "cancel" : "progress", NewId(), "{\"operation\":\"" + id + "\"}");
-        }
+        r = await MonitorJob(id, r);
         if (r.State == "failed" || r.State == "cancelled") { Notify(r); return; }
         bool added = r.State == "added";
         if ((!added && r.State != "duplicate") || r.Revision < archive.Revision ||
