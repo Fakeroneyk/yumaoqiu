@@ -1,0 +1,978 @@
+{
+  "browser_test": {
+    "build": {
+      "build": "50f3fe5ab2e7",
+      "categories": {
+        "中场技术": 4,
+        "反手技术": 7,
+        "发接发": 5,
+        "后场技术": 18,
+        "步法": 16,
+        "网前技术": 14,
+        "进阶技战术": 9
+      },
+      "count": 73,
+      "data_sha256": "0047a53c73128d2b66f8b93fbdb9e83582012f15c16bb56ee63a94a9eb0fdc20",
+      "html": "羽迹-技术库.html",
+      "inputs": {
+        "components/rl_guide/guide.css": "af0b738d5b054ac1319b1054d29a5cf655a029e7bdd3b65c3e3930593dcf9f3e",
+        "components/rl_guide/guide.js": "3559f83492f18bad9b6cd4d444bbdd5f1ed9ffe5a3718568d90cd0674f31e544",
+        "components/rl_guide/index.html": "5bf78687ec3942e4160ab43091f2453a10404948fb79c26dc7066e26b925e31f",
+        "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+        "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+        "tools/build_guide.py": "2267f5c945cf35539cc17c53f7a8328328218d2bcffe2a2755122dae8dc612ce",
+        "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+        "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+      },
+      "manifest": "c44f7b2ed04b34af0d39c10bf59465379800359341855871033d04ab2e154368",
+      "script": "c7968ac3b5ddafdca4a12050cfe72b295823bd6da4bace8823b2dc665dff4483",
+      "sha256": "fded51f58387711d22afa889d52aa900b86e73099a617b323d0ec23564bf9ba3",
+      "tiers": {
+        "仅教学": 6,
+        "自动候选": 42,
+        "需复核": 25
+      }
+    },
+    "cases": [
+      "storage-initial",
+      "t02-search",
+      "t05-tiers",
+      "t03-collection",
+      "t06-print",
+      "t04-73-details-and-downloads",
+      "storage-with-saved",
+      "t06-viewports",
+      "t07-reload",
+      "t06-tab",
+      "storage-before-close",
+      "storage-reopen",
+      "t07-offline-reopen",
+      "bug113-history",
+      "bug114-enter",
+      "bug115-edge",
+      "storage-after-resize",
+      "bug116-resize",
+      "bug116-short",
+      "bug117-row",
+      "bug117-picker",
+      "bug117-other-focus"
+    ],
+    "chrome": "159.0.8154.108",
+    "digest": "09a1588c44b5b7ba477044ae0f6e3a945e7b4d77c50ad7880ec3d035fd0d6df7",
+    "downloads": 3,
+    "errors": [],
+    "exports": [
+      {
+        "count": 1,
+        "filename": "羽迹-T61.txt",
+        "name": "one"
+      },
+      {
+        "count": 3,
+        "filename": "羽迹-教学收藏.txt",
+        "name": "three"
+      },
+      {
+        "count": 73,
+        "filename": "羽迹-教学收藏.txt",
+        "name": "all"
+      }
+    ],
+    "files": {
+      "1280x720.png": {
+        "bytes": 146287,
+        "sha256": "a16a36aef9a465709a175ea0fe940addb36530b569541a8b2aa6d72694797737"
+      },
+      "1440x900.png": {
+        "bytes": 176442,
+        "sha256": "d36363e6fe91bc84ede924a7e2553d1e8b967d97dc3b68ac6b1ba8364fab8685"
+      },
+      "320x400.png": {
+        "bytes": 37274,
+        "sha256": "ea5c04d792d47d6ac8440b00a5eca7154b0343c81dfa5c71e04157f87f49a7a3"
+      },
+      "390x844.png": {
+        "bytes": 82268,
+        "sha256": "aacf5f008745db085e285825dc5effa18c62b008b95c157690833eade67eeda3"
+      },
+      "640x400-2x.png": {
+        "bytes": 404963,
+        "sha256": "0bb9c80e2994b4b8a42e83a2653e6a682b5627a0ea6f8df722ec2e65459c047e"
+      },
+      "830x768.png": {
+        "bytes": 122018,
+        "sha256": "15f2c93c699a97e134d64155088ff1a86d130f05e3090bfae7c5f4e0615a205a"
+      },
+      "T53.png": {
+        "bytes": 170379,
+        "sha256": "01bbf519c6024543032195fdd20e56f015b428abdf1d7b8949ff3ce3c1a04f9a"
+      },
+      "T73.png": {
+        "bytes": 180457,
+        "sha256": "584e807826a4bfdb2c64a78fb0b7f1d2a3017619565b8c54dd617372761d1952"
+      },
+      "all.txt": {
+        "bytes": 68017,
+        "sha256": "666c8c4f0fe31e10ce5b7eeaaa4aa6364df86b813631598e916540995def7a72"
+      },
+      "back.png": {
+        "bytes": 33940,
+        "sha256": "5512766e7b50c85aa5e32a46ef2a20c46daee4136bd092a67cef61c8694a1242"
+      },
+      "desktop.png": {
+        "bytes": 176442,
+        "sha256": "d36363e6fe91bc84ede924a7e2553d1e8b967d97dc3b68ac6b1ba8364fab8685"
+      },
+      "dialogRetained.png": {
+        "bytes": 41851,
+        "sha256": "5beef711335d0a4d4893990ee0675adcf56a305e684f1d416bdead95bf7def6f"
+      },
+      "directory.pdf": {
+        "bytes": 486663,
+        "sha256": "64dce669a46fe89e1e204bd34f459a7115339db875b009c2d548b68dfca103e8"
+      },
+      "edge-T73.txt": {
+        "bytes": 1074,
+        "sha256": "11a1d5a433658c28498b17bb0d3a2867d7e0444066f340512a30e96d41acad03"
+      },
+      "empty.png": {
+        "bytes": 42026,
+        "sha256": "9c0f19f6f2c5dff38713826dca4674ccb7a4777428de3df95f929233882dc06a"
+      },
+      "enter.png": {
+        "bytes": 82215,
+        "sha256": "d70f17dfbc9e26f6bdaad04e0d1435c5a3a17fa19acb6950a64980b9e1b2d846"
+      },
+      "exportCurrent.png": {
+        "bytes": 61853,
+        "sha256": "76bfaf9028640876aa3980e3143caae185bd1945acc40bc6119b5a387b7021aa"
+      },
+      "long-1280x720.png": {
+        "bytes": 186617,
+        "sha256": "9a6817799ca5292bd88655722a60588a7e265fc0769e40ddf22d5f93bf68d39f"
+      },
+      "long-1440x900.png": {
+        "bytes": 200965,
+        "sha256": "76c7ee8ad94b8a009b02d34736ef78579ed3f10931803fe34e62ee304e12b117"
+      },
+      "long-320x400.png": {
+        "bytes": 128864,
+        "sha256": "02d2236b18eafcca1edd9b32b5026c94a542d83eaec4b47fe87662c3c878180e"
+      },
+      "long-390x844.png": {
+        "bytes": 137352,
+        "sha256": "75a646b008305dd6cc537b54acf82ad394ef7e1e10e3227c5910c902b2bb6252"
+      },
+      "long-830x768.png": {
+        "bytes": 171128,
+        "sha256": "a87c7dd20996c9ff578f7b930363a556206ad1595805fd7bbc2e13229a9d9a91"
+      },
+      "one.txt": {
+        "bytes": 971,
+        "sha256": "fa3f1d44dcee62c283ba050f5ad59551563fc9d69eb269adc4aca103e42171d8"
+      },
+      "pickerReturn.png": {
+        "bytes": 37759,
+        "sha256": "28f698be5bd13a33354fe2bd5aa85244fef483ce658e1809958f3533e027c6fa"
+      },
+      "pickerToRow.png": {
+        "bytes": 122482,
+        "sha256": "6faf53549d4a23d43d4ece8b3b377378482445accc373be9a6067da666278552"
+      },
+      "print.png": {
+        "bytes": 148626,
+        "sha256": "aa919b60cd7b03350615231a0d826cc14931253190746737d4f35014a1685e73"
+      },
+      "resize.png": {
+        "bytes": 133975,
+        "sha256": "70963b9e39b8a82106eee0d22fe2142d006bf2f7510e7eb341f1f5a05878ef3e"
+      },
+      "rowReturn.png": {
+        "bytes": 82217,
+        "sha256": "520196c9b031838104fa1ba76ace0143257d894d7d124d1cb79099aae54e5633"
+      },
+      "rowSameLayout.png": {
+        "bytes": 110946,
+        "sha256": "0fbe24182ea9a63fbc32e433711e2ad0174587c2f2ada0f612a4fddea5046273"
+      },
+      "rowToPicker.png": {
+        "bytes": 66814,
+        "sha256": "ba6f4752385708526a71888ab679327e9cc5e4c61e7e081518db49ebdaed10df"
+      },
+      "save.png": {
+        "bytes": 61423,
+        "sha256": "36cd7b8fc76c625f3112afd61e65db95778c7faebbafd6628704c309321f080f"
+      },
+      "saved.png": {
+        "bytes": 59910,
+        "sha256": "65aed712604a12e83611a31f33a51a6e75b2f36401c1cb8dd7b0381f51ef5a0d"
+      },
+      "searchRetained.png": {
+        "bytes": 118428,
+        "sha256": "6cecc0e60e85a3722b63340c006a9ee02fda170a2c0e48cafdb9743f7c5f9fdf"
+      },
+      "short-confirm.png": {
+        "bytes": 25851,
+        "sha256": "e7e38cc56706632e627ee85ed87ff58dcde3e52c5b4ca57c5719690155c94b54"
+      },
+      "short-dialog.png": {
+        "bytes": 23921,
+        "sha256": "f93f6de83cfa085a31b71a57bfd1e7caa44fb7037c56fa05a378c8f0de3cabb2"
+      },
+      "short.png": {
+        "bytes": 98650,
+        "sha256": "e3eac22764202f00ade8d17ac7b10973f2b9efecfa211db757d8b8f39827be1e"
+      },
+      "three.txt": {
+        "bytes": 3046,
+        "sha256": "8a4082c1d2385dcea07bb5105c54afa4901dc5761910c663bf7d7c41bb70c732"
+      }
+    },
+    "layouts": [
+      {
+        "clientWidth": 320,
+        "clipped": [],
+        "label": "short-dialog",
+        "overlaps": [],
+        "scrollWidth": 320
+      },
+      {
+        "clientWidth": 1440,
+        "clipped": [],
+        "label": "1440x900",
+        "overlaps": [],
+        "scrollWidth": 1440
+      },
+      {
+        "clientWidth": 1440,
+        "clipped": [],
+        "label": "long-1440x900",
+        "overlaps": [],
+        "scrollWidth": 1440
+      },
+      {
+        "clientWidth": 1280,
+        "clipped": [],
+        "label": "1280x720",
+        "overlaps": [],
+        "scrollWidth": 1280
+      },
+      {
+        "clientWidth": 1280,
+        "clipped": [],
+        "label": "long-1280x720",
+        "overlaps": [],
+        "scrollWidth": 1280
+      },
+      {
+        "clientWidth": 830,
+        "clipped": [],
+        "label": "830x768",
+        "overlaps": [],
+        "scrollWidth": 830
+      },
+      {
+        "clientWidth": 830,
+        "clipped": [],
+        "label": "long-830x768",
+        "overlaps": [],
+        "scrollWidth": 830
+      },
+      {
+        "clientWidth": 390,
+        "clipped": [],
+        "label": "390x844",
+        "overlaps": [],
+        "scrollWidth": 390
+      },
+      {
+        "clientWidth": 390,
+        "clipped": [],
+        "label": "long-390x844",
+        "overlaps": [],
+        "scrollWidth": 390
+      },
+      {
+        "clientWidth": 320,
+        "clipped": [],
+        "label": "320x400",
+        "overlaps": [],
+        "scrollWidth": 320
+      },
+      {
+        "clientWidth": 320,
+        "clipped": [],
+        "label": "long-320x400",
+        "overlaps": [],
+        "scrollWidth": 320
+      },
+      {
+        "clientWidth": 1280,
+        "clipped": [],
+        "label": "keyboard-zoom",
+        "overlaps": [],
+        "scrollWidth": 1280
+      },
+      {
+        "clientWidth": 640,
+        "clipped": [],
+        "label": "640x400-2x",
+        "overlaps": [],
+        "scrollWidth": 640
+      }
+    ],
+    "node": "v24.14.0",
+    "notices": [
+      {
+        "bottom": 459.78125,
+        "hits": [],
+        "label": "save",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 420.34375,
+        "visible": true
+      },
+      {
+        "bottom": 459.78125,
+        "hits": [],
+        "label": "save",
+        "text": "已从收藏移除",
+        "top": 420.34375,
+        "visible": true
+      },
+      {
+        "bottom": 459.78125,
+        "hits": [],
+        "label": "save",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 420.34375,
+        "visible": true
+      },
+      {
+        "bottom": 153.3125,
+        "hits": [],
+        "label": "remove",
+        "text": "已移除鱼跃救球",
+        "top": 113.875,
+        "visible": true
+      },
+      {
+        "bottom": 0,
+        "hits": [],
+        "label": "confirm",
+        "text": "",
+        "top": 0,
+        "visible": false
+      },
+      {
+        "bottom": 493.53125,
+        "hits": [],
+        "label": "save-1440x900",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 454.09375,
+        "visible": true
+      },
+      {
+        "bottom": 488.9375,
+        "hits": [],
+        "label": "save-1280x720",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 449.5,
+        "visible": true
+      },
+      {
+        "bottom": 513.671875,
+        "hits": [],
+        "label": "save-830x768",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 474.234375,
+        "visible": true
+      },
+      {
+        "bottom": 657.09375,
+        "hits": [],
+        "label": "save-390x844",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 617.65625,
+        "visible": true
+      },
+      {
+        "bottom": 273.0625,
+        "hits": [],
+        "label": "save-320x400",
+        "text": "已加入收藏。刷新或关闭前请先导出。",
+        "top": 233.625,
+        "visible": true
+      }
+    ],
+    "passed": true,
+    "pdf_page_by_id": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      5,
+      6,
+      6,
+      6,
+      6,
+      7,
+      7,
+      7,
+      7,
+      8,
+      8,
+      8,
+      8,
+      9,
+      9,
+      9,
+      9,
+      10,
+      10,
+      10,
+      10,
+      11,
+      11,
+      11,
+      11,
+      12,
+      12,
+      12,
+      12,
+      13,
+      13,
+      13,
+      13,
+      14,
+      14,
+      14,
+      14,
+      15,
+      15,
+      15,
+      15,
+      16,
+      16,
+      16,
+      16,
+      17,
+      17,
+      17,
+      17,
+      18,
+      18,
+      18,
+      18,
+      19
+    ],
+    "phase": "complete",
+    "playwright": "1.62.1",
+    "print": {
+      "events": {
+        "beforeprint": 1,
+        "call": 1,
+        "click": 1
+      },
+      "items": 73,
+      "pages": 19
+    },
+    "regressions": {
+      "bug113": {
+        "back": {
+          "detail": "T01",
+          "online": false,
+          "picker": "T01",
+          "saved": "0",
+          "search": "",
+          "tier": "全部"
+        }
+      },
+      "bug114": {
+        "enter": {
+          "bounds": [
+            {
+              "bottom": 387.1875,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T18\"]",
+              "top": 343.1875
+            },
+            {
+              "bottom": 120.484375,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 82.09375
+            }
+          ],
+          "height": 400,
+          "width": 830
+        }
+      },
+      "bug115": {
+        "downloads": 1,
+        "exportCurrent": {
+          "bounds": [
+            {
+              "bottom": 338.625,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#exportCurrent",
+              "top": 298.625
+            },
+            {
+              "bottom": 392.0625,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#message",
+              "top": 352.625
+            }
+          ],
+          "height": 400,
+          "width": 320
+        },
+        "exports": [
+          {
+            "count": 1,
+            "filename": "羽迹-T73.txt",
+            "name": "edge-T73"
+          }
+        ],
+        "notices": [
+          {
+            "bottom": 392.0625,
+            "hits": [],
+            "label": "exportCurrent",
+            "text": "已请求导出 1 项，请查看浏览器下载记录。",
+            "top": 352.625,
+            "visible": true
+          },
+          {
+            "bottom": 392.0625,
+            "hits": [],
+            "label": "save",
+            "text": "已加入收藏。刷新或关闭前请先导出。",
+            "top": 352.625,
+            "visible": true
+          }
+        ],
+        "save": {
+          "bounds": [
+            {
+              "bottom": 338.625,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#save",
+              "top": 298.625
+            },
+            {
+              "bottom": 392.0625,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#message",
+              "top": 352.625
+            }
+          ],
+          "height": 400,
+          "width": 320
+        }
+      },
+      "bug116": {
+        "resize": {
+          "bounds": [
+            {
+              "bottom": 281.484375,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 243.09375
+            },
+            {
+              "bottom": 726.53125,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T73\"]",
+              "top": 682.53125
+            }
+          ],
+          "height": 768,
+          "width": 830
+        },
+        "short": {
+          "bounds": [
+            {
+              "bottom": 120.484375,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 82.09375
+            },
+            {
+              "bottom": 391.53125,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T73\"]",
+              "top": 347.53125
+            }
+          ],
+          "height": 400,
+          "width": 830
+        }
+      },
+      "bug117": {
+        "dialogRetained": {
+          "bounds": [
+            {
+              "bottom": 140.0625,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#closeSaved",
+              "top": 100.0625
+            },
+            {
+              "bottom": 297.9375,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#exportSaved",
+              "top": 257.9375
+            }
+          ],
+          "height": 400,
+          "width": 320
+        },
+        "pickerReturn": {
+          "bounds": [
+            {
+              "bottom": 256,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#picker",
+              "top": 222
+            },
+            {
+              "bottom": 394.1875,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 362.1875
+            }
+          ],
+          "height": 400,
+          "width": 320
+        },
+        "pickerToRow": {
+          "bounds": [
+            {
+              "bottom": 388.796875,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T01\"]",
+              "top": 344.796875
+            },
+            {
+              "bottom": 281.484375,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 243.09375
+            }
+          ],
+          "height": 768,
+          "width": 830
+        },
+        "rowReturn": {
+          "bounds": [
+            {
+              "bottom": 377.1875,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T18\"]",
+              "top": 333.1875
+            },
+            {
+              "bottom": 110.484375,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 72.09375
+            }
+          ],
+          "height": 400,
+          "width": 830
+        },
+        "rowSameLayout": {
+          "bounds": [
+            {
+              "bottom": 556.1875,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#results button[data-id=\"T18\"]",
+              "top": 512.1875
+            },
+            {
+              "bottom": 110.484375,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 72.09375
+            }
+          ],
+          "height": 768,
+          "width": 830
+        },
+        "rowToPicker": {
+          "bounds": [
+            {
+              "bottom": 98,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#picker",
+              "top": 64
+            },
+            {
+              "bottom": 214.21875,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#title",
+              "top": 178.390625
+            }
+          ],
+          "height": 400,
+          "width": 640
+        },
+        "searchRetained": {
+          "bounds": [
+            {
+              "bottom": 78,
+              "focused": true,
+              "hit": true,
+              "inside": true,
+              "selector": "#search",
+              "top": 39
+            },
+            {
+              "bottom": 126,
+              "focused": false,
+              "hit": true,
+              "inside": true,
+              "selector": "#tier",
+              "top": 92
+            }
+          ],
+          "height": 768,
+          "width": 830
+        }
+      }
+    },
+    "run": "tmpa2qAza",
+    "task": "115A",
+    "zoom": {
+      "after": [
+        1280,
+        800,
+        1
+      ],
+      "before": [
+        1280,
+        800,
+        1
+      ],
+      "changed": false
+    }
+  },
+  "build_test": {
+    "digest": "e892f082e6a2058791f9a9faad3690a3f289cc289aef392f8464e770011cdbb7",
+    "errors": 0,
+    "failures": 0,
+    "python": "3.12.14",
+    "run": "tmpodihbyj5",
+    "skipped": 0,
+    "test_sha256": "47615adedce16ab8e6a3695f8d5eab5965f8d2b541eff3a8215ae5487871d379",
+    "tests": 7
+  },
+  "native_keyboard": {
+    "chrome": "159.0.8154.108",
+    "digest": "0bb14d5d150a0a449e39082189163a89c7b4214876a90a7984b7dae519c0ea7d",
+    "errors": [],
+    "html": "fded51f58387711d22afa889d52aa900b86e73099a617b323d0ec23564bf9ba3",
+    "limitation": "原生缩放时自动截图仅为局部，另核对控件视口几何和点击命中。",
+    "node": "v24.14.0",
+    "passed": true,
+    "playwright": "1.62.1",
+    "run": "tmpHw2uuA",
+    "samples": [
+      {
+        "clipped": [],
+        "dpr": 1,
+        "height": 805,
+        "id": "T01",
+        "inView": true,
+        "mode": "list",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          1229,
+          886
+        ],
+        "rightmost": 1179.828125,
+        "screenshot": "b60447344147d13a97cf05e98e56f9a217d5b74e52f2995ebe9dcc76a4a418fe",
+        "width": 1244
+      },
+      {
+        "clipped": [],
+        "dpr": 1.100000023841858,
+        "height": 732,
+        "id": "T01",
+        "inView": true,
+        "mode": "list",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          1117,
+          937
+        ],
+        "rightmost": 1072.5710144042969,
+        "screenshot": "3ef7e7dea7e7dbd5e0afc5d483a1b17441c85c3a4f78ef2714a8cc4dad34c293",
+        "width": 1131
+      },
+      {
+        "clipped": [],
+        "dpr": 1.25,
+        "height": 644,
+        "id": "T01",
+        "inView": true,
+        "mode": "list",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          983,
+          961
+        ],
+        "rightmost": 953.7000427246094,
+        "screenshot": "61e3e9d31dcefee278db13ac409c458e445762f642c95513b22818a10ef9ecc9",
+        "width": 995
+      },
+      {
+        "clipped": [],
+        "dpr": 1.5,
+        "height": 537,
+        "id": "T01",
+        "inView": true,
+        "mode": "list",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          819,
+          1209
+        ],
+        "rightmost": 794.7500457763672,
+        "screenshot": "850349ea45a2b515f0fc512ae74353c4a79b010ac642898ac780e3f2ebd0e48c",
+        "width": 829
+      },
+      {
+        "clipped": [],
+        "dpr": 1.75,
+        "height": 460,
+        "id": "T01",
+        "inView": true,
+        "mode": "compact",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          702,
+          1235
+        ],
+        "rightmost": 681.2143402099609,
+        "screenshot": "4262959385597372e0de3fa435cd9081b6ea06600183533532cd9a58959143ff",
+        "width": 711
+      },
+      {
+        "clipped": [],
+        "dpr": 2,
+        "height": 402,
+        "id": "T01",
+        "inView": true,
+        "mode": "compact",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          615,
+          1268
+        ],
+        "rightmost": 596.0625,
+        "screenshot": "e6e766c434eafb61212ea768c07945916cce3ceb829dc8b80e9561d8993663df",
+        "width": 622
+      },
+      {
+        "clipped": [],
+        "dpr": 1,
+        "height": 805,
+        "id": "T01",
+        "inView": true,
+        "mode": "list",
+        "online": false,
+        "overflow": 0,
+        "overlaps": [],
+        "pixels": [
+          1229,
+          886
+        ],
+        "rightmost": 1179.828125,
+        "screenshot": "b60447344147d13a97cf05e98e56f9a217d5b74e52f2995ebe9dcc76a4a418fe",
+        "width": 1244
+      }
+    ],
+    "script": "a073eace94c69b2713c211e0e8be45cf7ad34892f7defe56ff2ac8bdd423b13b",
+    "version": "50f3fe5ab2e7"
+  },
+  "reproducible_builds": 2,
+  "reviews": {
+    "docs/08-评审记录/REVIEW-073-教学库构建代码.md": "b74fbbb6185d49fb5811c75580188e87ee8c4f06c9ada123594ea20a5146d2f8",
+    "docs/08-评审记录/REVIEW-073A-教学库交互代码.md": "07a3e2dad1f3ceef290b7ee3d3bc0db24a64da365d7b66e9d859a273a1aa0cb6"
+  },
+  "scope": "M5 教学资料独立工具，未接入桌面，不涉及训练达标或算法",
+  "task": "115A"
+}

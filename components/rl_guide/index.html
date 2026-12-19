@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <!--CSP-->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>羽毛球技术库 · 羽迹 RallyLens</title>
+  <!--STYLE-->
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z"/></symbol>
+    <symbol id="print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM17 11h1"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12m0-12L6 18"/></symbol>
+    <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M1 12q11-16 22 0-11 16-22 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="compare" viewBox="0 0 24 24"><path d="M3 18h4c5 0 5-12 10-12h4l-3-3m3 3-3 3M3 6h4q1 0 2 1m6 10 2 1h4l-3-3m3 3-3 3"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4"/></symbol>
+    <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></symbol>
+    <symbol id="repeat" viewBox="0 0 24 24"><path d="m15 2 4 4-4 4M3 12v-2q0-4 4-4h12M9 22l-4-4 4-4m12-2v2q0 4-4 4H5"/></symbol>
+    <symbol id="checklist" viewBox="0 0 24 24"><path d="M7 5H4v16h16V5h-3M8 3h8v4H8zm0 11 3 3 5-6"/></symbol>
+  </svg>
+
+  <header>
+    <div class="wrap top">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 48 44">
+          <g transform="rotate(43 24 21)" fill="currentColor">
+            <path d="M17 9a7 7 0 0 1 14 0v.8H17Z M17 12h14v3H17Z"/>
+            <path d="M17 17h3l-3 22-9-5Zm5 0h4l3 23q-5 2-10 0Zm6 0h3l9 17-9 5Z"/>
+          </g>
+        </svg>
+        <strong>羽迹</strong><b>RallyLens</b>
+      </div>
+      <h1>技术库</h1>
+      <div class="actions">
+        <button id="printAll" class="flat" aria-label="打印全册"><svg class="icon" aria-hidden="true"><use href="#print"/></svg><span>打印全册</span></button>
+        <button id="openSaved" class="primary" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#bookmark"/></svg>我的收藏<span id="savedCount">0</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <nav id="categories" aria-label="技术类别"></nav>
+    <div class="layout">
+      <aside aria-label="技术目录">
+        <div class="filters">
+          <label class="query">
+            <svg class="icon" aria-hidden="true"><use href="#magnify"/></svg>
+            <input id="search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索全部技术" placeholder="搜索技术、口令、编号">
+          </label>
+          <div class="row">
+            <span id="matches" role="status"></span>
+            <select id="tier" autocomplete="off" aria-label="筛选识别规划">
+              <option value="全部">全部档位</option><option>自动候选</option><option>需复核</option><option>仅教学</option>
+            </select>
+          </div>
+          <select id="picker" autocomplete="off" aria-label="选择技术"></select>
+        </div>
+        <div id="results" aria-label="匹配的技术"></div>
+      </aside>
+      <section id="empty" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#magnify"/></svg>
+        <h2>没有匹配的技术</h2>
+        <p>试试更短的关键词，或选择其他档位。</p>
+        <button id="reset" class="primary">重置筛选</button>
+      </section>
+      <article id="detail" aria-labelledby="title">
+        <div class="hero">
+          <svg class="art" viewBox="0 0 320 212" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+            <g fill="none" stroke="#4d937a" stroke-width="1" opacity=".65">
+              <path d="M35 212 262 0M84 212 307 0M204 212 320 97M255 212l65-65M107 145l207 67M165 89l155 52M174 80l146 49M220 39l100 33"/>
+              <path d="M280 0 144 131M158 156l-60 56"/>
+            </g>
+            <g transform="translate(179 138) rotate(39) scale(.97)">
+              <g fill="#e6f6e9" stroke="#b6daca" stroke-width="1.2">
+                <path d="M-17-18Q-50-61-59-96l14-9 12 6 7-11 15 6 11-10 11 10 14-6 8 11 13-6 13 9Q51-64 17-18Z"/>
+                <path d="M-58-95q26 23 46 55l-7-4zM-45-104l32 66-1-19-18-41zm90 0-32 66 1-19 18-41z" fill="#c3e1d1"/>
+              </g>
+              <g stroke="#316c58" stroke-width="1.5" fill="none">
+                <path d="M-45-103l32 74M-26-109l19 80M0-112v83m25-80L7-29m38-74L13-29"/>
+                <path d="M-34-99l21 33-5-31 12 28 5-32 6 32 12-28-6 31 22-33" stroke="#649a84"/>
+              </g>
+              <path d="M-34-44q34 9 68 0l-15 28h-38z" fill="#064737"/>
+              <path d="M-26-47l11 30m-1-27 7 27m3-26 3 26m9-26L3-17m13-27L9-17m17-30L15-17" stroke="#dfefdf" stroke-width="3"/>
+              <path d="M-34-47q34 10 68 0m-63 9q29 8 58 0" stroke="#d9ff72" fill="none" stroke-width="3"/>
+              <path d="M-21-17h42v7a21 21 0 0 1-42 0z" fill="#f9ffeb"/>
+              <path d="M-21-10Q-18 7-1 8 15 8 21-10A21 21 0 0 1-21-10Z" fill="#bdd6c6"/>
+              <path d="M-22-21q22 4 44 0v8q-22 4-44 0z" fill="#bafa39"/>
+            </g>
+            <path d="M12 217q75-43 136-65" fill="none" stroke="#c4ff58" stroke-width="2" stroke-dasharray="6 7"/>
+            <circle cx="148" cy="152" r="4" fill="#c4ff58"/>
+          </svg>
+          <div class="intro">
+            <div class="meta"><span id="code"></span><span id="category"></span><i></i><span id="group"></span></div>
+            <h2 id="title" tabindex="-1"></h2>
+            <p id="caution" hidden></p>
+            <p id="cue"></p>
+          </div>
+        </div>
+        <div class="tools">
+          <div class="tierNote"><span id="grade"></span><span>识别规划，当前仅供查阅</span></div>
+          <div class="actions">
+            <button id="exportCurrent" class="flat"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>导出本项</button>
+            <button id="save" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#bookmark"/></svg><span>收藏本项</span></button>
+          </div>
+        </div>
+        <div id="message" role="status"></div>
+        <div id="fields"></div>
+      </article>
+    </div>
+    <footer><span>教学资料 · 仅在本机使用</span><span>刷新或关闭页面会清空收藏，请先导出。</span></footer>
+  </main>
+  <dialog id="savedDialog" aria-labelledby="savedTitle">
+    <div class="dialogHead">
+      <h2 id="savedTitle">我的收藏</h2>
+      <button id="closeSaved" class="flat" aria-label="关闭收藏" autofocus><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <p class="note">按添加顺序排列。刷新或关闭页面会清空收藏，请先导出。</p>
+    <div id="savedMessage" role="status"></div>
+    <p id="emptyList">还没有收藏。打开一项技术，选择“收藏本项”即可加入。</p>
+    <ol id="savedList"></ol>
+    <div class="dialogFoot" id="savedActions">
+      <button id="clearSaved" class="flat">清空收藏</button>
+      <button id="exportSaved" class="primary"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>导出收藏</button>
+    </div>
+    <div id="confirmation" hidden>
+      <p id="confirmNote"></p>
+      <div class="actions"><button id="cancelClear">取消</button><button id="confirmClear">确认清空</button></div>
+    </div>
+  </dialog>
+  <section id="printDirectory" aria-label="羽迹技术库全册"></section>
+  <noscript>请在支持本地 JavaScript 的浏览器中打开本文件。</noscript>
+  <!--DATA-->
+  <!--SCRIPT-->
+</body>
+</html>
