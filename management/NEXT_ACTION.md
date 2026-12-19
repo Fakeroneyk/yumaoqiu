@@ -5,7 +5,8 @@
 - 103A 已完成[独立准入](../docs/08-评审记录/REVIEW-103A-M1第七包实片驱动.md)。.local/review-043-media 下 a12_v4.py 为 e78c2dc7cf987f919cb31d45ad5c66a8d8197a6c32cb53019aca5ad1034ca171，仅准第七包正式集成。外层防并发检查首次因无关既有进程停止，未建档。QA 检查后 22:54:16 实际启动一次。目标暂停时中断代理，另核宿主进程树，仅停止本次 desk-jjhajebp/client 下测试窗口。22:56:02 该任务进程均已退出。V01 取消退出 0，新增因暂停退出 4294967295，驱动复核原片前后相同。V02–V06 未执行。desk-jjhajebp/result.json 为 998464123b73fd17c2ed4a862c88a2f0c26e0fd21cdfcd5d70b5513e62cf7e13，pair-80c5vvce/audit.json 为 14428e300cf4f859476810eabf0ff13fe599aef3721b8cfb3b800b942915dfa2，两项 failed，外层输入前后一致。属于暂停，不据此判定产品缺陷或验收通过。保留全部隔离记录。
 - 恢复时先查实机进程、独立代理、可用空间及在途档案。独立 QA 在新目录从未完成的第一批重做，禁止复用中止档案。112B 的 140、143 播放器和浏览器测试已改，142 构建器及第十项测试已改，78 个负例修前漏拦 55、修后全部拒绝。辅助测试首次误解析 input 已登记 144，见 .local/112b/unit142-3m_w8rd0、unit142-eljwijel 和 unit142-bkqcuic5。未整测、复审或提交。l06f 仅方案及验收用例。
 
-## M1 手动导入
+- 23:17:04 独立 QA 从第一批重做，驱动 PID 29256，qa_a12_7 的 session 11980，pair-ne9cv7sw / desk-umv98879。23:29 第一批通过，audit.json 为 f7bb76f11d0c73cfc8b37f5206667b1961dd38de36fb287460e3adbbd758ae77。第二批 pair-jogg9zcf / desk-z0k0y6f7 通过，audit.json 为 f3b5123be5ff918265da098277a177f43f731c908fead8e008494d377567cb67。23:41 已开始第三批 pair-3iwqfkqu / desk-qfigr7vc。同一驱动 11980。负责人另用 .local/103-integration/collect.py 按批次目录名依次传参，前两批实测十四次、22 反例、7020481887 字节核对通过。待进程退出以 audit.json 等为准，禁止在观测超时或尚在运行时重启。独立复核交 cross_103，仅核已有脱敏日志。未执行其他媒体。
+- 看球记分 f2e136b78338，页面为 79de7393f4cd3993260997f027cc743218df6a1f4f2cce05c93b0d4c11f1522f，清单 d4f138d31c0eea64293c38803e10cf2f34cd098c6482673be5aecf7c0de536ee，语法 6/6、手录规则 18/18 通过 tmpfp0xy7hb。复核 101B 建议的新增错误模板已补，合计 79 个错误模板全拒。待实片退出后跑 10 项构建与 tests/playbook/browser.cjs f2e136b78338 tmp5veqxeza，核对 .local/112b/after142/check.py，按修订结果请 review142final 和非作者分别复审。l06f 内存单测制源 10、跳转 11、记录核对 6、发布 2 项通过，145–147 已修待验。实测尚未启动。首先运行 experiments/exp022/discover.py 制源并核验身份，录入固定表再运行 series.measure 做实际对照。
 
 ## 先核实现场
 
