@@ -1,0 +1,893 @@
+{
+  "build": "813532829e89",
+  "manifest": "552001ed764446027686a01afc74382619cf7081bc6c74f8e99ca13a307b3e06",
+  "parent": "6c465c1221b443fb3db96127aac38b019c1979c7cfa243ba1425cf2615c729b1",
+  "checks": {
+    "privacy-state": {
+      "artifact": "dff1f0f90e9368a2c0f86726cad748817aae9c5f226c3e0c7263e8034ffebbf6",
+      "run": "tmpbhv735rb",
+      "results": {
+        "sources": {
+          "PrivacyPolicy.cs": "c3a273b6401ea91e957d5edc81ae7e00cc594de2916c86b766e8e0ff5f89b629",
+          "PrivacyStateLog.cs": "d831dc425280feaa66e7a9be2c7f0d4499f9fbc0af0082a776510ddef6669cca",
+          "PolicyFixture.cs": "6c3e8adaa4c28127005773c4ce3bb312ec653e387b610f2dfc65573d22c5301f",
+          "check.py": "579deab603609dbcb9565e81eaa36667de7e4bd844881f3503cc6b472eb0af40"
+        },
+        "compiled": true,
+        "total": 25,
+        "executed": 25,
+        "skipped": [],
+        "passed": true,
+        "failed": []
+      }
+    },
+    "offline-tools": {
+      "artifact": "ff91afc1fe3a52cb2131af1a7baaee818ef09b233acc45017abe21d69b865753",
+      "run": "tmpgeg82djw",
+      "results": {
+        "observer": "30c10f7799b24c62469a494a2f047b64e532589790e92b75ef7ae3cac109c045",
+        "harness": "b6e5490a9756b6493233c2233ad0602bd3f561649c23ab08269449da706cb4ed",
+        "cases": [
+          {
+            "mode": "normal-wait",
+            "exit": 21,
+            "assigned": 6,
+            "remaining": 0,
+            "elapsed_ms": 10.55,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "normal-running",
+            "exit": 21,
+            "assigned": 6,
+            "remaining": 0,
+            "elapsed_ms": 0.028,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "forced-wait",
+            "exit": 22,
+            "assigned": 7,
+            "remaining": 0,
+            "elapsed_ms": 0.026,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "forced-running",
+            "exit": 22,
+            "assigned": 8,
+            "remaining": 0,
+            "elapsed_ms": 10.385,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "forced-preassign",
+            "exit": 22,
+            "assigned": 3,
+            "remaining": 0,
+            "elapsed_ms": 0.017,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "forced-blocked",
+            "exit": 22,
+            "assigned": 8,
+            "remaining": 0,
+            "elapsed_ms": 10.058,
+            "post_cleanup": 0
+          },
+          {
+            "mode": "normal-blocked",
+            "exit": 21,
+            "assigned": 8,
+            "remaining": 0,
+            "elapsed_ms": 0.017,
+            "post_cleanup": 0
+          }
+        ]
+      }
+    },
+    "requests": {
+      "artifact": "5bab6791057e663ecfa48b65460be1ee70d27634065df33ff0b23922f0be04bb",
+      "run": "tmpl7496ieu",
+      "checks": 185,
+      "body_sha256": "ffebc588f82053df40f6d0e22cf5d58155bfb55705e28f3c976116dbfd99a5db",
+      "bytes": 362
+    },
+    "approval": {
+      "artifact": "9112c606c0360493047ad11f048e53a04d0a269079733c359e19ea32090fea20",
+      "run": "tmp2ejxv7bq",
+      "checks": {
+        "Unit": 169,
+        "Expiry": 15,
+        "Window": 149,
+        "NativePolicy": 14
+      }
+    },
+    "dispatch": {
+      "artifact": "8b8086dcf80921c74982d69eca04efda5a1a09f0e8db1d6ec3380a040b1226f3",
+      "run": "tmpgyuwyv99",
+      "cases": [
+        {
+          "case": "invalid",
+          "passed": true,
+          "checks": 25
+        },
+        {
+          "case": "success",
+          "passed": true,
+          "checks": 9
+        },
+        {
+          "case": "before",
+          "passed": true,
+          "checks": 15
+        },
+        {
+          "case": "late",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "short",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "startup Resolve 0",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "stalled Handshake 0",
+          "passed": true,
+          "checks": 13
+        },
+        {
+          "case": "corrupt Connect 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "corrupt Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "corrupt Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "reader Resolve 0",
+          "passed": true,
+          "checks": 15
+        },
+        {
+          "case": "cancel Resolve 0",
+          "passed": true,
+          "checks": 13
+        },
+        {
+          "case": "switch Resolve 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "reader Connect 0",
+          "passed": true,
+          "checks": 15
+        },
+        {
+          "case": "cancel Connect 0",
+          "passed": true,
+          "checks": 13
+        },
+        {
+          "case": "switch Connect 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "reader Handshake 0",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "cancel Handshake 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "switch Handshake 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "reader Writable 0",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "cancel Writable 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "switch Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "reader Reply 0",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "cancel Reply 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "switch Reply 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "owner Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "reader Writable 17",
+          "passed": true,
+          "checks": 14
+        },
+        {
+          "case": "cancel Writable 17",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "reopen Writable 17",
+          "passed": true,
+          "checks": 16
+        },
+        {
+          "case": "expire Writable 17",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "off Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "dispose Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "disconnect Writable 17",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "switch Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "kill-child Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "kill-parent Writable 17",
+          "passed": true,
+          "elapsed_ms": 2.797,
+          "residual": 0,
+          "bytes": 17
+        },
+        {
+          "case": "owner Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "reopen Writable 0",
+          "passed": true,
+          "checks": 16
+        },
+        {
+          "case": "expire Writable 0",
+          "passed": true,
+          "checks": 12
+        },
+        {
+          "case": "off Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "dispose Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "kill-parent Writable 0",
+          "passed": true,
+          "elapsed_ms": 3.042,
+          "residual": 0,
+          "bytes": 0
+        },
+        {
+          "case": "abandon policy 0",
+          "passed": true,
+          "checks": 17
+        },
+        {
+          "case": "abandon outcome 0",
+          "passed": true,
+          "checks": 17
+        },
+        {
+          "case": "abandon cancel 0",
+          "passed": true,
+          "checks": 16
+        },
+        {
+          "case": "abandon accept 0",
+          "passed": true,
+          "checks": 17
+        },
+        {
+          "case": "abandon worker 0",
+          "passed": true,
+          "checks": 21
+        },
+        {
+          "case": "abandon worker 17",
+          "passed": true,
+          "checks": 21
+        },
+        {
+          "case": "binding-corrupt Writable 0",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "binding-corrupt Writable 17",
+          "passed": true,
+          "checks": 11
+        },
+        {
+          "case": "kill-parent-stalled Handshake 0",
+          "passed": true,
+          "elapsed_ms": 3.064,
+          "residual": 0,
+          "bytes": 0
+        },
+        {
+          "case": "kill-parent-startup Resolve 0",
+          "passed": true,
+          "elapsed_ms": 2.464,
+          "residual": 0,
+          "bytes": 0
+        }
+      ]
+    },
+    "flow": {
+      "artifact": "aef758dbe95760347ac9e8d9a21ae1e575397212a902a7eae0d995a97fcb05b3",
+      "run": "chain-n6ik3yr0",
+      "writes": {
+        "complete": 362,
+        "viewer-Resolve-0": 0,
+        "owner-Resolve-0": 0,
+        "cancel-Resolve-0": 0,
+        "service-Resolve-0": 0,
+        "viewer-Connect-0": 0,
+        "owner-Connect-0": 0,
+        "cancel-Connect-0": 0,
+        "service-Connect-0": 0,
+        "viewer-Handshake-0": 0,
+        "owner-Handshake-0": 0,
+        "cancel-Handshake-0": 0,
+        "service-Handshake-0": 0,
+        "viewer-Writable-0": 0,
+        "owner-Writable-0": 0,
+        "cancel-Writable-0": 0,
+        "service-Writable-0": 0,
+        "viewer-Reply-362": 362,
+        "owner-Reply-362": 362,
+        "cancel-Reply-362": 362,
+        "service-Reply-362": 362,
+        "viewer-Writable-17": 17,
+        "owner-Writable-17": 17,
+        "cancel-Writable-17": 17,
+        "service-Writable-17": 17,
+        "target-Writable-17": 17,
+        "exit-Writable-17": 17,
+        "disconnect-Writable-17": 17,
+        "overlap-swap-cancel-0": 0,
+        "overlap-swap-exit-0": 0,
+        "overlap-revoke-0": 0,
+        "overlap-reject-0": 0,
+        "overlap-close-0": 0,
+        "overlap-swap-cancel-17": 17,
+        "overlap-swap-exit-17": 17,
+        "overlap-revoke-17": 17,
+        "overlap-reject-17": 17,
+        "overlap-close-17": 17,
+        "dispose-race-0": 0,
+        "dispose-race-17": 17
+      }
+    },
+    "flow-native": {
+      "artifact": "7130aa3c030e95e41b0e2cb30ec242bb93672dded1abba81c37b6bdfcd18c187",
+      "run": "native-m_k5dagg",
+      "actual": [
+        "cancel denied",
+        "revoke denied",
+        "allow received=362",
+        "partial received=17",
+        "PASS 123"
+      ],
+      "entry": "3cc0863549c0eec744846e20f430d7e4a5e0c6e8c4a1f55b4b9ceda861799fcf"
+    },
+    "offline-observation": {
+      "artifact": "04ae0420133dcd1abaddd0f0f2c7e3b86c36bf23f6d0dcccbb7f69e6d10ebdcf",
+      "run": "tmpqz16gso7",
+      "scope": "job_samples_only",
+      "runs": [
+        {
+          "assigned": 9,
+          "observed": 9,
+          "notification_only": 0,
+          "unseen": 0,
+          "probes": 31,
+          "confirmed": 29,
+          "missed": 9,
+          "probe_gone": 17,
+          "probe_missed": 0,
+          "confirmed_max_gap_ms": 218.015,
+          "hits": 0,
+          "at_exit": 5,
+          "drain_ms": 199.554,
+          "residual": 0,
+          "roles": {
+            "host": 22,
+            "core": 16,
+            "webview": 114
+          },
+          "readers": [
+            5,
+            26
+          ],
+          "phase": "first",
+          "tree_samples": 96,
+          "exit": [
+            0
+          ],
+          "retries": {
+            "tree": 0,
+            "network": 0,
+            "suspended": 0
+          },
+          "at_exit_retries": 0
+        },
+        {
+          "assigned": 9,
+          "observed": 9,
+          "notification_only": 0,
+          "unseen": 0,
+          "probes": 24,
+          "confirmed": 22,
+          "missed": 11,
+          "probe_gone": 18,
+          "probe_missed": 0,
+          "confirmed_max_gap_ms": 237.984,
+          "hits": 0,
+          "at_exit": 5,
+          "drain_ms": 176.813,
+          "residual": 0,
+          "roles": {
+            "host": 13,
+            "core": 8,
+            "webview": 74
+          },
+          "readers": [
+            5,
+            19
+          ],
+          "phase": "reopen",
+          "tree_samples": 80,
+          "exit": [
+            0
+          ],
+          "retries": {
+            "tree": 0,
+            "network": 0,
+            "suspended": 0
+          },
+          "at_exit_retries": 0
+        },
+        {
+          "assigned": 17,
+          "observed": 17,
+          "notification_only": 0,
+          "unseen": 0,
+          "probes": 102,
+          "confirmed": 100,
+          "missed": 18,
+          "probe_gone": 31,
+          "probe_missed": 0,
+          "confirmed_max_gap_ms": 143.879,
+          "hits": 0,
+          "at_exit": 5,
+          "drain_ms": 202.142,
+          "residual": 0,
+          "roles": {
+            "host": 166,
+            "core": 134,
+            "webview": 582
+          },
+          "readers": [
+            12,
+            90
+          ],
+          "phase": "privacy",
+          "tree_samples": 210,
+          "exit": [
+            0,
+            0
+          ],
+          "retries": {
+            "tree": 0,
+            "network": 0,
+            "suspended": 0
+          },
+          "at_exit_retries": 0
+        },
+        {
+          "assigned": 9,
+          "observed": 9,
+          "notification_only": 0,
+          "unseen": 0,
+          "probes": 22,
+          "confirmed": 20,
+          "missed": 10,
+          "probe_gone": 17,
+          "probe_missed": 0,
+          "confirmed_max_gap_ms": 193.502,
+          "hits": 0,
+          "at_exit": 5,
+          "drain_ms": 194.346,
+          "residual": 0,
+          "roles": {
+            "host": 12,
+            "core": 8,
+            "webview": 68
+          },
+          "readers": [
+            5,
+            17
+          ],
+          "phase": "restore",
+          "tree_samples": 78,
+          "exit": [
+            0
+          ],
+          "retries": {
+            "tree": 0,
+            "network": 0,
+            "suspended": 0
+          },
+          "at_exit_retries": 0
+        }
+      ]
+    },
+    "ingest": {
+      "artifact": "72dfafcf86750ca543d86288b093a984c869465e327f07f853cd5c6372c1589a",
+      "run": "tmpyxaj53ak",
+      "results": {
+        "sources": {
+          "check.py": "effaaad2285917322079ee34c854b0ea4f2e576f1568ea83d7282abca8e5e362",
+          "interrupt.py": "531aaa1f1937b0a24d1001f960de63ce43b18bbf4a84a7be7ecd26632cd8e517",
+          "rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+          "rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+          "rl_files.py": "329abedb0fb5a675a7cf6f08c8af0eac37765256de19c97774e882ed7072b645",
+          "rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149"
+        },
+        "fixture_sha256": "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec",
+        "tools": {
+          "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+          "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+        },
+        "tests": 35,
+        "skips": 0,
+        "links": true,
+        "failed": [],
+        "passed": true
+      }
+    },
+    "library-links": {
+      "artifact": "ae4ac70af51f02dc8de458b8a0c364da20bc5c34bed919dddb1869146c477740",
+      "run": "links-2o8iag2y",
+      "results": {
+        "cases": {
+          "linked-part": true,
+          "linked-target": true,
+          "linked-folder": true,
+          "linked-mapping": true,
+          "linked-stage": true
+        },
+        "completed": true
+      }
+    },
+    "native-picker": {
+      "artifact": "5ebbfa3689eaea58d4a5e1dc5a30080d96b92ede7ad7dbba31176c1154cb3da2",
+      "run": "ui-jnlt68zd",
+      "results": {
+        "build": "813532829e89",
+        "manifest": "552001ed764446027686a01afc74382619cf7081bc6c74f8e99ca13a307b3e06",
+        "host": "3cc0863549c0eec744846e20f430d7e4a5e0c6e8c4a1f55b4b9ceda861799fcf",
+        "sample": "c69e0194267a42947bea7b10d4a8b5097f099f98db8133556d6d8670b68c22c5",
+        "packaged": true,
+        "sources": {},
+        "sample_bytes": 15511,
+        "probe": "64977a3e9b9983e7ad78e131c0bf0b742c57bf394b23cc0bfd1d5c72f2bb9cf1",
+        "scripts": {
+          "PickerWindow.cs": "3d9f2536ef44d7453a5a6e54e53e62f1a7f40317b1cc035a8b193220f2a118ca",
+          "picker.py": "ef3948b25d6ca58ff96ad3857726064cf83f3a74aa1de986a29077ac1e306db7"
+        },
+        "checks": [
+          {
+            "mode": "esc",
+            "exit": 0,
+            "ms": 359,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=258",
+              "length=0"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "cancel",
+            "exit": 0,
+            "ms": 265,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=228",
+              "length=0"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "cancel-load",
+            "exit": 0,
+            "ms": 281,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=250",
+              "length=0"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "enter",
+            "exit": 0,
+            "ms": 281,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=246",
+              "length=100"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "list",
+            "exit": 0,
+            "ms": 672,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "step=1",
+              "step=2",
+              "step=3",
+              "return_ms=632",
+              "length=100"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "keys",
+            "exit": 0,
+            "ms": 672,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "step=1",
+              "step=2",
+              "step=3",
+              "return_ms=635",
+              "length=100"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "edited",
+            "exit": 0,
+            "ms": 422,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "step=1",
+              "return_ms=385",
+              "length=100"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "retry",
+            "exit": 0,
+            "ms": 547,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "step=1",
+              "step=2",
+              "return_ms=507",
+              "length=100"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "259",
+            "exit": 0,
+            "ms": 297,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=238",
+              "length=259"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "260",
+            "exit": 0,
+            "ms": 281,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=242",
+              "length=260"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "261",
+            "exit": 0,
+            "ms": 281,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=247",
+              "length=261"
+            ],
+            "passed": true
+          },
+          {
+            "mode": "515",
+            "exit": 0,
+            "ms": 312,
+            "unchanged": true,
+            "events": [
+              "private_desktop_and_hive=1",
+              "step=0",
+              "return_ms=263",
+              "length=515"
+            ],
+            "passed": true
+          }
+        ]
+      }
+    },
+    "import-window": {
+      "artifact": "130bb7b5b1d048d8d08520d28c22bc9a864494bf605862ec18a441175feb6bdb",
+      "run": "window-0ugwtjd5",
+      "results": {
+        "build": "813532829e89",
+        "manifest": "552001ed764446027686a01afc74382619cf7081bc6c74f8e99ca13a307b3e06",
+        "script": "870de1a8927bd2504d62f3872fe2e67187554d3175a329d9e46b20422182efb1",
+        "fixture": "fdb8aff9bf4ade49cc0f7f630719f98c4ff95943368b711d62f94cb45797c98b",
+        "selector": "synthetic-return",
+        "list_delays_ms": [
+          18000,
+          26500
+        ],
+        "status": "pass",
+        "runs": [
+          {
+            "action": "import",
+            "code": 0,
+            "passed": true
+          },
+          {
+            "action": "reopen",
+            "code": 0,
+            "passed": true
+          }
+        ]
+      }
+    },
+    "import-roundtrip": {
+      "artifact": "a17228fc3dc937b817a635eade656a654016f29cf8630dcb8aa621629ce25cb4",
+      "run": "wire-zlb4nbkc",
+      "results": {
+        "script": "f705868b4fbac441e3b842c9543efe50a390435e86dc4176010efe0bb0eb7862",
+        "cases": [
+          {
+            "state": "cancelled",
+            "mode": "managed",
+            "phases": [
+              "waiting"
+            ],
+            "seconds": 0.172
+          },
+          {
+            "state": "added",
+            "mode": "managed",
+            "phases": [
+              "waiting",
+              "probe",
+              "commit"
+            ],
+            "seconds": 6.515
+          },
+          {
+            "state": "duplicate",
+            "mode": "reference",
+            "phases": [
+              "waiting",
+              "probe",
+              "commit"
+            ],
+            "seconds": 6.531
+          },
+          {
+            "state": "added",
+            "mode": "reference",
+            "phases": [
+              "waiting",
+              "probe",
+              "commit"
+            ],
+            "seconds": 6.532
+          }
+        ],
+        "status": "pass",
+        "build": "813532829e89",
+        "manifest": "552001ed764446027686a01afc74382619cf7081bc6c74f8e99ca13a307b3e06"
+      }
+    }
+  }
+}
