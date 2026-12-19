@@ -8,7 +8,7 @@ using Microsoft.Win32.SafeHandles;
 
 // One pipe owner per StudioWindow. All I/O runs outside the WinForms UI
 // thread. Closing the window always releases the kill-on-close job.
-internal sealed class CoreClient : IDisposable
+internal sealed partial class CoreClient : IDisposable
 {
     readonly AnonymousPipeServerStream input;
     readonly AnonymousPipeServerStream output;

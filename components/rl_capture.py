@@ -150,11 +150,12 @@ class _Sample:
 
 
 @contextmanager
-def open_sample(db, archive, revision, fingerprint, position, cancelled):
+def open_sample(db, archive, revision, fingerprint, position, cancelled, *, at_end=False):
     """Retain all pins until revocation. No file path or stream escapes this scope."""
     argument(type(db) is Archive and valid_id(archive) and valid_hash(fingerprint)
              and type(revision) is int and 0 <= revision < 10**12
-             and type(position) is Fraction and position >= 0 and callable(cancelled))
+             and type(position) is Fraction and position >= 0 and callable(cancelled)
+             and type(at_end) is bool and (not at_end or position == 0))
     work = db._root.parent
     argument(work == Path.cwd())
     target = _target(db, archive, revision, fingerprint, cancelled)
@@ -169,7 +170,8 @@ def open_sample(db, archive, revision, fingerprint, position, cancelled):
             # open_session hashes and decodes the same pinned source. The
             # completed clip is checked before any bytes can be delivered.
             session = stack.enter_context(open_session(source, fingerprint, cancelled))
-            window = stack.enter_context(session.sample(position, work))
+            start = session.index.duration if at_end else position
+            window = stack.enter_context(session.sample(start, work))
             access = _Sample(stack, window, guard)
             guard()
         try:

@@ -12,6 +12,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
+sys.path.insert(0,str(ROOT/'build-support'))
+from production_inputs import snapshot
 from bundle_check import verify_bundle
 
 APPS = ROOT/'out/app'
@@ -24,10 +26,7 @@ def sha(p):
 
 
 def sources():
-    return {f.relative_to(ROOT).as_posix():sha(f)
-            for parent in ('src','build-support','components/rl_timeline')
-            for f in sorted((ROOT/parent).rglob('*'))
-            if f.is_file() and '__pycache__' not in f.parts}
+    return snapshot(ROOT, sha)
 
 
 def scripts():
@@ -38,6 +37,8 @@ def scripts():
     paths.extend(p for p in (ROOT/'tests/catalog').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     paths.extend(p for p in (ROOT/'tests/relink').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     paths.extend(p for p in (ROOT/'tests/inspection').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
+    paths.extend(ROOT/'tests/sample'/name for name in ('fixtures.py','test_capture.py','test_route.py'))
+    paths.extend(p for p in (ROOT/'tests/sample_pipe').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -136,6 +137,13 @@ def main():
     ])
     if flags.desktop:
         checks.append(('inspection-window', [*ISOLATED,'-W','error','tests/inspection/window.py'],{}))
+    for group,script in (
+            ('capture', 'sample/test_capture.py'), ('route', 'sample/test_route.py'),
+            ('inputs', 'sample_pipe/test_inputs.py'), ('jobs', 'sample_pipe/test_jobs.py'),
+            ('ranges', 'sample_pipe/ranges.py'), ('protocol', 'sample_pipe/protocol.py')):
+        checks.append(('sample-'+group, [*ISOLATED,'-W','error','tests/'+script],{}))
+    checks.append(('sample-pipe', [*ISOLATED,'-W','error','tests/sample_pipe/wire.py','--packaged'],{}))
+    checks.append(('sample-client', [*ISOLATED,'-W','error','tests/sample_pipe/client.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

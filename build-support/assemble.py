@@ -7,6 +7,7 @@ import shutil
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from production_inputs import required_media, snapshot
 from toolchain import ROOT, SDK_HASH, CS, BUILD, APPS, digest, provision, extract, run
 
 SRC = ROOT/'src'
@@ -15,10 +16,7 @@ LAUNCHER = SRC/'launcher'
 
 
 def source_snapshot():
-    return {f.relative_to(ROOT).as_posix():digest(f)
-            for base in (SRC, ROOT/'build-support', ROOT/'components/rl_timeline')
-            for f in sorted(base.rglob('*'))
-            if f.is_file() and '__pycache__' not in f.parts}
+    return snapshot(ROOT, digest)
 
 
 def files(location):
@@ -50,11 +48,10 @@ def assemble():
     before = source_snapshot()
     csharp = sorted((SRC/'desktop').glob('*.cs'))+sorted(LAUNCHER.glob('*.cs'))
     entry = SRC/'core/main.py'
-    timeline = ROOT/'components/rl_timeline'
-    clock = [timeline/name for name in ('__init__.py', 'index.py', 'reader.py')]
-    if not all(p.is_file() for p in [entry,*WEB,SRC/'desktop/StudioWindow.cs',*clock]):
+    media = required_media(ROOT)
+    if not all(p.is_file() for p in [entry,*WEB,SRC/'desktop/StudioWindow.cs',*media]):
         raise SystemExit('Not all production sources are present')
-    for f in [*sorted((SRC/'core').glob('*.py')), *clock]:
+    for f in [*sorted((SRC/'core').glob('*.py')), *media]:
         compile(f.read_bytes(),f.name,'exec')
     key = secrets.token_hex(6)
     work, target = BUILD/key, APPS/key
@@ -65,7 +62,7 @@ def assemble():
     libs = extract(target)
     run([python,'-I','-B','-m','PyInstaller','--onedir','--console','--noupx',
          '--name','RallyCore','--log-level','WARN','--distpath',target,
-         '--paths',entry.parent,'--paths',timeline.parent,entry],work,work/'package.log',180)
+         '--paths',entry.parent,'--paths',ROOT/'components',entry],work,work/'package.log',180)
     (target/'RallyCore').rename(target/'core')
     local_media(target)
     required = {'core/RallyCore.exe','WebView2Loader.dll',*libs,*('core/media/'+n for n in MEDIA)}

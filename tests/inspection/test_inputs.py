@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / p) for p in ("build-support", "tools")]
 import assemble
 import test_m0
+from production_inputs import required_sample
 
 
 class BuildInputs(unittest.TestCase):
@@ -30,8 +31,10 @@ class BuildInputs(unittest.TestCase):
         self.enterContext(patch.object(assemble, "ROOT", root))
         self.enterContext(patch.object(assemble, "SRC", root / "src"))
         self.enterContext(patch.object(test_m0, "ROOT", root))
+        for path in required_sample(root):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
         clock = root / "components/rl_timeline/index.py"
-        clock.parent.mkdir(parents=True)
         clock.write_bytes(b"first")
         compiled = assemble.source_snapshot()
         self.assertEqual(compiled, test_m0.sources())
@@ -39,8 +42,9 @@ class BuildInputs(unittest.TestCase):
         self.assertNotEqual(compiled, test_m0.sources())
         self.assertEqual(assemble.source_snapshot(), test_m0.sources())
         clock.rename(root / "outside.py")
-        self.assertNotEqual(compiled, test_m0.sources())
-        self.assertEqual(assemble.source_snapshot(), test_m0.sources())
+        for inventory in (assemble.source_snapshot, test_m0.sources):
+            with self.subTest(module=inventory.__module__), self.assertRaises(ValueError):
+                inventory()
 
 
 if __name__ == "__main__":

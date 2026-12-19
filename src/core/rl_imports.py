@@ -26,6 +26,11 @@ _CODES = ("INVALID", "STALE", "CONFLICT", "BUSY", "NO_SPACE", "MISSING", "DENIED
 _HINTS = ("busy", "space", "missing", "denied", "format", "changed", "expired", "archive",
           "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled", "origin")
 _FIELDS = {
+    "sample.open": {"fingerprint", "positionMs"},
+    "sample.poll": {"operation"},
+    "sample.read": {"operation", "offset", "count"},
+    "sample.frame": {"operation", "ticks"},
+    "sample.close": {"operation"},
     "library.prepare": {"path"},
     "library.locate": {"path", "fingerprint"},
     "library.relink": {"selection", "fingerprint"},
@@ -61,6 +66,19 @@ def parse(raw):
     _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
              and (body.keys() == _FIELDS[op] or
                   (op == "library.query" and body.keys() == {"offset", "filters"})))
+    if op.startswith("sample."):
+        _require(obj["rev"] < 10**12)
+        if op == "sample.open":
+            _require(type(body["fingerprint"]) is str and re.fullmatch("[0-9a-f]{64}", body["fingerprint"]))
+            _require(body["positionMs"] == "end" or _number(body["positionMs"]))
+        else:
+            _require(_identifier(body["operation"]) and body["operation"] != obj["id"])
+            if op == "sample.read":
+                _require(type(body["offset"]) is int and 0 <= body["offset"] < 2**63
+                         and type(body["count"]) is int and 1 <= body["count"] <= 262144)
+            elif op == "sample.frame":
+                _require(_number(body["ticks"]) and body["ticks"] <= 1200000)
+        return obj
     if op in ("library.locate", "library.relink", "library.verify", "library.inspect"):
         _require(type(body["fingerprint"]) is str and re.fullmatch("[a-f0-9]{64}", body["fingerprint"]))
     if op in ("library.prepare", "library.locate"):
@@ -181,6 +199,7 @@ class ImportSession:
         self.last = None
         self.terminal = None
         self.closed = False
+        self.sample = None
 
     @property
     def busy(self):
@@ -195,6 +214,8 @@ class ImportSession:
         self.closed = True
         self.grant = None
         self.stop.set()
+        if self.sample is not None:
+            self.sample.cancel()
         # Never release the writer lease while a publishing worker still owns it.
         self.wait()
 
@@ -339,10 +360,40 @@ class ImportSession:
                  and _number(item["recordings"]) and item["recordings"] > 0)
         return _ok(key, rev, item)
 
+    def _sample(self, req):
+        from rl_sample_job import SampleJob
+
+        key = req["id"]
+        if req["op"] == "sample.open":
+            if self.busy or self.grant is not None:
+                return error(key, "BUSY")
+            if key in self.issued:
+                return error(key, "DENIED")
+            self.issued.add(key)
+            job = SampleJob(self.archive, req, self.clock)
+            job.thread.start()
+            self.job = None
+            self.sample, self.worker = job, job.thread
+            result = job.state("running")
+        else:
+            if self.sample is None or not self.sample.matches(req):
+                return error(key, "DENIED")
+            result = self.sample.exchange(req)
+        return _ok(key, req["rev"], result)
+
     def handle(self, req):
         key, op, body = req["id"], req["op"], req["body"]
         if self.closed:
             return error(key, "DENIED")
+        if op.startswith("sample."):
+            try:
+                return self._sample(req)
+            except Exception as exc:
+                return _problem(key, exc)
+        if self.sample is not None:
+            if self.busy:
+                return error(key, "BUSY")
+            self.sample = None
         if op in ("library.cancel", "library.progress"):
             return self._poll(req)
         if self.busy:
