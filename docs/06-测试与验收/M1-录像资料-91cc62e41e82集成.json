@@ -1,0 +1,301 @@
+{
+  "build": "91cc62e41e82",
+  "manifest": "690ccfbeb3a7a79a3c443f7d2139754c81eae8f3fd39c94dd2bdb91639862676",
+  "sources": {
+    "src/core/main.py": "180b70236f21e9c2d6dfe53b63bea9462f97eaf363793fe24b37ba7863bec3a0",
+    "src/core/rl_archive.py": "96fd7a70587c5b12e4bf54e09ce25f445e847aee83f75fe9273e29ff825b4bfd",
+    "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+    "src/core/rl_imports.py": "74925a0c3f6cfaf6eb7574d9e0ac5a3785b3f70147b90f26dac683073dd7dfd1",
+    "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+    "src/core/rl_labels.py": "981047b38a490b16b2db9e06ee420cb025ebdd7d66baa215faf2f30deb661dbc",
+    "src/core/rl_library.py": "f90a40c73fbf94831b51da9afed6777ff3bda07127106156a0acbbda45a1f982",
+    "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+    "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "src/desktop/ApprovalBroker.cs": "98045a5a243897a2d2da0edf4d94214beb3899aa19d56362eae11deac685775f",
+    "src/desktop/ApprovalConfirmation.cs": "e38f8eb0b1e7d49bb787ff308b7b5d861454265be6da45c477066b834f8f48c1",
+    "src/desktop/ApprovalTime.cs": "7e0fdbf67013bc2a03d44ed466e348b48e7822f5a13d6e902e1d4eefd19bc428",
+    "src/desktop/CoachRequest.cs": "fdd663926beb604bc0b6ec7f6fb563a52f8a0574fc802eee951889281e5d39d5",
+    "src/desktop/CoreClient.cs": "11920f140676c1c7a44394ace812de4fdfe6759f4c1f6d0b1e2f6bea0d98063c",
+    "src/desktop/DesktopProtocol.cs": "4cced083854693ba70240b602b3e48583b4811a152af180a483c24f9a53302b1",
+    "src/desktop/ImportController.cs": "2c80e7586e50e8d261bc4d0f9796c8ea22341771cbfef07589049ae527240b15",
+    "src/desktop/ImportProtocol.cs": "bf0bba5c7aa671b5b4381cb6795998111beacf7e8b3afceddc4a1fdb02099ef8",
+    "src/desktop/NativePicker.cs": "8e0432be9e1a9a988937e0ee1f7587b7f10f56217cb7f13ba9adc74b8b2aa70a",
+    "src/desktop/PickerFiles.cs": "321b9e4c9acee5a4bb453af0f32330ca54fdf1e24c44cba26c76af2e71012c09",
+    "src/desktop/PrivacyPolicy.cs": "c3a273b6401ea91e957d5edc81ae7e00cc594de2916c86b766e8e0ff5f89b629",
+    "src/desktop/PrivacyStateLog.cs": "df304aed8298315c8026c71ffa56d8784964945f61fbcb5102d675c9a555a31f",
+    "src/desktop/SendBoundary.cs": "ca3f82c21cfe2ce699b987e6d627b1d43b0eeff86ba49f9945ebc5654e9b844f",
+    "src/desktop/SendLease.cs": "edc5120d9fa2c9e8f3674439a282492cde597976f92f5de2016f7531ac7d8464",
+    "src/desktop/SendProcess.cs": "bf3c7156f7f05c279c261d805225a3b5e68a371ed0d03cf74dff74b0482a5072",
+    "src/desktop/SendTransfer.cs": "f819b75895a496983edbbadc7aa3cc48eeaf8b43482981dd41bb80d6d27900f4",
+    "src/desktop/StudioWindow.cs": "d1dc993d7a07db71171af4112fea5f8c19c0053f0042fed94d61603f93eb87ec",
+    "src/launcher/app.manifest": "b9f90d589370b0dab0234d3518030419ea619f54e999827c26cb464e2612bdb8",
+    "src/launcher/Program.cs": "b120bd2bf722db3f34009b7f5722b87c052059f5eb8ca099d2926debf50d5800",
+    "src/ui/app.css": "f085409aa8f691767a61f49970f6102f47e2e5e484f2536ad97d7a8c557f84bf",
+    "src/ui/app.js": "d017c5f89ec18a9186286fac4a74c0cba2c3939835f24ae7ddd1f32a750c595c",
+    "src/ui/index.html": "8670a1ca84bc810fd0848e7c9cd1f560547f514cfa01acc6c5db5c7e827192e6",
+    "build-support/assemble.py": "2c15329df16b48d1152cffc26676cb31bcef7f4666875f201772b886efa7ea66",
+    "build-support/requirements.lock": "a1e7b0c3ba331a90560b674d7aa207ccce1ce0d28aca6fc4348a400be85b6b1e",
+    "build-support/restore.ps1": "96023bde8f78a41781db2f9b66ca12fa1a10d0a8cf4678582d873730d5831924",
+    "build-support/toolchain.py": "693c5ae0aca63660d34243a04fe38438005d4bc1fabcb0d40612364bfb963744"
+  },
+  "scripts": {
+    "build.ps1": "baee4e2c387d41812f576492302234e48246715e7690e657dfa3782c4b07b01e",
+    "experiments/exp011/run.py": "74a3eab014d624a2a314abf210fee6896eb95ef0c3a724bbd94ed9a3c9f0429a",
+    "start.ps1": "7cd53c0d4b1282d3c0e5e42099025e4c7f8a7a89a3764fb3fcaf5ee9923f5c1b",
+    "test.ps1": "c48615481c8dda05ce0b1d9fd8ee784356449fcc89358fe91f625614596da588",
+    "tests/approval/check.py": "242a96f89502ea867cdc7bb3b08fb2e2fb2a83b711e96583d6f084aba16eda35",
+    "tests/approval/Dependencies.cs": "596b4683cb6a3c1dcc379f8b260cbf4f129f7bbd095247f39152dff58dea031d",
+    "tests/approval/Expiry.cs": "e90901896e300ba151307acc1b727c6fb39238d865a612aca1054e2c948ba1b2",
+    "tests/approval/NativePolicy.cs": "0acd3c2c7953193e4af4ccfb31dce9ac83dda752d0425441f089e70ce016542b",
+    "tests/approval/TestClock.cs": "ef40ec70d4d0b1726c0229c9620e835a8bb0a2d29e8995c35e5017ae525967e2",
+    "tests/approval/Unit.cs": "2ba067c68a088ba8a2254af17881ca29f4f569d42ec3455446b93621de104f50",
+    "tests/approval/Window.cs": "eb2e8c55c675605790381e6b8227486bbfe2045588fa20365f130d3c7e443443",
+    "tests/catalog/CatalogWindow.cs": "119b9ca97c502ac41d8e8a1c0c4613a3d85bcfb52f9c72fcfadc132ea14ce97c",
+    "tests/catalog/host/CatalogTests.cs": "97645d4bee3b61004bd2b44346e70b6b899fb912aff629e0fc08cbcc6f2d8376",
+    "tests/catalog/host/check.py": "6ed845a5fa6d7aa27d3db22ceb9a6e6176445fda0ab2bb038fbe5eab6b5ba8eb",
+    "tests/catalog/test_commands.py": "e2e53d06b1f99823528bd7a0ec75d98a387915966d778dff48f2cfd5ee595ba2",
+    "tests/catalog/test_labels.py": "e70222ab643f2033baccf6c257f889fd75c818e79640db93b00e79312ad2c337",
+    "tests/catalog/ui/browser.cjs": "9c205e3fdfee507ac41602e2a1cd80b000fa3a4c1d9b771c8f0a916b1e395da7",
+    "tests/catalog/window.py": "ba8543ba9387b1d4f9f74df93c80b2c4a9aedd2a426c3df5228f5b668a2a839b",
+    "tests/core/PinDesktop.cs": "bc78ce6780d106c0bd97f273f6c69a83b2005d090e4c584d2b8b252ce918bc7e",
+    "tests/core/test_core.py": "ef8db0e05414218b42cf0fbf2719dff8663d4e007ed4ab25719a21f1fee6aea1",
+    "tests/core/test_faults.py": "be90125e5b195feedd25b05513a528a35c0ab1a348c6257d66161e68da388c7c",
+    "tests/core/test_handles.py": "d78de80d212986e3e92f976861849c8ca2f0cb2e9c29d096ec2b8c6f2f0bc004",
+    "tests/core/test_pin.py": "3f68bf5b8a188aa87c06af0cfc2a7171128305c3cf4da026eb7d850362bb164b",
+    "tests/core/test_pin_desktop.py": "69886e9a436a58ac9dd7564f8267822dc290a1794f603bf31dcdd9b7ee2943a1",
+    "tests/desktop/check.py": "abf933c4039f6ff0dc2a3b752b93f9087a71fbdf2f59eb691b6278299cf21c84",
+    "tests/desktop/PolicyFixture.cs": "060d64b92c03732dabb7aa14b45df16e9976e0cbf8678d7a97cda5451f701d17",
+    "tests/desktop/PrivacyWindow.cs": "81989b90fcf6aa7352dbac65501e1fbf14121c843f41df4ec613a17a29f48653",
+    "tests/desktop/Unit.cs": "4fb90edba87279d5d1f9860ecb28911e6ce574897d96e61682693a49c793fe44",
+    "tests/desktop/WindowFixture.cs": "9202903298e34edb35a7f24c931804bfeb5f36cd5d4b58e07593a05ae686fc49",
+    "tests/desktop/WorkerFixture.cs": "45cf05ee8ff3427ae5a6e0d435ae691c0eaa35cca840dabdca5ef3045c1296d7",
+    "tests/dispatch/check.py": "b42267d668d90fa9906a8a6145841a758e05674dd740d304630141889921d919",
+    "tests/dispatch/LeaseTests.cs": "001d7ff09193c7cc27ab9f377a6d6e080255392d6d4951f1644829d7240b297d",
+    "tests/dispatch/MemorySink.cs": "2117fe36dcadb16b17d9b56b82b00b273fad578c4ddcc8be8dc6544049c13e14",
+    "tests/dispatch/Worker.cs": "2c3fa084deabf1cf0e1e5b5ffeec0d5fc73713fd7a03314b558e3d6c237351fc",
+    "tests/imports/LibraryWindow.cs": "fdb8aff9bf4ade49cc0f7f630719f98c4ff95943368b711d62f94cb45797c98b",
+    "tests/imports/picker.py": "ef3948b25d6ca58ff96ad3857726064cf83f3a74aa1de986a29077ac1e306db7",
+    "tests/imports/PickerWindow.cs": "3d9f2536ef44d7453a5a6e54e53e62f1a7f40317b1cc035a8b193220f2a118ca",
+    "tests/imports/roundtrip.py": "f705868b4fbac441e3b842c9543efe50a390435e86dc4176010efe0bb0eb7862",
+    "tests/imports/test_pipe.py": "1ad82b7e41a5a97fe568146f6f2f8022bcb4dd5f94d087ba3c45c9336e6171f4",
+    "tests/imports/test_service.py": "9e49e0186474a1485d1b093b77a274560f6b21d1383967c4d6afcf466b0bd492",
+    "tests/imports/window.py": "870de1a8927bd2504d62f3872fe2e67187554d3175a329d9e46b20422182efb1",
+    "tests/ingest/check.py": "effaaad2285917322079ee34c854b0ea4f2e576f1568ea83d7282abca8e5e362",
+    "tests/ingest/interrupt.py": "531aaa1f1937b0a24d1001f960de63ce43b18bbf4a84a7be7ecd26632cd8e517",
+    "tests/launch/PrivacyWindow.cs": "3d5d05f6959f4ade827d7333394eeee46746d937bfa3025d0acbaf588cee5794",
+    "tests/launch/test_bundle.py": "0defbeeb071c2373087a15d551bf2035a4d15efb44074ef2e4ae3a25809bcf4f",
+    "tests/library/check_links.py": "af3dc80dcb609be58838f9da89113217a4b05367be809d8b4db6d7e0a406a4df",
+    "tests/library/test_library.py": "6d253cad10140ab9ad8b89bdac1dcbf8569c4b0b897fb07e5f789357e39066d1",
+    "tests/offline/Blocked.cs": "9d8f28519c7e9451ae6c44bb8576430f46a455f400eea9c3eeafa99557e4cb82",
+    "tests/offline/check.py": "20dfe2ed494bfbb7d33ca1f8ec5820f39524ad3380aff8be43a884f3a56a30b7",
+    "tests/offline/exit_cases.py": "b6e5490a9756b6493233c2233ad0602bd3f561649c23ab08269449da706cb4ed",
+    "tests/offline/Probe.cs": "673ba90d70f17a27718dacf4ae03b6c0dcffcfd9c8f762b523388ec89a8adc83",
+    "tests/offline/ProbeCases.cs": "0ddab2c8af7f3ef93b384e0ad5d43f813d59711904a9ff54182f4168aadb9649",
+    "tests/privacy/check.py": "579deab603609dbcb9565e81eaa36667de7e4bd844881f3503cc6b472eb0af40",
+    "tests/privacy/PolicyFixture.cs": "6c3e8adaa4c28127005773c4ce3bb312ec653e387b610f2dfc65573d22c5301f",
+    "tests/requests/check.py": "40f5cbf8f5e59566023ecbda03591b77a7680b260ed43eccb73a4529a72b77ac",
+    "tests/requests/Flow.cs": "484ed0bc6a6755ec3e38241b9dd58d8c832c50d5274f470061e12caae07d3f4d",
+    "tests/requests/flow.py": "cdeb599069652fd2d5000a15d85000202c56f2a6eb4a203bb0b66da27d34ef3a",
+    "tests/requests/Native.cs": "9efbf29b9317d76c5e715973b9162e09cbdbe6304b46d46ed6cd4b59b76783b1",
+    "tests/requests/Overlap.cs": "409fd11b0a3f2da94154dcaa87a63baa72caceb2fc7f028cc5a4d6d29de2ee9a",
+    "tests/requests/RequestTests.cs": "ba1550892e6762893ca76204f3d8de29b1093adfcd2b94793743ead91a2bda46",
+    "tests/ui/import.cjs": "65d95fa987633de560530f922ac47e08ffc11bf41035fa5df39b222af2b3c790",
+    "tests/ui/privacy.cjs": "335a596da4a6842a4a93cbcdf7fbc951ecb98997dc8d3524ca3f1197f593ba81",
+    "tests/ui/workspace.cjs": "e1ee543731725b6b88d01d64c1d6d36f7041a3b74dff3fa1bc71732cc731cbaa",
+    "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5",
+    "tools/measure_startup.py": "dd583d51fc0222bcb2e9eeae3d72aacf3854e026a399a8a713e3e70419080c36",
+    "tools/observe_offline.py": "30c10f7799b24c62469a494a2f047b64e532589790e92b75ef7ae3cac109c045",
+    "tools/test_m0.py": "df39b66d8b36c8f43187f500fd4a9d83e9690afe4e89fa2927775777c0565c24"
+  },
+  "desktop": true,
+  "checks": [
+    {
+      "test": "client-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "test-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "privacy-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "core-source",
+      "exit": 0,
+      "sha256": "72c49b5614737c470fa54b8bb0502084ef18faf609da79f683b25fd7203a66d7",
+      "seconds": 6.282
+    },
+    {
+      "test": "core-packaged",
+      "exit": 0,
+      "sha256": "d41c1424568946678200a7bbc7fca91c10486655696d283e7a67c57a48762c67",
+      "seconds": 3.765
+    },
+    {
+      "test": "privacy-state",
+      "exit": 0,
+      "sha256": "9b968394b178f1cb77cfdde5865ad7c77f297747cc3372d7ac0b20150326d589",
+      "seconds": 4.891
+    },
+    {
+      "test": "requests",
+      "exit": 0,
+      "sha256": "a95e756cff141617094fa6f0574098ec3b17892566f8ea1f29599a5859e21a47",
+      "seconds": 0.312
+    },
+    {
+      "test": "approval",
+      "exit": 0,
+      "sha256": "f990055f622626cfcabc5ba0f06c2d54e48cab5a2b248f9ba91df0dabd8a89af",
+      "seconds": 2.391
+    },
+    {
+      "test": "dispatch",
+      "exit": 0,
+      "sha256": "ba4ca518698748d7280f85911e16e4e61de5d74cf9e95ebabba6d36fa4b365b5",
+      "seconds": 12.594
+    },
+    {
+      "test": "flow",
+      "exit": 0,
+      "sha256": "fc7e6d554c58562f13ad8fc7f92161fddd19b79216740611987eaf593320107d",
+      "seconds": 4.203
+    },
+    {
+      "test": "offline-tools",
+      "exit": 0,
+      "sha256": "a5270e31a1fc615aeeefc5b6dc004e4a5aa427f6f24e0011051a4b02c7decd5a",
+      "seconds": 2.453
+    },
+    {
+      "test": "desktop",
+      "exit": 0,
+      "sha256": "281c306ecf953f01a30016038e07ce4daeff2715f3a0de23722f11e535ddb7f0",
+      "seconds": 14.765
+    },
+    {
+      "test": "ui",
+      "exit": 0,
+      "sha256": "1fc3ffa09d364da30be231f8b59179e2d967517011e8516569f2e75bcbf5fad2",
+      "seconds": 6.859
+    },
+    {
+      "test": "launch",
+      "exit": 0,
+      "sha256": "2d8388873668245752b3a211006575b1d23bd491992d45b180d71b079329b1bb",
+      "seconds": 25.593
+    },
+    {
+      "test": "fixtures",
+      "exit": 0,
+      "sha256": "86133f331866cf0a7e3b17f29de44f548cc6bfb1b6edc803dd4b84ba75c619e6",
+      "seconds": 2.782
+    },
+    {
+      "test": "library",
+      "exit": 0,
+      "sha256": "89fed3adc9e34e3470f4de8add04508f2257b6e3283cee50641381351f2ac1a1",
+      "seconds": 13.422
+    },
+    {
+      "test": "ingest",
+      "exit": 0,
+      "sha256": "00a4329147a9e3df5c7857f4581b99a23c59e5827ee1865a66920c8c0736bee0",
+      "seconds": 26.531
+    },
+    {
+      "test": "import-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.047
+    },
+    {
+      "test": "import-service",
+      "exit": 0,
+      "sha256": "4d747e8807233c1abd65c2da1175d472c54711b361dac9dad279f99da7d76ebb",
+      "seconds": 0.61
+    },
+    {
+      "test": "import-pipe",
+      "exit": 0,
+      "sha256": "6c86d1d3e614348c56a5c272aefd99ca72b95ec7962da4de4318313fc089d374",
+      "seconds": 0.453
+    },
+    {
+      "test": "import-roundtrip",
+      "exit": 0,
+      "sha256": "fa489f0f20fb4d00f4bee08b4e2af50158cef01c1bb2bb7b0e10fad5b4686c42",
+      "seconds": 20.609
+    },
+    {
+      "test": "import-window",
+      "exit": 0,
+      "sha256": "a9ae731263dd74a7d195b520c8160807d299e323cf1d669046361faec2673739",
+      "seconds": 62.437
+    },
+    {
+      "test": "native-picker",
+      "exit": 0,
+      "sha256": "3874ad5ea644720ab48548feee869afa1b8591a24533876ceeec191d134ce2d3",
+      "seconds": 5.515
+    },
+    {
+      "test": "library-links",
+      "exit": 0,
+      "sha256": "8c543d149b1f0e7c05122da7625425080b0bd41733d7f3c6d37431e3aa91bb4a",
+      "seconds": 0.313
+    },
+    {
+      "test": "flow-native",
+      "exit": 0,
+      "sha256": "ebc75d230db644ce20b32989b5836b5e371f111b84031d3bdcbfe752fa75aec4",
+      "seconds": 1.719
+    },
+    {
+      "test": "offline-observation",
+      "exit": 0,
+      "sha256": "6ccaa02a97650e1e666f9d0537fdbe71dbff12fbb902d7df5f78e48aa137e26e",
+      "seconds": 11.563
+    },
+    {
+      "test": "catalog-syntax",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.031
+    },
+    {
+      "test": "catalog-core",
+      "exit": 0,
+      "sha256": "75c835ae0c3e74fdaac7dee24f8573cb8b5619763ef2da80d4454110aaad7e67",
+      "seconds": 2.266
+    },
+    {
+      "test": "catalog-host",
+      "exit": 0,
+      "sha256": "b20529460cfcf0f18ad77efa536666dfbd2dffca2c71bf05b37f202bbeb48b7b",
+      "seconds": 29.437
+    },
+    {
+      "test": "catalog-ui",
+      "exit": 0,
+      "sha256": "5aec9f5cc826800789a0d0017081a1c05bac5b6ea26424b97a7b5d1684f0eb95",
+      "seconds": 2.797
+    },
+    {
+      "test": "catalog-window",
+      "exit": 0,
+      "sha256": "cb4334a3901f98111f62375662b2cfd455d88e1d50f77c7f6e6a6f96335d9d48",
+      "seconds": 50.656
+    }
+  ],
+  "status": "pass",
+  "failed": []
+}
