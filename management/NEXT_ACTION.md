@@ -7,7 +7,7 @@
 3. D1、D2、D3 分别签署于 REVIEW-014、021、025。v1.0、v1.1、历史资料及六段原片保持只读。仅在缺失正式 v1.1 时可由 ./verify-baseline.ps1 -Publish 恢复。历史发布或构建脚本禁止执行。仅使用当前工程的 ./build.ps1、./test.ps1 等入口。用户真实档案不做测试。
 4. M0 通过，提交 7d64443。[启动](../docs/08-评审记录/REVIEW-030-M0启动汇总.md)、[106A](../docs/08-评审记录/REVIEW-034-M0隐私汇总.md) 和 [106B](../docs/08-评审记录/REVIEW-039-M0发送汇总.md) 均有独立签署。原包 b6445462f718 的两次桌面运行 tmpry72yrr_ 与 tmpesfeeagn 各 16/16。L06 的真实服务适配器与系统级出站留待 106C，M1 至 M5 禁止增加实际外发入口。
 
-## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，017L 诊断与 018A · 15:17
+## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，017L 诊断与 018B · 15:48
 
 第七包手动导入通过 a01–a11。仅 a12 实片独立复验仍待用户明确确认，自动审批拒绝的经过和后续条件见末节。禁止重发同一请求、访问原片和实片记录。旧包均只作对照，不执行历史构建。新任务只使用合成录像。
 
@@ -25,8 +25,9 @@
 - [070](../docs/08-评审记录/REVIEW-070-M1预览性能验收.md) 已签署实验方法和复现，关闭 100、103 和 104，复验全部退出。按[会话约定](../docs/03-技术设计/预览会话.md)和[测试](../docs/06-测试与验收/TEST-017K-预览会话.md)处理 101、102。已核对 017I 和 017J 的 82 项输入并留存 20 份可能涉及的原组件与性能脚本副本，.local/017k/before-d47ae12/digests.json 摘要为 94b3845af614d468dd0627e2b9ee3d74a8eb0fd4c677ce67bb0fee4c5f9f6be9。负责人负责 reader、sound、preview、writer 的内部适配与 session.py。性能工程负责独立计时测试，媒体负责边界测试，工具工程负责 tools.py 和 test_tools.py。禁止改动第七包、src、已签署实验脚本和旧测试。保留成本差距，不接受只量编码器的成绩。
 - 017K [开发和两轮集成](../docs/06-测试与验收/TEST-017K-预览会话.md)与修复已提交 3bbac9c。BUG-105 至 110 首审驳回和复核均已保留。第二轮集成 .local/017k/tmpdfe7o37i，独立 [072](../docs/08-评审记录/REVIEW-072-M1预览会话验收.md) 的 tmpycw95gd8 和 .local/072/tmp9yghz84s 均已结束，分别 95/95 和 6/6。关闭会话范围 102、105 至 110，保留首次可读超时 101。下一步 [017L 方案](../docs/03-技术设计/预览准备开销.md)与[用例](../docs/06-测试与验收/TEST-017L-预览准备开销.md)。plan_metadata 完成只读方案分析，优先对照源和产物探测线程数。probe_matrix 只写 experiments/exp016/test_scans.py，负责人串行运行了 .local/exp016/tmp1e7kpkdv 小片 60 次、.local/exp015/tmpe3w7l7m1 的 4K 取表。第二次原始字节不一致，已停，原版 .local/exp016/before118。首次失败保留。禁止与其他媒体或浏览器测试并行计时。
 - [115A 教学技术库](../docs/09-用户手册/离线技术库.md) 50f3fe5ab2e7，正式集成提交 5c6ea0b，073、073A 复审和 [074 验收](../docs/08-评审记录/REVIEW-074-教学库功能验收.md) t01–08 已签署。两轮记录 [测试](../docs/06-测试与验收/TEST-115A-离线技术库.md)和[归档](../docs/06-测试与验收/M5-教学技术库集成.json)。qa_074 的 tmps55kks1q、tmpkoNfAd 及 .local/074/tmpsdsSXF 均已退出复核，关闭 111–117。原生键盘另测；放大后自动截图只涵盖局部，另验窗口、滚动和命中。不改 src、build-support 或第七包输入，不签正式训练处方。
-- 017L 修订的 118 诊断脚本在 experiments/exp016 下。刚完成开发复测 .local/exp015/tmpt4qk2t5b，结果 2c1f9b0ba3e8a8928df325b86a87f6726da23493c54538408f71c7acfe1281f1，原始字节条件单列。075 审查中。未改正式解码。继续核 4K 线程诊断，之后分别验证元数据合并、工具固定以及长片成本。
-- 018A [配对方法](../docs/03-技术设计/事件配对.md)与[用例](../docs/06-测试与验收/TEST-018A-事件配对.md)已列。evaluate_arch 只写 assign.py 与 test_assign.py，pair_contract 负责 test_pairing.py，负责人负责 pairing.py 及压力、集成与证据。独立复审、集成、QA 均待执行。
+- 017L 修订的 118 诊断脚本在 experiments/exp016 下。刚完成开发复测 .local/exp015/tmpt4qk2t5b，结果 2c1f9b0ba3e8a8928df325b86a87f6726da23493c54538408f71c7acfe1281f1，原始字节条件单列。075 首轮驳回跨窗一致性缺失。新 worker SHA 0b41ed2dea88e4552ae52abfb3af8f6ade9b7a5bd36ff01cc896dceccecf3748，开发 tmpai0xqksg 实测及 34 例拒绝通过。075 通过，4eeb8d7 小片正式 tmpztkz5euh 与 4K tmpexzrkitr 复算通过。[EXP-016](../docs/07-算法实验/EXP-016.md) 已获 [077](../docs/08-评审记录/REVIEW-077-解码线程对照验收.md) 签署，QA 小片 tmp4sjaz8b_ 和 4K tmphbzpk99w 均已退出，关闭 118，未改正式解码。l03 在 experiments/exp017 独立验证元数据合并，l03_inputs 仅负责编写纯数据 test_union.py。之后分别验证工具固定以及长片成本。
+- 018A [配对方法](../docs/03-技术设计/事件配对.md)与[用例](../docs/06-测试与验收/TEST-018A-事件配对.md)已列。evaluate_arch 只写 assign.py 与 test_assign.py，pair_contract 负责 test_pairing.py，负责人负责 pairing.py 及压力、集成与证据。开发自测 .local/018a/tmpjefqtxf_ 32/32，076 通过，076A 驳回表类型和时基 119 后复审签署。开发复测 .local/018a/tmp6u9txlik 34/34，077 退出计时后正式集成 tmpq462m_o0 34/34，提交 bafca17。[078](../docs/08-评审记录/REVIEW-078-事件配对验收.md) 的 tmpcfzfth4u 已退出 34/34，关闭 119，下一项 [018B](../docs/03-技术设计/核前比赛分报.md)。
+- l03 纯数据 9/9 含 88 个异常响应。首轮 tmpw3xtkbaw 因无声源计数错误停止，已登记 120 并留存 .local/exp017/before120。修订 tmpntnz3ga4 退出 0，15 件和 19 个反例均符合。079 正在独立审查，未正式集成。tools_cost 只读分析 l04 方案。
 
 ## 独立媒体组件
 
