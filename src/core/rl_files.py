@@ -43,6 +43,7 @@ _BACKUP_SEMANTICS = 0x02000000
 _OPEN_EXISTING = 3
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
+_FILE_TRAVERSE = 0x20
 _SHARE_READ = 1
 _SHARE_WRITE = 2
 _DRIVE_FIXED = 3
@@ -78,7 +79,9 @@ def require_local(work):
 
 def _acquire(path, *, directory=False, writable=False):
     # Never follow a reparse point. Check the opened handle itself before use.
-    access = 0 if directory else _GENERIC_READ
+    # A metadata-only directory handle does not participate in NTFS sharing.
+    # Request traversal so denying FILE_SHARE_DELETE actually blocks renames.
+    access = _FILE_TRAVERSE if directory else _GENERIC_READ
     share = _SHARE_READ
     flags = _OPEN_REPARSE_POINT
     if directory:

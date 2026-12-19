@@ -100,7 +100,10 @@ internal sealed class PrivacyStateLog
                                   out FileInfoNative info)
     {
         const uint OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000;
-        uint access = directory ? 0 : (write ? 0xC0000000 : 0x80000000);
+        // Zero access does not enforce delete sharing. FILE_TRAVERSE protects
+        // the verified directory without requiring permission to list it.
+        const uint Traverse = 0x20;
+        uint access = directory ? Traverse : (write ? 0xC0000000 : 0x80000000);
         SafeFileHandle handle = CreateFileW(name, access, write ? FileShare.Read : FileShare.ReadWrite,
             IntPtr.Zero, create ? FileMode.CreateNew : FileMode.Open,
             OpenReparsePoint | (directory ? BackupSemantics : 0), IntPtr.Zero);

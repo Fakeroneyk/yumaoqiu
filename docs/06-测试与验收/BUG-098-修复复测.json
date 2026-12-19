@@ -1,0 +1,340 @@
+{
+  "build": "3899847a1add",
+  "cases": {
+    "017h-sound": {
+      "run": "tmp_dasil8m",
+      "sha256": "01ff23ac8bd041220243db7fee5f1408fe3153e10b9055db768e9e339fc80c87",
+      "tests": 6
+    },
+    "017h-writer": {
+      "run": "tmp_5vi58dd",
+      "sha256": "eef4b3e67596ebf3abdccf6ed1f017292b8d0050673f58177ae10503f9f56ecc",
+      "tests": 12
+    },
+    "clip-tests": {
+      "run": "tmp334jzuce",
+      "sha256": "ad744e14955ca83c8fc63d8b1959b8ac5ac70fa63e5ba41ef7a35c3ae0fd11d8",
+      "tests": 7
+    },
+    "space-regression": {
+      "run": "run-6_r8tx0m",
+      "sha256": "96066cd062dabf3b065c3ee25f311a080002e2f81e1904515a752f8546af8ee6",
+      "tests": 7
+    }
+  },
+  "changed": {
+    "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+    "src/desktop/PickerFiles.cs": "321b9e4c9acee5a4bb453af0f32330ca54fdf1e24c44cba26c76af2e71012c09",
+    "src/desktop/PrivacyStateLog.cs": "df304aed8298315c8026c71ffa56d8784964945f61fbcb5102d675c9a555a31f",
+    "tests/core/PinDesktop.cs": "bc78ce6780d106c0bd97f273f6c69a83b2005d090e4c584d2b8b252ce918bc7e",
+    "tests/core/test_pin.py": "3f68bf5b8a188aa87c06af0cfc2a7171128305c3cf4da026eb7d850362bb164b",
+    "tests/core/test_pin_desktop.py": "69886e9a436a58ac9dd7564f8267822dc290a1794f603bf31dcdd9b7ee2943a1"
+  },
+  "commands": [
+    {
+      "args": [
+        ".local/pin-audit/probe.py"
+      ],
+      "exit": 0,
+      "proof": "test-ovofki4e 1b79f9abe95625cfeb61b8327a5e94f76e10542908903b59ffb7751e47e83046 162 True 439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761 bd9126f49cd93fe3017b539140f3a1211878a3ce196d436f6356e9ba06c985f5",
+      "sha": "df250016c7fd39a5b96479312b49f9f5c3a008d3d539c621fa596d6a9a3e790c",
+      "tests": 0
+    },
+    {
+      "args": [
+        "tests/clip/test_writer.py"
+      ],
+      "exit": 0,
+      "sha": "54edf2c6efdfcfe8eb358fbb9d89887c1fe46c9f296007383a4e80d05d7411c3",
+      "tests": 12,
+      "writer": "tmp36tjwml7"
+    },
+    {
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/core",
+        "-p",
+        "test_pin.py",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "1eb094238689c7706430286d9aacc9c6011207b64d718fcc2f8610d15071c308",
+      "tests": 5
+    },
+    {
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/core",
+        "-p",
+        "test_core.py",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "fcb5cef104c1eb05bb4c8212419ec48610c225844ec640de11498e2bab1a28c1",
+      "tests": 16
+    },
+    {
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/core",
+        "-p",
+        "test_faults.py",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "ff8b2f02eeadca0d80628fc9536183974957f901b9449c739b11502ebbf4f4b9",
+      "tests": 6
+    },
+    {
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/core",
+        "-p",
+        "test_handles.py",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "66dfffdbcd06ad500f7525b4a4ed27561ec4965f20608e5c7eb8818316f38aef",
+      "tests": 7
+    },
+    {
+      "args": [
+        "tests/library/test_library.py",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "c77262af6d64c1307edccf4016dbf3db80fd2e2aa55f2c1c7b7820135e336a6b",
+      "tests": 29
+    },
+    {
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/imports",
+        "-v"
+      ],
+      "exit": 0,
+      "sha": "3a6037ea8d4701eedef124ac8f07d98b0e3a23d65962aba2a508b2f3ba7333f5",
+      "tests": 14
+    },
+    {
+      "args": [
+        "tests/ingest/check.py"
+      ],
+      "exit": 0,
+      "sha": "5714207a0d9c4fd2275e80906ed81b979cf2d427348efc2795c4e09998944d42",
+      "tests": 35
+    }
+  ],
+  "core_pins": {
+    "test-cjagrhdz": {
+      "digest": "ac0fb39a4b4404861d96192ec0f033b46ccf190ac33cc3366b85f5842ffabbae",
+      "examples": [
+        {
+          "delete_open": 0,
+          "id": 6,
+          "kind": "empty",
+          "mode": "rl_files.pin",
+          "rename": 0
+        },
+        {
+          "delete_open": 0,
+          "id": 7,
+          "kind": "closed",
+          "mode": "rl_files.pin",
+          "rename": 0
+        },
+        {
+          "after_source_closed": 0,
+          "delete_open": 0,
+          "id": 8,
+          "kind": "opened",
+          "mode": "rl_files.pin",
+          "rename": 5
+        },
+        {
+          "after_source_closed": 0,
+          "delete_open": 0,
+          "id": 9,
+          "kind": "opened-share7",
+          "mode": "rl_files.pin",
+          "rename": 5
+        },
+        {
+          "after_release": 0,
+          "id": 10,
+          "kind": "pre-delete",
+          "lock_after_preheld": 0,
+          "lock_retry": 0,
+          "mode": "rl_files.pin"
+        },
+        {
+          "after_release": 0,
+          "id": 11,
+          "kind": "pre-read",
+          "lock_after_preheld": 0,
+          "lock_retry": 0,
+          "mode": "rl_files.pin"
+        }
+      ],
+      "observations": 162,
+      "repeatable": true
+    },
+    "test-ovofki4e": {
+      "digest": "1b79f9abe95625cfeb61b8327a5e94f76e10542908903b59ffb7751e47e83046",
+      "examples": [
+        {
+          "after_release": 0,
+          "delete_open": 32,
+          "id": 6,
+          "kind": "empty",
+          "mode": "rl_files.pin",
+          "rename": 32
+        },
+        {
+          "after_release": 0,
+          "delete_open": 32,
+          "id": 7,
+          "kind": "closed",
+          "mode": "rl_files.pin",
+          "rename": 32
+        },
+        {
+          "after_release": 0,
+          "after_source_closed": 32,
+          "delete_open": 32,
+          "id": 8,
+          "kind": "opened",
+          "mode": "rl_files.pin",
+          "rename": 32
+        },
+        {
+          "after_release": 0,
+          "after_source_closed": 32,
+          "delete_open": 32,
+          "id": 9,
+          "kind": "opened-share7",
+          "mode": "rl_files.pin",
+          "rename": 32
+        },
+        {
+          "after_release": 0,
+          "id": 10,
+          "kind": "pre-delete",
+          "lock_after_preheld": 32,
+          "lock_retry": 0,
+          "mode": "rl_files.pin"
+        },
+        {
+          "after_release": 0,
+          "id": 11,
+          "kind": "pre-read",
+          "lock_after_preheld": 0,
+          "lock_retry": 0,
+          "mode": "rl_files.pin"
+        }
+      ],
+      "observations": 162,
+      "repeatable": true
+    }
+  },
+  "desktop": {
+    "commands": [
+      "python -I -B -X utf8 -W error -m unittest discover -s tests/core -p test_pin_desktop.py -v",
+      "python -I -B -X utf8 -W error .local/098-desktop/p/tests/privacy/check.py --links"
+    ],
+    "csc": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+    "host_desktop": {
+      "after_passed_groups": 3,
+      "before_failed_subchecks": {
+        "'held' != 'blocked'": 6,
+        "0 != 32": 4,
+        "OSError not raised": 4
+      },
+      "groups": 3
+    },
+    "inputs": {
+      "after": {
+        "DesktopProtocol.cs": "f5e84f629aef619f29b50a730a14fd0c2b16e45fa83e0dd128a2ef9c63cb408c",
+        "ImportProtocol.cs": "58d355d60b5445a2929a86fdab33687daeb2e40a2cd09b2eef6aa517d216c597",
+        "PickerFiles.cs": "321b9e4c9acee5a4bb453af0f32330ca54fdf1e24c44cba26c76af2e71012c09",
+        "PinDesktop.cs": "bc78ce6780d106c0bd97f273f6c69a83b2005d090e4c584d2b8b252ce918bc7e",
+        "PrivacyStateLog.cs": "df304aed8298315c8026c71ffa56d8784964945f61fbcb5102d675c9a555a31f",
+        "test_pin_desktop.py": "69886e9a436a58ac9dd7564f8267822dc290a1794f603bf31dcdd9b7ee2943a1"
+      },
+      "before": {
+        "DesktopProtocol.cs": "f5e84f629aef619f29b50a730a14fd0c2b16e45fa83e0dd128a2ef9c63cb408c",
+        "ImportProtocol.cs": "58d355d60b5445a2929a86fdab33687daeb2e40a2cd09b2eef6aa517d216c597",
+        "PickerFiles.cs": "dba98aa46b6ff23505f74590033f8858e3cf48d43fbf047a0127184401d2aae2",
+        "PinDesktop.cs": "bc78ce6780d106c0bd97f273f6c69a83b2005d090e4c584d2b8b252ce918bc7e",
+        "PrivacyStateLog.cs": "d831dc425280feaa66e7a9be2c7f0d4499f9fbc0af0082a776510ddef6669cca",
+        "test_pin_desktop.py": "69886e9a436a58ac9dd7564f8267822dc290a1794f603bf31dcdd9b7ee2943a1"
+      }
+    },
+    "issue": "BUG-098",
+    "logs": {
+      "after/static.txt": "91b69556913c69e5c8a919d20c311c9b3c4a40e65a54e20bb4f37c7ec6cc7d1e",
+      "after/unsandboxed.txt": "039a3d604f3e8c4faf69a77981e35946fc404be7c55d49a82b5ace3e413116ad",
+      "before/test.txt": "2679238ea3026b6d804d4e8966775d6fc0741da6e792a2dc9f187599027a9f05",
+      "before/unsandboxed.txt": "69fb35d6030bf1ef7498ced9e204c9f079679104e95808c4f5de528d78c78df0",
+      "p/.local/privacy_state/tmpqhwoeian/result.json": "72e27520c4717d20d182f6d62562b85c70c1582f60fc41b345ac31ebcc32f749",
+      "p/.local/privacy_state/tmptmlvmd7s/result.json": "4dee0636d3be985d4fe3290d2299d6db0cf9586be7355645e204b418643e531f"
+    },
+    "os": "10.0.26300",
+    "privacy": {
+      "host": {
+        "executed": 25,
+        "failed": [],
+        "passed": true,
+        "skipped": [],
+        "total": 25
+      },
+      "sandbox": {
+        "executed": 25,
+        "failed": [
+          "test_hard_link (__main__.PolicyTests.test_hard_link)",
+          "test_junction (__main__.PolicyTests.test_junction)"
+        ],
+        "passed": false,
+        "skipped": [],
+        "total": 25
+      }
+    },
+    "python": "3.12.14",
+    "sandbox_limits": [
+      "QueryDosDeviceW returned zero",
+      "WinError 5 building hard link and directory junction fixtures"
+    ]
+  },
+  "evidence": {
+    "017h-writer/tmp36tjwml7/result.json": "b1b724fd38a942f2a9ab4f20c23b4860d0f440ca0dcbb41ea6450f7c66573a38",
+    "017h-writer/tmpv3xhnq2o/result.json": "08b73c89d93ff07a0a23b7e089849f4bfdcf2c57b2ae56c78731c4e3c8e25773",
+    "098-core/after.log": "1eb094238689c7706430286d9aacc9c6011207b64d718fcc2f8610d15071c308",
+    "098-core/before.log": "933896515f1741e9858273841b9b9d39021d577b142d6cc5e09bbdc3162d6c0e",
+    "098-core/check.py": "91808d928558878e492024a6d614d69fe04e8909cff0c70b25fb8fd31a76713b",
+    "098-core/old-bundle.log": "74ec2bf93411d0387812d3111e29b27fc47e876c3c790cdd7dd11f19111c7d0d",
+    "098-core/tmp_6_yim4t/result.json": "8117585b788fe711f1ab1e0cc050d76b4b917c628c1653ccc1caef9945e44651",
+    "098-desktop/evidence.json": "59afc8045c2fedbf5094ac97db51de08202e60c9b346d1bcec2e4306e30afa5f",
+    "m0-runs/audit_098.py": "9c11b0215e1df92e21118902435b80190f0a6249629f1213a90ae7acc42cd1f3",
+    "pin-audit/chain-f6dcle4k/results.json": "c6d8f838dc25cd82ce327486d18c65bddff01d1d01af8235b342311b4d662fc9",
+    "pin-audit/initial-f6wnr6qs/results.json": "9fb173010de53da29cf97a2ddc412208832bea9e7e92d352c8f31e9aaeead395",
+    "pin-audit/pair-5zfcdil1/results.json": "45030b6621304f772ce22139372d63f0d5491ae0798fd99436c4398c66baca3f"
+  },
+  "ingest_skipped": 1,
+  "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+  "previous": "6c465c1221b443fb3db96127aac38b019c1979c7cfa243ba1425cf2615c729b1"
+}

@@ -95,11 +95,14 @@ internal sealed class PickerFiles
 
     static string Native(string path) { return @"\\?\" + path; }
 
-    static bool Pin(string path, Stack<SafeFileHandle> pins)
+    static bool Pin(string path, Stack<SafeFileHandle> pins, bool leaf)
     {
-        // FILE_READ_ATTRIBUTES, OPEN_EXISTING, BACKUP_SEMANTICS,
-        // OPEN_REPARSE_POINT and OPEN_NO_RECALL. Deny deletion while pinned.
-        var handle = CreateFile(Native(path), 0x80, FileShare.ReadWrite,
+        // Attribute queries alone do not participate in delete sharing.
+        // Traverse ancestors without listing them. The leaf may be a file,
+        // where the traverse bit means execute, so request read/list instead.
+        const uint Traverse = 0x20, ReadDataOrListDirectory = 0x01, ReadAttributes = 0x80;
+        uint access = leaf ? ReadDataOrListDirectory | ReadAttributes : Traverse;
+        var handle = CreateFile(Native(path), access, FileShare.ReadWrite,
                                 IntPtr.Zero, 3, 0x02300000, IntPtr.Zero);
         pins.Push(handle);
         Info info;
@@ -137,7 +140,7 @@ internal sealed class PickerFiles
             {
                 stop.ThrowIfCancellationRequested();
                 int end = path.IndexOf('\\', start);
-                bool folder = Pin(end == -1 ? path : path.Substring(0, end), pins);
+                bool folder = Pin(end == -1 ? path : path.Substring(0, end), pins, end == -1);
                 if (!folder)
                 {
                     if (end != -1 || !Video(path) || raw != path) throw new InvalidDataException();
