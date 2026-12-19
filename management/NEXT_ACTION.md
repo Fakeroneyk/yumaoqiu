@@ -7,7 +7,7 @@
 3. D1、D2、D3 分别签署于 REVIEW-014、021、025。v1.0、v1.1、历史资料及六段原片保持只读。仅在缺失正式 v1.1 时可由 ./verify-baseline.ps1 -Publish 恢复。历史发布或构建脚本禁止执行。仅使用当前工程的 ./build.ps1、./test.ps1 等入口。用户真实档案不做测试。
 4. M0 通过，提交 7d64443。[启动](../docs/08-评审记录/REVIEW-030-M0启动汇总.md)、[106A](../docs/08-评审记录/REVIEW-034-M0隐私汇总.md) 和 [106B](../docs/08-评审记录/REVIEW-039-M0发送汇总.md) 均有独立签署。原包 b6445462f718 的两次桌面运行 tmpry72yrr_ 与 tmpesfeeagn 各 16/16。L06 的真实服务适配器与系统级出站留待 106C，M1 至 M5 禁止增加实际外发入口。
 
-## 第七包 a01–a11 与 017H 已签署，017I 待独立验收 · 12:56
+## 第七包 a01–a11 与 017H 已签署，017I 已签署，017J 实施 · 13:03
 
 第七包手动导入通过 a01–a11。仅 a12 实片独立复验仍待用户明确确认，自动审批拒绝的经过和后续条件见末节。禁止重发同一请求、访问原片和实片记录。旧包均只作对照，不执行历史构建。新任务只使用合成录像。
 
@@ -22,9 +22,9 @@
 
 ## 独立媒体组件
 
-- 017I 独立复跑 tmp57icj9x8 由 qa_068 负责，待另种帧率、偏移和回源 QA。正式集成和源码提交 dd1f57f。通过后按 [017J](../docs/07-算法实验/EXP-015.md) 实施 4K 合成片后端计时。保持第七包和正式产品输入不动，另建 .local/exp015。未确认授权时始终不接触实片和实片记录。
+- 017I [068](../docs/08-评审记录/REVIEW-068-M1双路源帧对齐验收.md) 独立验收通过。tmp57icj9x8 的结果 9132713e6b50056c649edd5478fafe7326cacb640919280fd996a833b85f6ec5 和补测 .local/068/tmpazyu0w_n 均已复算通过。正式集成和源码提交 dd1f57f。按 [017J](../docs/07-算法实验/EXP-015.md) 实施 4K 合成片后端计时。保持第七包和正式产品输入不动，另建 .local/exp015。方案及判据 b5a7344。性能工程负责 observe.py 和 test_observe.py，媒体负责 fixture.py 和 test_fixture.py，负责人负责 worker.py、run.py 与 test_run.py。各自自测后由负责人在无其他媒体任务时独占运行。未确认授权时始终不接触实片和实片记录。
 
-- 当前 [017I](../docs/03-技术设计/双路源帧对齐.md) 预备两个源锚点的精确帧匹配，[用例](../docs/06-测试与验收/TEST-017I-双路源帧对齐.md) 已列。017H 已通过。负责人实现 components/rl_compare 和基本单测，compare_media 实现 tests/compare/test_media.py，独立测试工程负责 tests/compare/test_oracle.py。开发自测 9/9、2/2、2/2 和静态通过。[067](../docs/08-评审记录/REVIEW-067-M1双路源帧对齐代码.md) 已通过，.local/017i/integrate_v2.py 摘要 5128139097cdc497f29fba28be32fb78be57cd383b70ab5300b2113a225abee9，正式集成 tmpvdy1qm3s 八组 65 项均通过，结果 3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5。已交 qa_068 单独复验，禁止并发重跑。首版 integrate.py 只作排练，合并日志的行首会有测试名，原样保留。不改已签组件或客户端。
+- 已通过的 [017I](../docs/03-技术设计/双路源帧对齐.md) 预备两个源锚点的精确帧匹配，[用例](../docs/06-测试与验收/TEST-017I-双路源帧对齐.md) 已列。017H 已通过。负责人实现 components/rl_compare 和基本单测，compare_media 实现 tests/compare/test_media.py，独立测试工程负责 tests/compare/test_oracle.py。开发自测 9/9、2/2、2/2 和静态通过。[067](../docs/08-评审记录/REVIEW-067-M1双路源帧对齐代码.md) 已通过，.local/017i/integrate_v2.py 摘要 5128139097cdc497f29fba28be32fb78be57cd383b70ab5300b2113a225abee9，正式集成 tmpvdy1qm3s 八组 65 项均通过，结果 3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5。独立复验结束，无需重跑。首版 integrate.py 只作排练，合并日志的行首会有测试名，原样保留。不改已签组件或客户端。
 
 - 已通过的 [017H](../docs/03-技术设计/受控预览.md) 按 [h01–07](../docs/06-测试与验收/TEST-017H-受控预览.md) 正式实施。media_017d 负责临时文件和编码进程，av_design 负责音轨，负责人负责总入口、视频和实测。只写 components/rl_clip 和 tests/clip 内各自文件，受测第七包不动。自测与静态通过后才可由非作者独立审查和正式集成。
 - 017G 按 [EXP-014](../docs/07-算法实验/EXP-014.md) 实施。三份实验脚本只用第六包的媒体工具及合成信号。首次开发运行 tmpk2s3waew 保留 BUG-097，改为明确指定错误的尾帧长度后 tmp9u_a6ebr 和 tmp19rd86m_ 均通过。[061](../docs/08-评审记录/REVIEW-061-M1预览音画代码.md) 已签，集成 .local/014-probe/tmpwg11gz2r 通过七组，tmp_y3q30hj 已验算与归档。[062](../docs/08-评审记录/REVIEW-062-M1预览音画验收.md) 通过 g01–g08，关闭 BUG-097。未接入 109B。

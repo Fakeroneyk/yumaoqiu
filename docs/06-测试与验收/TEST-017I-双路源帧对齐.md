@@ -44,3 +44,9 @@ python -I -B -X utf8 -W error tests/compare/test_media.py
 [067 独立代码审查](../08-评审记录/REVIEW-067-M1双路源帧对齐代码.md)另枚举 15,600 组后通过。正式集成在 3899847a1add 的媒体工具上先运行上面三项，再按同样命令行依次运行 tests/timeline/check.py、tests/preview/run.py、tests/clip/test_writer.py、tests/clip/test_sound.py 和 tests/clip/test_clip.py。脚本必须全部退出 0 且无跳过。核对版本、包清单、脚本与部件前后摘要。时间轴与回源对照保留每次变化的测时，按解码值和映射比对。三个短窗检查结果与 017H 的摘要逐项一致。
 
 [归档](M1-双路源帧对齐集成.json) SHA-256 为 661c91758af9e44ba292aca9e9b32639bcda0b48b6014ae42ba41135afaad299，含实际取图对照和 12 个负例。自动组合脚本只留在本机，`python -I -B -X utf8 -W error .local/017i/integrate_v2.py`。集成目录 .local/017i/tmpvdy1qm3s，原始 result.json 摘要为 3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5。八组分别为 9、2、2、17、9、12、6、8 项，共 65 项通过。47 份输入不变。首版组合脚本排练发现日志中首个数值对照可能与测试名合行，v2 同时识别分行和合行，仍须三项数值与计数完全吻合。
+
+## 独立复跑的交叉核算
+
+独立复跑 .local/017i/tmp57icj9x8 的 result.json 摘要为 9132713e6b50056c649edd5478fafe7326cacb640919280fd996a833b85f6ec5。已逐项核验八份日志、六份分项报告和 47 份输入摘要。两轮均 65/65，合成录像的分项报告相同。
+
+补测脚本 .local/068/independent.py 使用另一组合成输入，主、次画面互换并各自比较同一片内两段，15 种偏移。tmpazyu0w_n 的 result.json 摘要为 c5ba12c31cb5f7b269cd2beb2c50dfe80007e0b3fc50c476aaa4e4ab52883d21。负责人用独立二分边界与按显示顺序选最小误差的办法，重算 4 份逐帧结论摘要一致。60 组有 8 组无共同区间。其余 52 组的 3,855 个窗内候选中，3,365 个通过，243 个过早、247 个过晚。20 毫秒恰好相等 96 次，少 1 纳秒 88 次，多 1 纳秒 10 次。实取 18 次，对照四条视频轨的 450 帧顺序解码。未计入客户端验收。
