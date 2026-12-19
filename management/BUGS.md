@@ -561,14 +561,20 @@ ab329e31a00b 页面录八条后收起手录面板，.local/112a/tmp6iOhR8 在 s0
 
 tmpPcAyVf/result.json 为 405bd60d33125989a0afb0c2aa29576f11e64ca5078afe329da66500262455ac。改为监视记录变化，提交及改判测试通过，补测未记分撤销再次失败，证据在 before140a 和 tmpZ4dKKL。取消且没有记录行时不会发生子节点变动。增加弃稿按钮隐藏状态判别，tmpPvCyxE 开发复测通过。
 
-## BUG-141 · P3 · 私有核对程序误读文件清单与隔离目录 · 待复验
+## BUG-141 · P3 · 私有核对程序误读文件清单与隔离目录 · 101A 范围内关闭
 
 .local/112b/before141 下 v0.py、v1.py、v2.py 依次为 37909fcf9048f282a64c0ea659271d5299fdf115d048a856552fde702bbf2d86、fed673841c57f799533d1b8e43fae4f1b949be8417fff102a51cc62fdfa041ad 和 c7043f577e85fe3f467848b8fe5bfed7e92d471736a7c6c1b959ebe42ff7f9b8。提供 UTF-8 read 函数，调用 checkB('1ab467b32fb2','tmp5veqxeza','tmp1os20ob4','tmpPvCyxE')。初稿误以为本批新增 10 文件，实际为 9。次稿误从 .local/112b 下读取 artifact，实际以 results.json 的父目录为基准。保留两次负例，按明确九项集合和正确根路径回放三版，先后得到 AssertionError、FileNotFoundError、通过。不改原始测量。
 
-## BUG-142 · P3 · 播放器模板校验漏掉八个界面元素 · 打开
+## BUG-142 · P3 · 播放器模板校验漏掉八个界面元素 · 待复验
 
-101A 初审。业务模板完整，但构建只要求 9 个 id。误删 videoIntro、videoInfo、videoTools、videoHint 等导致初始化取到空值时仍可产出页面。保留 .local/112b/before142。回归需逐一删改全部 17 项并检查标签及输入类型。
+101A 初审。业务模板完整，但构建只要求 9 个 id。误删 videoIntro、videoInfo、videoTools、videoHint 等导致初始化取到空值时仍可产出页面。保留 .local/112b/before142。回归逐一删改全部 17 项并检查标签及输入类型。旧版 unit142-eljwijel/result.json 为 1d8f47a79a35e9e4bd4730c1d8e24180bc249a752667fc44744b1c6edc17f549，漏拦 55/78。增加编号、标签类型、顺序、父区及状态检查后 unit142-bkqcuic5/result.json 为 a76b8aef966a0ff00f8aa6e199363907653835b167c679c501438c50c8841925，同一测试 78/78 拒绝。
 
-## BUG-143 · P2 · 已有时间时再次取点未暂停 · 打开
+## BUG-143 · P2 · 已有时间时再次取点未暂停 · 待复验
 
 101 独立复现，.local/101/tmpnnKQTT/observations.json 为 97636f0d0edd835989be0bf091323cbb333fdfa967ff5924dbf9dc1263018cf8。已有 500 毫秒开始，播放并再取开始，原值保留但进度从 0.666687 到 0.933048。需确认后先停，再判是否可填，保留手稿。另发现 140 延续，清空、修改或补齐后仍提示旧采点结果，成功回看后播放或另行定位仍显示停在起点。
+
+捕获时在判断占用和禁编前暂停。修改时刻和改变播放位置分别更新对应的提示，保留其他错误。待浏览器复测。
+
+## BUG-144 · P3 · 构建测试误将 HTML 输入框当作 XML 成对元素 · 待复验
+
+首次 .local/112b/unit142-3m_w8rd0/result.json 为 e3ffc70f01388cc74025652bbee97d05572130a760b4647024f9ca093962e107。合成错误模板时在运行断言之前因 input 标签没有结束标记而失败。仅在测试中将该空元素转换为 XML 可解析的格式。142 后续失败对照及修复后实测均完成全部子例。
