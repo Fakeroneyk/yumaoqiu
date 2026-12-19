@@ -13,6 +13,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+import long_fixture
 import rl_files as files
 import rl_media as media
 from rl_timeline import reader
@@ -70,8 +71,11 @@ class TestReader(unittest.TestCase):
                                 "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec")
         cls.rows = report["cases"]
         cls.paths = {name: base / row["path"] for name, row in cls.rows.items()}
-        base, long = manifest("TEST-900",
-                              "692c8b598376ac034ab27454927c734973a3c690076e95f0d975f2c837c85237")
+        base = long_fixture.ensure()
+        data = (base / "verified.json").read_bytes()
+        if hashlib.sha256(data).hexdigest() != "692c8b598376ac034ab27454927c734973a3c690076e95f0d975f2c837c85237":
+            raise RuntimeError("wrong long fixture")
+        long = json.loads(data)
         cls.paths["long"] = base / long["file"]
         cls.rows["long"] = long
         cls.before = {name: digest(p) for name, p in cls.paths.items()}
