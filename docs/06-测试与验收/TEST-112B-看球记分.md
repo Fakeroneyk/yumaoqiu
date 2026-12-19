@@ -23,3 +23,10 @@
 - 1ab467b32fb2 修订后页面为 e26012aff985fb9cdfa6b18ed4396f25a7c1a49a3167593b5f616b50bbaa8799，清单 a88f72067697d9ec6a1d66602529f5c69b8124d94a5c30407279cc15e3702f66。脚本语法及原逐分规则 18 项通过。构建 tmp1os20ob4/results.json 为 f1c93407e6d7f51b5bbb59351934ad4dd8ad520f748ebab1d2c58fef4094716b，9/9。浏览器 tmpPvCyxE/result.json 为 c9f9473b173adb08280057fa49ef90bffa75de8c99e7817d0963e10b11449b42，43 项、6 页、6 下载、15 布局、9 个画面读点，其中隐藏、超时、迟到事件属于故障注入。回看 500 毫秒读到 RGB 254/0/0，2 秒短片拒绝越界回看。复看桌面横屏与窄屏竖片正常。核对脚本两处错误见 141。初审提出构建漏检 142。
 
 [101](../08-评审记录/REVIEW-101-看球记分交互代码.md) 和 [101A](../08-评审记录/REVIEW-101A-看球记分构建代码.md) 初审退回 140 其他路径、142 和 143。before143a 中脚本 9fa2b469750d3abf7af9c11102672772f309dd1512e661f289a1023e47744d4f 针对原版重跑，tmpHDiby1/result.json 为 1ac3b56ea6daded477273ba182bde6bfe71c05bf66a1e602c861b6d8c1908a3a，v02 原字段不变但仍播放。修改后增加已有两端、禁编、1024 步上限、已达局末、继续播放与手改时刻、展开输入与弹窗的五种宽度、桌面及窄屏 Tab 逐次聚焦。等待实际浏览器回归。
+
+### 受理 101 和 101A 后
+
+- 140 以时刻输入及播放、拖动事件分别撤下旧采点和旧暂停提示。143 在判断能否写入前暂停。已有手录两端和禁编状态均增加播放中再采点的检查。构建版 f2e136b78338，HTML 为 79de7393f4cd3993260997f027cc743218df6a1f4f2cce05c93b0d4c11f1522f。tmpfp0xy7hb/node.json 为 dc4aaa397d4d794f5a83d0a296a09bcb373a32db997f5dab956223a300abf4e0，六份脚本语法和原 18 项规则通过。
+- 142 首次辅助测试误将 HTML 的 input 当成 XML 标签，见 144。保留原始负例及更正。首轮工具修改前 69 个负例漏拦 46 个，补全后 78 个漏拦 55 个。修订构建器后 78 个均拒绝，正常模板两种写法都通过。[101B](../08-评审记录/REVIEW-101B-看球记分构建复审.md) 未发现新的静态阻断。按复审建议另加 videoDuration 元素次序不变、仅移出 videoInfo 的负例。新增前测试文件 9013644dd42ac9f56637c4f4b12cd99aa2fc1cfe76d2fefa9ccf4d046f64f186 已存在 .local/112b/after142，新增后 f939a444bcbff6176f116b8efefa293e1d14b119b90cb742784c0ac5ba74e902。单测 test_panel_controls 在内存实测 79 个错误模板全部拒绝。
+
+- f2e136b78338 构建回归 tmpre9d7ioj/results.json 为 924c78cdda73a74e35a17276411401e702f5a9c7fb4a56382bdae7a977a89673，10/10。浏览器首轮 tmpFyN3E2 因 BUG-148 误报。修正测试脚本后，tmp_kv3a4vh/node.json 为 a08717e5f86e073eb2f459ae9e5642e510221f9e175c6a5b925c8dc8e3bfd588，6 份语法及 18 项规则均通过。用同一 tmp5veqxeza 执行 `node tests/playbook/browser.cjs f2e136b78338 tmp5veqxeza` 得到 tmpl6nbKa/result.json，40d0650488a81eb49d4cc2cdd88396978e8d1f0a2fd53b0d213ae2a540a6e7e7。8 页、56 项、25 组布局、9 个画面采样、6 次下载全部通过。两种宽度从关闭录像开始按 Tab，依次到两端采点、开始、结束、备注和回看，Enter 回看后未覆盖编辑内容。开发结果仍待代码复审、正式集成及独立验收。
