@@ -7,7 +7,7 @@
 3. D1、D2、D3 分别签署于 REVIEW-014、021、025。v1.0、v1.1、历史资料及六段原片保持只读。仅在缺失正式 v1.1 时可由 ./verify-baseline.ps1 -Publish 恢复。历史发布或构建脚本禁止执行。仅使用当前工程的 ./build.ps1、./test.ps1 等入口。用户真实档案不做测试。
 4. M0 通过，提交 7d64443。[启动](../docs/08-评审记录/REVIEW-030-M0启动汇总.md)、[106A](../docs/08-评审记录/REVIEW-034-M0隐私汇总.md) 和 [106B](../docs/08-评审记录/REVIEW-039-M0发送汇总.md) 均有独立签署。原包 b6445462f718 的两次桌面运行 tmpry72yrr_ 与 tmpesfeeagn 各 16/16。L06 的真实服务适配器与系统级出站留待 106C，M1 至 M5 禁止增加实际外发入口。
 
-## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，018B 通过、017L 诊断与 018C · 16:39
+## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，018B 通过、017L 诊断与 018C 已签 · 16:47
 
 第七包手动导入通过 a01–a11。仅 a12 实片独立复验仍待用户明确确认，自动审批拒绝的经过和后续条件见末节。禁止重发同一请求、访问原片和实片记录。旧包均只作对照，不执行历史构建。新任务只使用合成录像。
 
@@ -31,8 +31,8 @@
 - 018B 开发分工为 truth_018b 的 truth.py 与 test_truth.py、score_tests 的 test_score.py、负责人的 score.py 和 check_score.py。联测发现 BUG-122，旧件 .local/018b/before122。负责人修订 pairing、assign 入口及 p06 用例，test_pairing、test_truth、test_score 分别 21、13、10 项通过。check_score.py 初测 tmpbt8dlqx3 23+35 通过。081 与 081A 独立审查，后者驳回 123，原件 .local/018b/before123，补测出现 8 次错误。修订后 tmpnfl98o8u 23+35 与压力通过，081、081A 签署，串行[集成](../docs/06-测试与验收/018B-核前比赛分报集成.json) tmprqz86rqp 退出并提交 c496f6c，[082](../docs/08-评审记录/REVIEW-082-核前比赛分报验收.md) 已串行复跑 tmpho92g6za 及附加 tmpb3xk8qlp，23+35 和压力通过，关闭 122 与 123。后续按 TEST-801 明确 018C 设计和用例，scene_contract 只读追溯。不得改旧集成签署。
 - l04 负责人在 experiments/exp018 下写 verify_tools.py、run.py，l04_test 仅写 test_verify.py，在私有小文件上验证失败与清理。原程序只读不执行，首次开发对照 .local/exp018/tmp8mpvecfg，三轮中位数 332.29、253.62、138.17 毫秒（原串行、复用缓冲串行、并行）。未更改正式实现。负责人与 l04_test 小文件 11 项均过，负责人二轮 tmplk0laqf4 和 tmp1p2f036t 均已退出，083 驳回 124、125。旧版保留 .local/exp018/before124。14 项首轮出现两次目录改名失败，无核验器空闲对照也复现。保留逐次独占与目录访问、每组真实改名及持锁拒绝，补测 CLI 延迟中断。修订 tmpm9syiqw6 15/15，tmpqkizwtxx 26 反例均拒绝。[083 复审](../docs/08-评审记录/REVIEW-083-工具并行校验代码.md) 通过，[EXP-018](../docs/07-算法实验/EXP-018.md) 集成 tmp9r6pknib 和 tmpwgtbv875 已退出，f7e7f38。[085](../docs/08-评审记录/REVIEW-085-工具并行校验验收.md) 独立 tmprq_a9m42 和 tmp5pf9ii6r 已通过，关闭 124 与 125。
 - 017L l05 前置为独立输入解码诊断。负责人负责 experiments/exp019/run.py 和 damage.py，input_decode 写 worker.py 和可选 verify.py。082 退出后开发对照 .local/exp019/tmp0u91jhrb 为 6 正 6 负，.local/exp015/tmpmwzt4erf 为 24 次 4K 写入，均已结束并通过核验。[084](../docs/08-评审记录/REVIEW-084-输入解码线程代码.md) 独立审查通过。[EXP-019](../docs/07-算法实验/EXP-019.md) 集成 tmphazt7t89 与 tmp_f5r36v2 已退出，65d0391。086 独立 tmps_12j44t 和 tmpswstbxma 已退出 0 并释放时段，[086](../docs/08-评审记录/REVIEW-086-输入解码线程验收.md) 已签。session_options 只读分析完成。禁止并行占用媒体和压力测试。
-- 018C [技术方案](../docs/03-技术设计/核前场景分报.md)与[测试用例](../docs/06-测试与验收/TEST-018C-核前场景分报.md) 已列。scenes_tests_c 只写 test_scene.py，负责人写 scene.py 和 check_scene.py，执行单测及 .local/018c/tmpan0ahdf0 开发复跑，11+23+35 均过，压力已退出，[087](../docs/08-评审记录/REVIEW-087-核前场景分报代码.md) 独立审查通过，[集成](../docs/06-测试与验收/018C-核前场景分报集成.json) tmp0wlztc2_ 复跑通过，待 088。
-- 017L l05 组合在 experiments/exp020 开发。parallel_gate 仅写 gate、test_gate，combined_worker 写 chain 和可选 verify。负责人负责 run、candidate、投影与生命周期测试。保持原组件及其签署证据不动。先确认独占时段可用，开发测试与完整四窗、九次首开，静态、独立代码审查，之后串行集成和独立复验。
+- 018C [技术方案](../docs/03-技术设计/核前场景分报.md)与[测试用例](../docs/06-测试与验收/TEST-018C-核前场景分报.md) 已列。scenes_tests_c 只写 test_scene.py，负责人写 scene.py 和 check_scene.py，执行单测及 .local/018c/tmpan0ahdf0 开发复跑，11+23+35 均过，压力已退出，[087](../docs/08-评审记录/REVIEW-087-核前场景分报代码.md) 独立审查通过，[集成](../docs/06-测试与验收/018C-核前场景分报集成.json) tmp0wlztc2_ 复跑通过，[088](../docs/08-评审记录/REVIEW-088-核前场景分报验收.md) 的 tmpxk2yyigj 已退出 69/69，独立签署 adb6fd8。下一项先追溯 TEST-803 定点训练。
+- 017L l05 组合在 experiments/exp020 开发。parallel_gate 仅写 gate、test_gate，combined_worker 写 chain 和可选 verify。负责人负责 run、candidate、投影与生命周期测试。保持原组件及其签署证据不动。BUG-126 启动配置漏写原件在 .local/exp020/before126。修订后功能 tmp9tbff226、计时 tmp4rh903pn 均退出，16/16 和四窗、130 张、九次首开已核对，主试验首次交付 1806.127 毫秒。audit_session_089 与 audit_meter_089a 分别独立审查会话和计时。均通过后才能重新串行集成，再独立复验，未改正式实现。
 
 ## 独立媒体组件
 
