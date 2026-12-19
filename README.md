@@ -69,3 +69,5 @@ python -B tools/check_experiments.py --local-evidence --package
 - [双路源帧对齐](docs/06-测试与验收/TEST-017I-双路源帧对齐.md)依次运行 `tests/compare/test_alignment.py`、`tests/compare/test_oracle.py`、`tests/compare/test_media.py`，每条使用 `python -I -B -X utf8 -W error`。最后一项生成不同帧率的两段合成视频，核对源帧和预览画面。
 
 - [4K 预览性能实验](docs/07-算法实验/EXP-015.md)在第七包和指定运行时上执行。按文档先运行三个 test 脚本，再运行 `python -I -B -X utf8 -W error experiments/exp015/run.py`。一次只测一个进程树。只用本轮生成的 4K 合成片。正常退出表示测试完成，是否达标见四次生成和两组定位结果。
+
+- [单源预览会话](docs/06-测试与验收/TEST-017K-预览会话.md)在同一受控会话中生成、读取和回查预览。先运行 tests/session 下的三个 test 脚本，再执行 `python -I -B -X utf8 -W error tests/session/measure.py`。用输出的临时目录名作为 profile_open.py 的唯一参数可再次测量三个独立会话的准备开销。每个窗口的定位请求只能用于该窗口。此组件尚未接入 Windows 客户端。

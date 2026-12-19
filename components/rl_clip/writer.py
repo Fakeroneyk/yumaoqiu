@@ -125,9 +125,13 @@ def _run(exe, args, frames, source, output, check):
         return stats.result()
 
 
-@contextmanager
 def encode(source, scratch, args, frames, cancelled):
     """Borrow a locked input and yield a read-only stream plus encoder records."""
+    return _encode(source, scratch, args, frames, cancelled, media._tool)
+
+
+@contextmanager
+def _encode(source, scratch, args, frames, cancelled, tool):
     deadline = time.monotonic() + _TIMEOUT
     args = _arguments(args, frames)
     with ExitStack() as retained:
@@ -146,7 +150,7 @@ def encode(source, scratch, args, frames, cancelled):
 
             check()
             with _temporary(scratch, retained) as output:
-                with media._tool("ffmpeg.exe", check) as exe:
+                with tool("ffmpeg.exe", check) as exe:
                     stats = _run(exe, args, frames, source, output, check)
                 check()
                 media._require(0 < _size(output) <= _LIMIT)

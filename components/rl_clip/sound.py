@@ -45,12 +45,12 @@ def _info(stream, fingerprint):
     return (track,)
 
 
-def _probe(handle, fingerprint, cancelled):
+def _probe(handle, fingerprint, cancelled, run):
     media._stop(cancelled)
     media._require(type(fingerprint) is str and re.fullmatch("[a-f0-9]{64}", fingerprint)
                    and not handle.closed and not handle.writable()
                    and handle.readable() and handle.seekable())
-    rows = media._run("ffprobe.exe", _INFO, handle, lambda out: _info(out, fingerprint), cancelled)
+    rows = run("ffprobe.exe", _INFO, handle, lambda out: _info(out, fingerprint), cancelled)
     return rows[0] if rows else None
 
 
@@ -79,10 +79,14 @@ def _frames(stream, track, keep):
 
 def scan(source, fingerprint: str, cancelled) -> Track | None:
     """Validate the complete source track in constant space, without exporting PCM."""
+    return _scan(source, fingerprint, cancelled, media._run)
+
+
+def _scan(source, fingerprint, cancelled, run):
     with ingest._translate():
-        track = _probe(source, fingerprint, cancelled)
+        track = _probe(source, fingerprint, cancelled, run)
         if track is not None:
-            media._run("ffprobe.exe", _ROWS, source, lambda out: _frames(out, track, False), cancelled)
+            run("ffprobe.exe", _ROWS, source, lambda out: _frames(out, track, False), cancelled)
         media._stop(cancelled)
         return track
 
@@ -96,18 +100,22 @@ def _pcm(stream, size):
 
 def verify(preview, fingerprint: str, window: Window, cancelled) -> None:
     """Require exactly the window's audio in the zero-based preview, or none."""
+    return _verify(preview, fingerprint, window, cancelled, media._run)
+
+
+def _verify(preview, fingerprint, window, cancelled, run):
     with ingest._translate():
         media._require(type(window) is Window)
-        track = _probe(preview, fingerprint, cancelled)
+        track = _probe(preview, fingerprint, cancelled, run)
         if window.status != "present":
             media._require(track is None)
         else:
             media._require(window.offset == 0 and track is not None and track.stream == 1
                            and track.rate == window.track.rate and track.channels == window.track.channels
                            and track.samples == window.count and track.samples <= 8 * track.rate)
-            rows = media._run("ffprobe.exe", _ROWS, preview, lambda out: _frames(out, track, True), cancelled)
+            rows = run("ffprobe.exe", _ROWS, preview, lambda out: _frames(out, track, True), cancelled)
             size = len(rows) * _BLOCK * track.channels * 2
-            pcm = media._run("ffmpeg.exe", _PCM, preview, lambda out: _pcm(out, size), cancelled)
+            pcm = run("ffmpeg.exe", _PCM, preview, lambda out: _pcm(out, size), cancelled)
             try:
                 window.trim(fingerprint, 1, track, rows, pcm)
             except ValueError:

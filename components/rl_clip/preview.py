@@ -12,7 +12,7 @@ import rl_media as media
 from rl_audio.window import Window, plan
 from rl_preview.mapping import PreviewMap
 from rl_timeline.index import FrameKey
-from rl_timeline.reader import open_video
+from rl_timeline.reader import _open_video, open_video
 from rl_wire import decode
 
 from . import sound, writer
@@ -49,8 +49,9 @@ def _streams(out):
     return rows
 
 
-def _profile(file, index, cancelled, *, output=False):
-    rows = media._run("ffprobe.exe", _STREAMS, file, _streams, cancelled)
+def _profile(file, index, cancelled, *, output=False, tools=None):
+    run = media._run if tools is None else tools.run
+    rows = run("ffprobe.exe", _STREAMS, file, _streams, cancelled)
     video = [r for r in rows if r["codec_type"] == "video" and not r["disposition"]["attached_pic"]]
     media._require(len(video) == 1 and video[0]["index"] == index.stream)
     info = video[0]
@@ -158,20 +159,33 @@ def _make(stack, source, expected, first, last, scratch, cancelled):
         frames, end = _interval(index, first, last)
         size = _fit(*_profile(source, index, check))
         audio = plan(index, first, last, sound.scan(source, expected, check))
+    clip, _ = _render(stack, source, original, expected, audio, end, frames, size, scratch, check)
+    return clip
+
+
+def _render(stack, source, original, expected, audio, end, frames, size, scratch, check, tools=None):
+    """Generate and verify the output under the same locks as the supplied source plan."""
     args = _arguments(audio, end, frames, size)
-    output, stats = stack.enter_context(writer.encode(source, scratch, args, frames, check))
+    encode = (writer.encode(source, scratch, args, frames, check) if tools is None else
+              writer._encode(source, scratch, args, frames, check, tools.tool))
+    output, stats = stack.enter_context(encode)
     generated = _identity(output)
     media._require(0 < generated[-1] <= _MAX_OUTPUT)
     key = ingest._digest(output, generated[-1], check, lambda *_: None, "checking")
-    with open_video(output, key, check) as preview:
-        media._require(_profile(output, preview.index, check, output=True) == size)
-        mapping = PreviewMap(index, preview.index, first, last, key, stats)
+    reader = (open_video(output, key, check) if tools is None else
+              _open_video(output, key, check, tools))
+    preview = stack.enter_context(reader)
+    media._require(_profile(output, preview.index, check, output=True, tools=tools) == size)
+    mapping = PreviewMap(audio.source, preview.index, audio.first, audio.last, key, stats)
+    if tools is None:
         sound.verify(output, key, audio, check)
+    else:
+        sound._verify(output, key, audio, check, tools.run)
     _confirm(source, original, expected, check)
     _confirm(output, generated, key, check)
     output.seek(0)
     media._stop(check)
-    return Clip(output, mapping, audio, key, mapping.preview.duration)
+    return Clip(output, mapping, audio, key, mapping.preview.duration), preview
 
 
 @contextmanager

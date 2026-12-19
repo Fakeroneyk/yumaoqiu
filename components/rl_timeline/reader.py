@@ -81,13 +81,14 @@ def _identity(source):
 
 
 class _Video:
-    def __init__(self, source, identity, cancelled, meta, index):
+    def __init__(self, source, identity, cancelled, meta, index, tools=None):
         self._source = source
         self._identity = identity
         self._cancelled = cancelled
         self._width = meta["width"]
         self._height = meta["height"]
         self._index = index
+        self._tools = tools
         self._lock = threading.Lock()
 
     @property
@@ -109,8 +110,9 @@ class _Video:
             self._check()
             args = _command(anchor, first, target)
             try:
-                return media._run("ffmpeg.exe", args, self._source,
-                                  lambda out: _picture(out, size), self._cancelled)
+                run = media._run if self._tools is None else self._tools.run
+                return run("ffmpeg.exe", args, self._source,
+                           lambda out: _picture(out, size), self._cancelled)
             except IngestError as exc:
                 if exc.code != "INVALID" or "-ss" not in args:
                     raise
@@ -139,9 +141,14 @@ class _Video:
             self._source = None
 
 
-@contextmanager
 def open_video(source, fingerprint, cancelled):
     """Exclusively borrow the owner's locked handle. No path or file ownership transfer."""
+    return _open_video(source, fingerprint, cancelled, None)
+
+
+@contextmanager
+def _open_video(source, fingerprint, cancelled, tools, *, parallel=False):
+    run = media._run if tools is None else tools.run
     with ingest._translate():
         media._stop(cancelled)
         if (source.closed or source.writable() or not source.readable() or not source.seekable()
@@ -151,10 +158,11 @@ def open_video(source, fingerprint, cancelled):
         actual = ingest._digest(source, identity[-1], cancelled, lambda *_: None, "checking")
         if actual != fingerprint:
             raise IngestError("CONFLICT", "changed")
-        meta = media._run("ffprobe.exe", _PROBE, source, media._probe, cancelled)
-        index = media._run("ffprobe.exe", _SCAN, source,
-                           lambda out: _timeline(out, meta, actual), cancelled)
-        video = _Video(source, identity, cancelled, meta, index)
+        meta = run("ffprobe.exe", _PROBE, source, media._probe, cancelled)
+        scan = ["-threads", "8", *_SCAN] if parallel else _SCAN
+        index = run("ffprobe.exe", scan, source,
+                    lambda out: _timeline(out, meta, actual), cancelled)
+        video = _Video(source, identity, cancelled, meta, index, tools)
         video._check()
     try:
         yield video
