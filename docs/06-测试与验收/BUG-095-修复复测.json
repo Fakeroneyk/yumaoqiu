@@ -1,0 +1,102 @@
+{
+  "build": "813532829e89",
+  "cases": {
+    "handles": {
+      "digest": "dc0b39690f6eb51ee05825db95dedc5c0cd5b79dfcc67213202e21a6d16cb159",
+      "folder": "tmpco1dadmk"
+    },
+    "map": {
+      "digest": "b1152ccbd77894d64ca90a711dc5c001c0cabbcecb941405ab640d98e71cc90e",
+      "folder": "tmpfyby7r89"
+    },
+    "space": {
+      "digest": "00546b3c283a7a2fb3e97c4db5f07753f0d58212d374c26ebd10a0c9881138aa",
+      "folder": "run-xig05eoa"
+    },
+    "timeline": {
+      "digest": "6d3d8f342d4a299aebe54ee652be69cbae51ea0686b7a7a9395af012b53bb1bf",
+      "folder": "tmpr7jwq5ns"
+    }
+  },
+  "changed": {
+    "src/core/rl_files.py": "329abedb0fb5a675a7cf6f08c8af0eac37765256de19c97774e882ed7072b645",
+    "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+    "src/core/rl_library.py": "c2a182c558c3a5c1d64c6ac16b4b5d3b5bc56c623f92c69a8fedf98933433521",
+    "tests/core/test_handles.py": "d78de80d212986e3e92f976861849c8ca2f0cb2e9c29d096ec2b8c6f2f0bc004"
+  },
+  "faults": {
+    "flush-after": "393fdb2e9f9eca28d4528cf6ef851966b056e832d334e55ceaccd15465ad1669",
+    "flush-before": "126c048360715d65d9b5a80711da98982ed533d92dd3368d2c100dec0a6e9089",
+    "green1": "0c3183f4f1c883a1dcc2c261e52b34845c5e183c02bd916017e9868359dbde0b",
+    "old2": "11e89e3b2e54f71a9d427a72bea712a907b32dc39aff4d2ae685d10bba92de14"
+  },
+  "logs": {
+    "experiments_exp012_test_handles.py": {
+      "digest": "84daa3eef23866154022fce385f4e89198023dd812d515a9fc33d40ae9f9b2f2",
+      "folder": "exgzgnl0.hou",
+      "tests": 5
+    },
+    "library": {
+      "digest": "45bce33d0302be702343963cb885493ea6d9597d7decb78752736d57804075a4",
+      "folder": "h2g10lk1.swc",
+      "tests": 29
+    },
+    "service": {
+      "digest": "7e643d3ad700b26b2b70a396a9b909fa46e77ba038f94c07fdb2d7627b014bc2",
+      "folder": "h2g10lk1.swc",
+      "tests": 14
+    },
+    "source": {
+      "digest": "cb2db406ec64fab5310e6f4f20d850b6ea8eefc7645eea23ba8961d98672823e",
+      "folder": "h2g10lk1.swc",
+      "tests": 29
+    },
+    "tests_preview_run.py": {
+      "digest": "636bcc8b5bd1eb18e6c588428d0e3f40a850a20efb0e5c616cb57cda46413b47",
+      "folder": "exgzgnl0.hou",
+      "tests": 9
+    },
+    "tests_timeline_check.py": {
+      "digest": "63284f2458976459dd0c63fb9a8fffab0a7c40782983c9e068ef88c904c6c5d7",
+      "folder": "exgzgnl0.hou",
+      "tests": 17
+    },
+    "tests_timeline_test_config.py": {
+      "digest": "c2e7a075f8a63327ec732e9431b026fa861288e01145ba60a055aff79a7c053d",
+      "folder": "exgzgnl0.hou",
+      "tests": 4
+    },
+    "tests_timeline_test_fixture.py": {
+      "digest": "ed83d9437267896f6788145758952168e0c2905592403e6aa713812c6fe84261",
+      "folder": "exgzgnl0.hou",
+      "tests": 5
+    }
+  },
+  "manifest": "552001ed764446027686a01afc74382619cf7081bc6c74f8e99ca13a307b3e06",
+  "supplement": {
+    "both": {
+      "digest": "8dc13da910cabd8b7d215fec9bbf35b3bb5f8f062b6b535603401b7d0fb22360",
+      "folder": "tmpcy6iwqfm"
+    },
+    "callers": {
+      "digest": "b88b1eca2b62e3ef72b134c0e3a6296d9b5d0ae968ee59c0b2374bf049cb8fc5",
+      "folder": "tmpmz478zk_"
+    },
+    "cleanup": {
+      "digest": "5115fa305677bbf7563e79029203e0a0f5073c7888227a6d6ed7df8cc1cef7c5",
+      "folder": "tmpdgkcr_24"
+    },
+    "diagnose": {
+      "digest": "6b6305af20c302fccb24555ffa45af2b685c05444380fcb54330a23c5504f92c",
+      "folder": "tmp5g4b1za8"
+    },
+    "flush": {
+      "digest": "300f5396ab224affe7e8fc171084378f0ee5a93eb47bdde8644fc56ab84566b6",
+      "folder": "tmpbbphjn8d"
+    },
+    "lifetime": {
+      "digest": "c28e3cd11c73ceecc5756ab01f38df84384c32ef2d18f85add43de1a1c2fe9af",
+      "folder": "tmpwybk8pjw"
+    }
+  }
+}

@@ -246,12 +246,10 @@ def _private(path, create, *, read_only=False):
         raise ctypes.WinError(ctypes.get_last_error())
     try:
         _identity(handle)
-        flags = (os.O_RDONLY if read_only else os.O_RDWR) | os.O_BINARY | os.O_NOINHERIT
-        fd = msvcrt.open_osfhandle(handle, flags)
     except BaseException:
         files._close(handle)
         raise
-    with os.fdopen(fd, "rb" if read_only else "r+b", buffering=0) as stream:
+    with files._stream(handle, writable=not read_only) as stream:
         yield stream
 
 

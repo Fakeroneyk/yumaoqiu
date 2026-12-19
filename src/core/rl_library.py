@@ -201,11 +201,10 @@ def _movable(path):
         if info.links != 1 or info.flags & (stat.FILE_ATTRIBUTE_REPARSE_POINT |
                                             stat.FILE_ATTRIBUTE_DIRECTORY):
             raise files.UnsafePath
-        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY | os.O_NOINHERIT)
     except BaseException:
         files._close(handle)
         raise
-    with os.fdopen(fd, "rb", buffering=0) as source:
+    with files._stream(handle) as source:
         yield source
 
 

@@ -1,5 +1,5 @@
 """Windows-only handling of local directories, ordinary files and the writer lease."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import ctypes
 from ctypes import wintypes as w
 import errno
@@ -114,15 +114,40 @@ def pin(directory):
         _close(handle)
 
 
-def _file(path, *, writable=False):
-    handle = _acquire(path, writable=writable)
+@contextmanager
+def _cleanup(close, *args):
+    """Report cleanup errors on success and preserve an active failure."""
     try:
-        flags = (os.O_RDWR if writable else os.O_RDONLY) | os.O_BINARY | os.O_NOINHERIT
-        fd = msvcrt.open_osfhandle(handle, flags)
+        yield
+    except BaseException:
+        with suppress(OSError):
+            close(*args)
+        raise
+    else:
+        close(*args)
+
+
+@contextmanager
+def _stream(handle, *, writable=False):
+    """Take ownership of one verified handle. Only the CRT closes it after transfer."""
+    try:
+        access = os.O_RDWR if writable else os.O_RDONLY
+        fd = msvcrt.open_osfhandle(handle, access | os.O_BINARY | os.O_NOINHERIT)
     except BaseException:
         _close(handle)
         raise
-    return os.fdopen(fd, "r+b" if writable else "rb", buffering=0)
+    # The descriptor outlives its unbuffered wrapper. Even if construction
+    # or closing the wrapper fails, the CRT still owns exactly one close.
+    with _cleanup(os.close, fd):
+        stream = os.fdopen(fd, "r+b" if writable else "rb", buffering=0, closefd=False)
+        with _cleanup(stream.close):
+            yield stream
+
+
+@contextmanager
+def _file(path, *, writable=False):
+    with _stream(_acquire(path, writable=writable), writable=writable) as stream:
+        yield stream
 
 
 def read(path, limit):
