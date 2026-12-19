@@ -1,0 +1,1152 @@
+{
+  "audio": {
+    "44100": {
+      "artifact": "ce5990abe8e278045c69e2c10945a43652819616ddd34369d1edc8a267e8ccba",
+      "cleared": [
+        "closed"
+      ],
+      "first": {
+        "block": 512,
+        "blocks": 171,
+        "frameTiming": {
+          "playing": {
+            "batchMs": [
+              55.464,
+              42.678
+            ],
+            "clockMs": [
+              53.996,
+              55.76
+            ],
+            "prefetchMs": [
+              67.074,
+              54.288
+            ]
+          }
+        },
+        "response": {
+          "minimum": 0.9999999,
+          "overall": 0.99999997
+        },
+        "signal": 87552,
+        "silence": 0,
+        "source": {
+          "minimum": 0.99405581,
+          "overall": 0.99993003
+        },
+        "timing": {
+          "above70": 63,
+          "arrivalMs": 21.399,
+          "batchMs": 59.939,
+          "clockMs": 59.842,
+          "pairs": 72,
+          "rawPeakMs": 71.495
+        }
+      },
+      "levels": {
+        "held": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 743.04
+        },
+        "initial": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 743.04
+        },
+        "paused": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 743.04
+        },
+        "playing": {
+          "count": 16,
+          "maximum": 0.19800516963005066,
+          "ms": 743.04
+        },
+        "resume": {
+          "count": 16,
+          "maximum": 0.18770381808280945,
+          "ms": 743.04
+        },
+        "stopped": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 743.04
+        },
+        "tail": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 743.04
+        }
+      },
+      "response": "4452219c5a2c3542aa21dc1a8149b0b55d4c623836fdbd6ccdd71ff34c721374",
+      "revision": 1,
+      "revisionMs": 0,
+      "run": "audio-k2j84huq",
+      "second": {
+        "block": 512,
+        "blocks": 250,
+        "frameTiming": {
+          "resume": {
+            "batchMs": [
+              57.285,
+              43.446
+            ],
+            "clockMs": [
+              55.106,
+              56.617
+            ],
+            "prefetchMs": [
+              68.895,
+              55.056
+            ]
+          },
+          "tail": {
+            "batchMs": [
+              51.795,
+              55.883
+            ],
+            "clockMs": [
+              52.469,
+              51.187
+            ],
+            "prefetchMs": [
+              63.405,
+              55.883
+            ]
+          }
+        },
+        "response": {
+          "minimum": 0.99999991,
+          "overall": 0.99999997
+        },
+        "signal": 63945,
+        "silence": 64055,
+        "source": {
+          "minimum": 0.99981865,
+          "overall": 0.99995148
+        },
+        "timing": {
+          "above70": 101,
+          "arrivalMs": 20.399,
+          "batchMs": 61.197,
+          "clockMs": 61.623,
+          "pairs": 105,
+          "rawPeakMs": 72.752
+        }
+      },
+      "shots": [
+        12000,
+        72000,
+        72000,
+        252000,
+        252000,
+        384000
+      ],
+      "size": 266344,
+      "source": "3cdda6bd97d894019049516f48b6c0513deec2d7a9eff524937f3e7276f8c3f7"
+    },
+    "48000": {
+      "artifact": "f61a6e90ad01aeaaccf006339a833ac9baacd9a52dcaea2de2838c6370002d8d",
+      "cleared": [
+        "revision"
+      ],
+      "first": {
+        "block": 960,
+        "blocks": 98,
+        "frameTiming": {
+          "playing": {
+            "batchMs": [
+              49.454,
+              55.184
+            ],
+            "clockMs": [
+              58.554,
+              59.684
+            ],
+            "prefetchMs": [
+              49.454,
+              55.184
+            ]
+          }
+        },
+        "response": {
+          "minimum": 0.99999989,
+          "overall": 0.99999997
+        },
+        "signal": 94080,
+        "silence": 0,
+        "source": {
+          "minimum": 0.99789509,
+          "overall": 0.99993998
+        },
+        "timing": {
+          "above70": 0,
+          "arrivalMs": 1.4,
+          "batchMs": 59.882,
+          "clockMs": 60.556,
+          "pairs": 0,
+          "rawPeakMs": 59.882
+        }
+      },
+      "levels": {
+        "held": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 682.67
+        },
+        "initial": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 682.67
+        },
+        "paused": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 682.67
+        },
+        "playing": {
+          "count": 16,
+          "maximum": 0.20385399460792542,
+          "ms": 682.67
+        },
+        "resume": {
+          "count": 16,
+          "maximum": 0.18418408930301666,
+          "ms": 682.67
+        },
+        "stopped": {
+          "count": 16,
+          "maximum": 0,
+          "ms": 682.67
+        }
+      },
+      "response": "0793749b2f3747666068e2e16cffb0aa6bee9fd1d0f1d0589afbfa0173fd01f3",
+      "revision": 2,
+      "revisionMs": 617,
+      "run": "audio-s8pdhf2d",
+      "second": {
+        "block": 960,
+        "blocks": 100,
+        "frameTiming": {
+          "later": {
+            "batchMs": [
+              40.704,
+              45.799
+            ],
+            "clockMs": [
+              60.404,
+              61.099
+            ],
+            "prefetchMs": [
+              40.704,
+              45.799
+            ]
+          },
+          "resume": {
+            "batchMs": [
+              45.196,
+              44.584
+            ],
+            "clockMs": [
+              59.896,
+              59.784
+            ],
+            "prefetchMs": [
+              45.196,
+              44.584
+            ]
+          }
+        },
+        "response": {
+          "minimum": 0.99999988,
+          "overall": 0.99999997
+        },
+        "signal": 96000,
+        "silence": 0,
+        "source": {
+          "minimum": 0.9997279,
+          "overall": 0.99995056
+        },
+        "timing": {
+          "above70": 0,
+          "arrivalMs": 1.4,
+          "batchMs": 59.886,
+          "clockMs": 61.177,
+          "pairs": 0,
+          "rawPeakMs": 59.886
+        }
+      },
+      "shots": [
+        12000,
+        72000,
+        72000,
+        252000,
+        252000,
+        384000
+      ],
+      "size": 450434,
+      "source": "ac6f12f959475e065d52b0e5672c755d18abe49ebab6bd3bda0c9997b511af56"
+    },
+    "silent": {
+      "artifact": "addee47f86eba902aa9879a3fe8643d23d57baebdbaa17b1985cbe9531e6e015",
+      "cleared": [
+        "closed"
+      ],
+      "response": "203c0241e0b165041133bba20618f0d44c7db1e19e532c713133dcbce718ec37",
+      "revision": 1,
+      "revisionMs": 0,
+      "run": "audio-0w26uucg",
+      "shots": [
+        12000,
+        72000
+      ],
+      "size": 2626,
+      "source": "b43cc718e89b96c6bfdf2cfc3c4449c80cd3b964a2b45adc59753e6910534e7a"
+    }
+  },
+  "build": "682dc827b92e",
+  "checks": [
+    {
+      "exit": 0,
+      "seconds": 0.047,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "client-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.047,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "test-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.031,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "privacy-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 6.625,
+      "sha256": "2e3937e2e9d1cffef64a4b5b782afbff925e75a3b41f7df78ddc0960d25f706e",
+      "test": "core-source"
+    },
+    {
+      "exit": 0,
+      "seconds": 4.281,
+      "sha256": "35ff6527be480794008d4d33e5dff357bef565b5ca4b20e3cdfb28be4253f5e3",
+      "test": "core-packaged"
+    },
+    {
+      "exit": 0,
+      "seconds": 4.86,
+      "sha256": "aa75c142388f76f84320f81bb8c5e08dcb5d78152294e6b28ddbd388ed29acee",
+      "test": "privacy-state"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.297,
+      "sha256": "bbbb0b009225a6d404919fbea412aa7863cc128fbd42ba4a8f86b64f05a2dd31",
+      "test": "requests"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.344,
+      "sha256": "0291f639dd026e1b20b09383aef93af0f51896eb534b2bc5ce68a51b0f65dde8",
+      "test": "approval"
+    },
+    {
+      "exit": 0,
+      "seconds": 12.547,
+      "sha256": "68034a16e2fe6eb998c528539a2321a05ca2a17df6985b00bb524be65559d5dc",
+      "test": "dispatch"
+    },
+    {
+      "exit": 0,
+      "seconds": 4.14,
+      "sha256": "69b67d808c4cbb1974811ffa6d3e26ca580a6ee19f4c6772f31e1a52440e93e3",
+      "test": "flow"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.438,
+      "sha256": "eea5c899747e99591221798fa47c9193a422380f1b87086d8ff6355a7832c19f",
+      "test": "offline-tools"
+    },
+    {
+      "exit": 0,
+      "seconds": 14.921,
+      "sha256": "fa32ef895ad159585bacfb497dc432f186295a0b6ae1cf3e22625f7278d948bf",
+      "test": "desktop"
+    },
+    {
+      "exit": 0,
+      "seconds": 6.906,
+      "sha256": "b30049763dfc134783e4ec32a52dd552dcfbf45ff0b114d1ecb63d9bcc650103",
+      "test": "ui"
+    },
+    {
+      "exit": 0,
+      "seconds": 26.328,
+      "sha256": "ebf9135b30d8c723e8d093b59bfa3bde55b9c6074d9a17948584193d197b6158",
+      "test": "launch"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.422,
+      "sha256": "21ba703998ccf15a96a01cdebe43cb2e0d7e3c389968f9d936dcf724f2355552",
+      "test": "fixtures"
+    },
+    {
+      "exit": 0,
+      "seconds": 13.531,
+      "sha256": "08486d48a7ee9fa2162570edff0fafdbf55fe2785f1e4d31ea68e5bb026306e9",
+      "test": "library"
+    },
+    {
+      "exit": 0,
+      "seconds": 26.329,
+      "sha256": "a5b3b6ad5ef9b955187946f8794540fd04e36d8e81956fbc70da0700972af24b",
+      "test": "ingest"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.046,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "import-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.625,
+      "sha256": "246b81676df5dcf81cebf7ec150e33311df4f9fdbf2b33817029c772f7c2c2e5",
+      "test": "import-service"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.484,
+      "sha256": "f8e3754c0fd4f76c4edfb2cdd80ab8d20a60936d4e622902c17af03a220465d3",
+      "test": "import-pipe"
+    },
+    {
+      "exit": 0,
+      "seconds": 20.5,
+      "sha256": "8e7936cc4d9ab8d6063d0bd5bd9b712c4c08af3f8750d96a059b6259cecf3022",
+      "test": "import-roundtrip"
+    },
+    {
+      "exit": 0,
+      "seconds": 62.391,
+      "sha256": "62a2f530920c6b9ca12434931cf28b93600d673ed10037776b8e73013d7aac78",
+      "test": "import-window"
+    },
+    {
+      "exit": 0,
+      "seconds": 5.719,
+      "sha256": "f1e3def78924b650283270b014d390500f7f6b74fbf344483787a8505d52ef8e",
+      "test": "native-picker"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.297,
+      "sha256": "147f62f72baafec6489842a7d80f1bd1f23335841e4fa32c29747a632bad2fc3",
+      "test": "library-links"
+    },
+    {
+      "exit": 0,
+      "seconds": 1.672,
+      "sha256": "40ffaa404604602a1fbbe212655c894acfe9820f42e9e3ee69a4392fafa094e6",
+      "test": "flow-native"
+    },
+    {
+      "exit": 0,
+      "seconds": 11.812,
+      "sha256": "336b34bf99336606bf4f8a63daaec759816a05d154c831310fee31bfc31a8c1c",
+      "test": "offline-observation"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.031,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "catalog-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.359,
+      "sha256": "613cc907c12d35338fa81f87ae1a650d5b5e178f776f6a42e1fbc372a8d4f431",
+      "test": "catalog-core"
+    },
+    {
+      "exit": 0,
+      "seconds": 29.438,
+      "sha256": "f3f5c2b3f4b90e2be2ea06adb661ee1694b36d86832a2bef81aaa7f13d10f12e",
+      "test": "catalog-host"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.719,
+      "sha256": "4a25b50ba5ffeb8fa087b55069a286216c39eb9dae75811d3744f8a98364de15",
+      "test": "catalog-ui"
+    },
+    {
+      "exit": 0,
+      "seconds": 50.203,
+      "sha256": "511ff0410f7a4577903a39576768632504763e1086d672567dd98ce85bf7e37b",
+      "test": "catalog-window"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.032,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "relink-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.406,
+      "sha256": "9ccd54da136b0cdda273095cb153f18ca514d2019cdf3a9c1f5a193e9bb304e3",
+      "test": "relink-sources"
+    },
+    {
+      "exit": 0,
+      "seconds": 3.031,
+      "sha256": "4808e79020b12e8b2c7beadaebb768fbfd2787e0632eb1af1d7a1a574253e96d",
+      "test": "relink-core"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.735,
+      "sha256": "3550c715965d03715dc1a0f8fefeee6640b01e3648db732cb3a59c44aedb6ca4",
+      "test": "relink-host"
+    },
+    {
+      "exit": 0,
+      "seconds": 4.359,
+      "sha256": "04d07429519c70ef93870d0616a136d0c900e84fc1e08ccbec20fc0aa48c993f",
+      "test": "relink-ui"
+    },
+    {
+      "exit": 0,
+      "seconds": 20.625,
+      "sha256": "cc443c62f9299d96947be93403b81ea45bef72256baff81ca2be677521859057",
+      "test": "relink-pipe"
+    },
+    {
+      "exit": 0,
+      "seconds": 26.297,
+      "sha256": "f6e5520f07ed3353393b482d39e1ad2553a96388510598e5fe6f52ac43542f5c",
+      "test": "relink-window"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.031,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test": "inspection-syntax"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.281,
+      "sha256": "dab04adc3c8f430ca4e0aac709b68f0e0432f46b429896972f6973a028841e81",
+      "test": "inspection-inputs"
+    },
+    {
+      "exit": 0,
+      "seconds": 11.578,
+      "sha256": "07a2591c47771b9d2f0c3d38d5c8bb41468925f3ee11bc9e474fa98faed6c7d4",
+      "test": "inspection-media"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.172,
+      "sha256": "155330efe631bf2912a24ddcff86d2770f9990f3eda009f500d346c05892b485",
+      "test": "inspection-session"
+    },
+    {
+      "exit": 0,
+      "seconds": 6.406,
+      "sha256": "7f0eef3675310f300e25b8fc7dfd00ced61faf760b7fde9c4128b89a9ef32802",
+      "test": "inspection-host"
+    },
+    {
+      "exit": 0,
+      "seconds": 5.594,
+      "sha256": "5cba787199b65f0bdf6e0a8f4f5680e0c96f6d602a34f0942d75d59815e1d418",
+      "test": "inspection-ui"
+    },
+    {
+      "exit": 0,
+      "seconds": 30.328,
+      "sha256": "645bef6dd10654269d27f20230a11a9d042d1cfae618977d54352748982749dd",
+      "test": "inspection-pipe"
+    },
+    {
+      "exit": 0,
+      "seconds": 26.656,
+      "sha256": "db5caed1947a7368e787a4b41d9ecd582b65c236dd51953c2687e4c8bceb91f4",
+      "test": "inspection-window"
+    },
+    {
+      "exit": 0,
+      "seconds": 2.062,
+      "sha256": "4fb5d164f7bd440bd4dc5a62069caa7c546c10111a06bcb1ed6fa5ff9fd05ebd",
+      "test": "sample-capture"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.235,
+      "sha256": "ed4d3578fc1979208b4a055c5a21b54d39ee247d461e45959ea61ade85db3dd5",
+      "test": "sample-route"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.688,
+      "sha256": "cb2b76b95fdd0544e98ca27b7a3e56f339db4b307d07aadbac0a5cb75febbe66",
+      "test": "sample-inputs"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.547,
+      "sha256": "34fb6b919188be0c2e867dd8fbad9a0b0975e13d672c83fb8954fb094dc09b8b",
+      "test": "sample-jobs"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.281,
+      "sha256": "780f2365d9740a6ab27cf2910486fbe7dc1e9af0bd289070bd03ddea5e3c7cf3",
+      "test": "sample-ranges"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.437,
+      "sha256": "459f05332d7e08811fce33e65fbe05f7baebe9b247717c970db9d88b01b09be2",
+      "test": "sample-protocol"
+    },
+    {
+      "exit": 0,
+      "seconds": 25.36,
+      "sha256": "6ca573bd0c9c0e02349cb508cd7e350ab8f9ce48b5a4b9eafaab99361b38940b",
+      "test": "sample-pipe"
+    },
+    {
+      "exit": 0,
+      "seconds": 10.922,
+      "sha256": "844b12da27089b8dd3f88db6b1f3a1baaa09cd5a7d76926043b15ef67a62cd37",
+      "test": "sample-client"
+    },
+    {
+      "exit": 0,
+      "seconds": 1.391,
+      "sha256": "0cdb3d9dfd5d3928d918776d88dadd36951bcae168ec5012c7e89fd60db6d1c9",
+      "test": "playback-host"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.796,
+      "sha256": "c1aa31e568d5b2209e228f1d9a9cb63b51c25445ddff0c4adf9082dcc1f96184",
+      "test": "playback-resource"
+    },
+    {
+      "exit": 0,
+      "seconds": 4.328,
+      "sha256": "c0ad6d6f117726ab29e6f2352c65837b0f7543c4b1fbf51b7afd740404273047",
+      "test": "playback-ui"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.156,
+      "sha256": "4426247ccb6d8ddec60da9f8d0fedf5af969618c17cef0250c2383699c1d2706",
+      "test": "playback-encoding"
+    },
+    {
+      "exit": 0,
+      "seconds": 1.375,
+      "sha256": "ee86ae26ce308697d8d9de1841c16a40355a267d56c92ab14a1520cb17183356",
+      "test": "playback-markers"
+    },
+    {
+      "exit": 0,
+      "seconds": 0.734,
+      "sha256": "d6cf0de9eeed1a5c357443f095153dfa828c7048276621470d2c5390c44efa5e",
+      "test": "playback-sound"
+    },
+    {
+      "exit": 0,
+      "seconds": 26.25,
+      "sha256": "61ddb8a33a53b1de7b10978edf2383fb7efd84c53ddf0115e2b78db63c86ec63",
+      "test": "playback-window"
+    },
+    {
+      "exit": 0,
+      "seconds": 12.61,
+      "sha256": "8b1c104eb15f9746ace7ab2ed7a18d25487e5f732b47ba232203f0aeb0dcd5eb",
+      "test": "playback-audio-silent"
+    },
+    {
+      "exit": 0,
+      "seconds": 22.11,
+      "sha256": "288a750c24984c6a3981641940266c017c3dec8d601bd96ff3ac1efccec322c7",
+      "test": "playback-audio-44100"
+    },
+    {
+      "exit": 0,
+      "seconds": 21.25,
+      "sha256": "87c91dd78f44150e5807d8a70204f3cf61d30c5c5bcba70b3893c268de2b0c28",
+      "test": "playback-audio-48000"
+    }
+  ],
+  "code": "4bfb724750f313fd9c695198aa9fedf156c58b41",
+  "inputs": {
+    "hash": "1f13061fe370d4d8af43491d247898c76534baa3c650ac8a05c376812a2cf73b",
+    "scripts": 111,
+    "sources": 61
+  },
+  "manifest": "b85982cd91da801b0c3c7219f83c921088f99ff2a198a1bb1df67083105f8c54",
+  "parent": "478b40150ee42c7b60cd41b2da23115606a459a0192b650acf0936121d3acf41",
+  "playback": {
+    "host": {
+      "artifact": "95d310032b7c3ae23c936841746ecb6f1b976e3fc52edad864c6a09972dd78b5",
+      "cases": [
+        "commands",
+        "binding",
+        "playing",
+        "revoke",
+        "limits",
+        "failures"
+      ],
+      "run": "host-3qrntu7y"
+    },
+    "resource": {
+      "artifact": "92c4e85b6cbfd5bf640feb07f8703c5ed55288436c68ec36f8b1fa876c9037d1",
+      "checks": {
+        "authorization": 103,
+        "concurrency": 14,
+        "limits": 22,
+        "ranges": 88,
+        "revocation": 38,
+        "stream": 29
+      },
+      "run": "resource-ofbp1j3d"
+    },
+    "ui": {
+      "artifact": "c43211daa83da4d52513cda70a783d1d9a6a4f0591356b4788a8295d17965654",
+      "checks": [
+        "input-cancel-late-ready-end-escape",
+        "read-only-clear-buffer-and-ignore-old-events",
+        "seek-shown-frame-not-clock-late-reply-retry",
+        "long-held-first-home-and-paused-final-frame",
+        "playback-error-and-tool-failure",
+        "ready-strict-identity-time-origin-and-resource",
+        "frame-strict-stream-serial-ticks-and-pts",
+        "leaving-document-removes-playing-source",
+        "seek-twice-on-held-frame",
+        "keyboard-arrows-end-and-hidden-release",
+        "callback-timeout-no-black-screen-pass-retry"
+      ],
+      "layouts": 21,
+      "run": "run-DPWpPU"
+    },
+    "window": {
+      "artifact": "b7f30be83fe236624fca530b0bd71c17a0b3b9a4088b66324eb6ef2cf9b2686a",
+      "captures": [
+        {
+          "case": "first",
+          "centerError": 0,
+          "clip": 0,
+          "confirmedMs": 1049,
+          "frameNoticeMs": 860,
+          "index": 0,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 7,
+          "pts": 12000,
+          "readyMs": 726,
+          "responseMs": 810,
+          "sampleMs": 177,
+          "stream": 0,
+          "ticks": 0
+        },
+        {
+          "case": "playing",
+          "centerError": 0,
+          "clip": 0,
+          "confirmedMs": 2219,
+          "frameNoticeMs": 2069,
+          "index": 1,
+          "markerError": 21,
+          "paused": false,
+          "preparingMs": 7,
+          "pts": 72000,
+          "readyMs": 726,
+          "responseMs": 810,
+          "sampleMs": 74,
+          "stream": 0,
+          "ticks": 120000
+        },
+        {
+          "case": "paused",
+          "centerError": 0,
+          "clip": 0,
+          "confirmedMs": 2286,
+          "frameNoticeMs": 2239,
+          "index": 1,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 7,
+          "pts": 72000,
+          "readyMs": 726,
+          "responseMs": 810,
+          "sampleMs": 67,
+          "stream": 0,
+          "ticks": 120000
+        },
+        {
+          "case": "seek",
+          "centerError": 1,
+          "clip": 0,
+          "confirmedMs": 2364,
+          "frameNoticeMs": 2316,
+          "index": 3,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 7,
+          "pts": 252000,
+          "readyMs": 726,
+          "responseMs": 810,
+          "sampleMs": 76,
+          "stream": 0,
+          "ticks": 480000
+        },
+        {
+          "case": "short",
+          "centerError": 1,
+          "clip": 1,
+          "confirmedMs": 898,
+          "frameNoticeMs": 809,
+          "index": 3,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 2,
+          "pts": 252000,
+          "readyMs": 689,
+          "responseMs": 767,
+          "sampleMs": 74,
+          "stream": 0,
+          "ticks": 0
+        },
+        {
+          "case": "held",
+          "centerError": 1,
+          "clip": 1,
+          "confirmedMs": 962,
+          "frameNoticeMs": 918,
+          "index": 6,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 2,
+          "pts": 612000,
+          "readyMs": 689,
+          "responseMs": 767,
+          "sampleMs": 64,
+          "stream": 0,
+          "ticks": 720000
+        },
+        {
+          "case": "tail",
+          "centerError": 0,
+          "clip": 1,
+          "confirmedMs": 868,
+          "frameNoticeMs": 789,
+          "index": 7,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 1,
+          "pts": 684000,
+          "readyMs": 659,
+          "responseMs": 735,
+          "sampleMs": 77,
+          "stream": 0,
+          "ticks": 0
+        },
+        {
+          "case": "ended",
+          "centerError": 0,
+          "clip": 1,
+          "confirmedMs": 1212,
+          "frameNoticeMs": 1152,
+          "index": 7,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 1,
+          "pts": 684000,
+          "readyMs": 659,
+          "responseMs": 735,
+          "sampleMs": 76,
+          "stream": 0,
+          "ticks": 0
+        },
+        {
+          "case": "reader",
+          "centerError": 0,
+          "clip": 0,
+          "confirmedMs": 983,
+          "frameNoticeMs": 806,
+          "index": 0,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 1,
+          "pts": 12000,
+          "readyMs": 668,
+          "responseMs": 747,
+          "sampleMs": 154,
+          "stream": 0,
+          "ticks": 0
+        },
+        {
+          "case": "retry",
+          "centerError": 0,
+          "clip": 0,
+          "confirmedMs": 913,
+          "frameNoticeMs": 815,
+          "index": 7,
+          "markerError": 21,
+          "paused": true,
+          "preparingMs": 1,
+          "pts": 684000,
+          "readyMs": 668,
+          "responseMs": 755,
+          "sampleMs": 74,
+          "stream": 0,
+          "ticks": 0
+        }
+      ],
+      "cleared": [
+        "closed",
+        "closed",
+        "closed",
+        "revision"
+      ],
+      "residual": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "responses": [
+        206,
+        206,
+        206,
+        206,
+        206
+      ],
+      "revisionMs": 937,
+      "run": "desktop-reet_dgw"
+    }
+  },
+  "prior": {
+    "approval": "87bba358c01f67240300d663a0a5f674ee76c879f84e07bdfda559b6e3770cfa",
+    "catalog-host": "50b7440bf00dd203b32db179a6298727392a3086f7f534ba799bc0e8f40fd3ee",
+    "catalog-ui": "82cc5fc5cb037b9ab6a09e2c2b0b0a2e30226f2d397216617841594b95da05f7",
+    "catalog-window": "50b1369434d3338e00e46acea3b3d649a3f6424e6c7e7371a7bf516b3386c6fa",
+    "dispatch": "c4c843f61a193bc3f77258f92d260867b1bd2b4628a77a34f193cfd364964960",
+    "flow": "b30d957465453c4d2f8d48d243c7f547848da8d86455e502c36e5f05d4d5317a",
+    "flow-native": "b9b0dbc3eb7760d7adcc0c3c4479b0c0311f86ec3d7f671c5239439617cdb8df",
+    "import-roundtrip": "489bcddc6d1d4c95d130da47bad8439f9994c9b770d7acb8115bae93958980bb",
+    "import-window": "658b26cfc302e35baa9d43c5c3d3afcdaa210f2ff4cc0cf3983338f981bb11fd",
+    "ingest": "d27c00216afad304e8fc36c1190f88b9997fd450549bcdd85edfebdb1471ae1c",
+    "inspection-host": "e369210ab6b212be9c3a0c8f57f75557b2c57b363ce5221b0f4b06a0cca71682",
+    "inspection-media": "2e974032c1ee6188412dda85ae63b76b75a823e9b6e64de74214e46d4e8ea440",
+    "inspection-pipe": "05b287a868920fc9530f30523e291346f6ed6ab29544aa01c30f6ef977ab539a",
+    "inspection-ui": "250fd5adf9067b8eb43abd19fb834e682904e72abc3e40f33c0b6b16aa829e59",
+    "inspection-window": "cec5201b7a3afa8244ef7c9569d0af1092594a12f77929fbd44ed6aab92dbebc",
+    "library-links": "ae4ac70af51f02dc8de458b8a0c364da20bc5c34bed919dddb1869146c477740",
+    "native-picker": "9cb88eb5e8e9161e44ba974a6a499cbf0e6b1b8b894cfe3d19dd06be415eb488",
+    "offline-observation": "25a27f65ff9dbcddd8fc480c81b9c5e7a99c1c4499d5a80c1161809e52f34c34",
+    "offline-tools": "ff065f007a7e7d265a017434c852a836064c9299a681c9965c236255c156f9fb",
+    "privacy-state": "72e27520c4717d20d182f6d62562b85c70c1582f60fc41b345ac31ebcc32f749",
+    "relink-host": "da111f571930153b6196cdefd7bdab505876f7377d089806eb975afa3dd99155",
+    "relink-pipe": "5ccf417f92ffa4e8f94d73b3118dc67bbde3a531e173fd2efd076c54ba534a13",
+    "relink-ui": "35bc361909cf54bc8ea874a5d5f1e5e0ff0a39e753c1577f795d3880f29d4a2c",
+    "relink-window": "979c6b67d5e196a444cc816cfaf9e9e5a90d086f29c88a33ba8a3778de0e0067",
+    "requests": "5bab6791057e663ecfa48b65460be1ee70d27634065df33ff0b23922f0be04bb"
+  },
+  "sample": {
+    "evidence": {
+      "capture": {
+        "count": 14
+      },
+      "client": {
+        "artifact": "f735df58f6164aea283245a4ff418065fc57603d7df970fdd9a8155cb8448172",
+        "frames": 300,
+        "lookups": 5,
+        "refused": 2,
+        "run": "client-t25o42h7",
+        "seconds": 10.813,
+        "windows": 2
+      },
+      "inputs": {
+        "count": 3
+      },
+      "jobs": {
+        "count": 17
+      },
+      "pipe": {
+        "artifact": "591ecf3a46afee730f0a06379e18d729d32fd3525db00baf9952e8eda6d260b3",
+        "latencies_ms": [
+          [
+            844,
+            859
+          ],
+          [
+            1156,
+            1172
+          ],
+          [
+            735,
+            750
+          ],
+          [
+            844,
+            859
+          ],
+          [
+            828,
+            859
+          ]
+        ],
+        "rejections": {
+          "archive": 1,
+          "busy": 4,
+          "denied": 7,
+          "expired": 9,
+          "invalid": 40,
+          "missing": 1,
+          "stale": 3
+        },
+        "run": "wire-m__0gokj",
+        "seconds": 25.234
+      },
+      "protocol": {
+        "artifact": "94a319dce7513c3f24cfd2b1e6b0d36e908a575fdeae5df3c0c27a29f9ac5681",
+        "count": {
+          "blocks": 87,
+          "errors": 57,
+          "frames": 1740,
+          "framing": 146,
+          "ready": 132,
+          "requests": 66,
+          "states": 60
+        },
+        "run": "protocol-6eqzk21y"
+      },
+      "ranges": {
+        "artifact": "f751c0768a7cfceadd926f4fa28200bcdbca2b5cb6dfbc10818c7dc84697ec4a",
+        "count": 4163,
+        "run": "tmp0hytkzrd"
+      },
+      "route": {
+        "count": 5
+      }
+    },
+    "windows": [
+      {
+        "audio": true,
+        "blocks": 1,
+        "first_pts": 9000,
+        "frames": 3,
+        "last_pts": 608399,
+        "lookups": 7,
+        "output": "7ecf5bb4850ebcf1e26b81fa1848154913ad66dc984dbf5fde7e32ba9eaa326e",
+        "position": 0,
+        "size": 172188,
+        "source": "c55d0a5f0a123c65561b806099f99b54b6017c2b85928c0351d8f26baf7cecf1",
+        "start": 0,
+        "stop": 600000,
+        "stream": 1
+      },
+      {
+        "audio": false,
+        "blocks": 4,
+        "first_pts": 60000,
+        "frames": 300,
+        "last_pts": 658000,
+        "lookups": 301,
+        "output": "6f2f47a0e07b798d014d760eff00e7e49b99406d69d451161031fd006dbe8bfa",
+        "position": 1010,
+        "size": 1008343,
+        "source": "cfde8a5b1cc872af72d5e962bc8072850b4b2ef3b9431e30e8bb270c3d5cd644",
+        "start": 60000,
+        "stop": 660000,
+        "stream": 0
+      },
+      {
+        "audio": false,
+        "blocks": 1,
+        "first_pts": 718000,
+        "frames": 1,
+        "last_pts": 718000,
+        "lookups": 3,
+        "output": "12b4bf160ebe08110b90dc33eaafe47a46dd40507158f22f26c8be009e780743",
+        "position": "end",
+        "size": 7769,
+        "source": "cfde8a5b1cc872af72d5e962bc8072850b4b2ef3b9431e30e8bb270c3d5cd644",
+        "start": 718000,
+        "stop": 720000,
+        "stream": 0
+      },
+      {
+        "audio": true,
+        "blocks": 1,
+        "first_pts": 9000,
+        "frames": 3,
+        "last_pts": 608399,
+        "lookups": 7,
+        "output": "7ecf5bb4850ebcf1e26b81fa1848154913ad66dc984dbf5fde7e32ba9eaa326e",
+        "position": 0,
+        "size": 172188,
+        "source": "c55d0a5f0a123c65561b806099f99b54b6017c2b85928c0351d8f26baf7cecf1",
+        "start": 0,
+        "stop": 600000,
+        "stream": 1
+      },
+      {
+        "audio": true,
+        "blocks": 1,
+        "first_pts": 9000,
+        "frames": 3,
+        "last_pts": 608399,
+        "lookups": 7,
+        "output": "7ecf5bb4850ebcf1e26b81fa1848154913ad66dc984dbf5fde7e32ba9eaa326e",
+        "position": 0,
+        "size": 172188,
+        "source": "c55d0a5f0a123c65561b806099f99b54b6017c2b85928c0351d8f26baf7cecf1",
+        "start": 0,
+        "stop": 600000,
+        "stream": 1
+      }
+    ]
+  },
+  "status": "pass"
+}
