@@ -143,35 +143,65 @@
               <span id="sourceMode" class="method reference">仅引用</span>
             </div>
             <div class="panel-body" role="region" aria-label="录像与当前状态" tabindex="0" autofocus>
-              <div class="source-card">
-                <div class="source-meta"><span>原记录</span><span id="sourceSize"></span></div>
-                <details id="sourceFile">
-                  <summary title="展开或收起录像名称"><strong id="sourceName"></strong></summary>
-                </details>
-                <span class="digest" id="sourceDigest"></span>
+              <div id="sourceSummary">
+                <div class="source-card">
+                  <div class="source-meta"><span>原记录</span><span id="sourceSize"></span></div>
+                  <details id="sourceFile">
+                    <summary title="展开或收起录像名称"><strong id="sourceName"></strong></summary>
+                  </details>
+                  <span class="digest" id="sourceDigest"></span>
+                </div>
+                <div class="source-card" id="sourceChoice" hidden>
+                  <div class="source-meta"><span>已选择</span><span id="sourceCandidateSize"></span></div>
+                  <details id="sourceChosen">
+                    <summary title="展开或收起所选名称"><strong id="sourceCandidate"></strong></summary>
+                  </details>
+                </div>
+                <p id="inspectScope" hidden><strong>拍摄质量尚未检查。</strong>样片仅供查看。</p>
+                <div id="sourceReport" role="status" aria-atomic="true" tabindex="-1">
+                  <strong id="sourceStatus"></strong>
+                  <dl id="inspectResult" hidden>
+                    <div class="duration"><dt>主视频时长</dt><dd id="inspectDuration"></dd></div>
+                    <div><dt>编码</dt><dd id="inspectCodec"></dd></div>
+                    <div><dt>帧数</dt><dd id="inspectFrames"></dd></div>
+                    <div><dt id="inspectSizeLabel">显示尺寸</dt><dd id="inspectSize"></dd></div>
+                    <div><dt>显示方向</dt><dd id="inspectRotation"></dd></div>
+                  </dl>
+                  <p id="sourceNote"></p>
+                </div>
+                <div id="sourceTransfer" hidden>
+                  <progress id="sourceProgress" aria-label="核验进度"></progress>
+                  <span id="sourceBytes"></span>
+                </div>
               </div>
-              <div class="source-card" id="sourceChoice" hidden>
-                <div class="source-meta"><span>已选择</span><span id="sourceCandidateSize"></span></div>
-                <details id="sourceChosen">
-                  <summary title="展开或收起所选名称"><strong id="sourceCandidate"></strong></summary>
-                </details>
-              </div>
-              <p id="inspectScope" hidden><strong>拍摄质量尚未检查。</strong>暂不支持预览或分析。</p>
-              <div id="sourceReport" role="status" aria-atomic="true" tabindex="-1">
-                <strong id="sourceStatus"></strong>
-                <dl id="inspectResult" hidden>
-                  <div class="duration"><dt>主视频时长</dt><dd id="inspectDuration"></dd></div>
-                  <div><dt>编码</dt><dd id="inspectCodec"></dd></div>
-                  <div><dt>帧数</dt><dd id="inspectFrames"></dd></div>
-                  <div><dt id="inspectSizeLabel">显示尺寸</dt><dd id="inspectSize"></dd></div>
-                  <div><dt>显示方向</dt><dd id="inspectRotation"></dd></div>
-                </dl>
-                <p id="sourceNote"></p>
-              </div>
-              <div id="sourceTransfer" hidden>
-                <progress id="sourceProgress" aria-label="核验进度"></progress>
-                <span id="sourceBytes"></span>
-              </div>
+              <section id="samplePanel" hidden aria-labelledby="sampleHeading">
+                <div class="sample-head">
+                  <h3 id="sampleHeading">动态样片</h3>
+                  <span class="sample-limit">最长 10 秒</span>
+                  <button id="sampleClose" class="secondary" type="button" hidden>关闭样片</button>
+                </div>
+                <div id="samplePicker">
+                  <label for="sampleStart">起点（秒）</label>
+                  <div class="sample-controls">
+                    <input id="sampleStart" type="text" value="0" inputmode="decimal" autocomplete="off"
+                      aria-describedby="sampleStatus" spellcheck="false">
+                    <button id="sampleOpen" type="button">生成样片</button>
+                    <button id="sampleEnd" class="secondary" type="button">看末帧</button>
+                  </div>
+                </div>
+                <div id="samplePlayer" hidden>
+                  <div id="sampleStage"></div>
+                  <div class="sample-transport">
+                    <button id="samplePlay" type="button" disabled>播放</button>
+                    <input id="sampleSeek" type="range" min="0" max="0" value="0" step="1"
+                      aria-label="样片播放位置" disabled>
+                    <span id="sampleTime"></span>
+                  </div>
+                  <p id="sampleInterval"></p>
+                  <p class="sample-origin" hidden>原帧 PTS <span id="samplePts"></span> <span>· 1/60000 秒</span></p>
+                </div>
+                <p id="sampleStatus" role="status" aria-atomic="true" tabindex="-1"></p>
+              </section>
             </div>
             <div class="panel-actions">
               <button type="button" id="sourceBack" class="secondary">关闭</button>

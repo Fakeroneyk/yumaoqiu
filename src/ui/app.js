@@ -76,7 +76,7 @@
     // untyped archive envelope may settle that request.
     if (data && typeof data === 'object' && Object.hasOwn(data,'type')) {
       if (ready) {
-        if (['library','import','catalog','source'].includes(data.type)) imports.receive(data)
+        if (['library','import','catalog','source','sample'].includes(data.type)) imports.receive(data)
         else privacy.receive(data)
       }
       return
@@ -361,6 +361,415 @@
         nonnegative(stream) && stream <= 31 && nonnegative(data.durationMs)
     }
 
+    // A sample is valid only inside the inspection which supplied its row.
+    // Keep 64-bit source ticks as integers; only the small playback window uses seconds.
+    function sampleTools(nextSequence, invalidate) {
+      const panel = get('samplePanel')
+      const picker = get('samplePicker')
+      const start = get('sampleStart')
+      const open = get('sampleOpen')
+      const end = get('sampleEnd')
+      const close = get('sampleClose')
+      const player = get('samplePlayer')
+      const play = get('samplePlay')
+      const seek = get('sampleSeek')
+      const status = get('sampleStatus')
+      const interval = get('sampleInterval')
+      const pts = get('samplePts')
+      const time = get('sampleTime')
+      const baseKeys = ['type','seq','state']
+      const limit = 9223372036854775807n
+      const rate = 120000
+      const guidance = {
+        expired:'样片已过期，请重新生成。', cancelled:'已取消生成。', busy:'文件正忙，请稍后重试。',
+        changed:'原片已变化，请关闭并刷新录像库后重新检查。', origin:'找不到原片位置，请先核对原片。',
+        missing:'找不到录像，请确认文件位置。', denied:'无法读取录像，请确认本机读取权限。',
+        timeout:'生成或读取超时，请稍后重试。', space:'本机空间不足，请腾出空间后重试。',
+        invalid:'请选择录像范围内的起点。', format:'无法生成样片，请检查录像的编码和帧时间。',
+        playback:'无法播放样片。请重新生成，或检查系统是否支持 H.264 播放。',
+        malformed:'无法核实样片，请关闭并刷新录像库。', partial:'样片未完整生成，请重试。'
+      }
+      let inspected
+      let job
+
+      function message(text, error = false) {
+        status.dataset.error = String(error)
+        if (status.textContent !== text) status.textContent = text
+      }
+
+      function show(state, text) {
+        panel.dataset.state = state
+        picker.hidden = !!job || !inspected || inspected.invalid
+        close.hidden = !job
+        close.disabled = state === 'closing'
+        close.textContent = state === 'closing' ? '正在关闭' :
+          state === 'preparing' || state === 'loading' ? '取消' : '关闭样片'
+        player.hidden = !job?.video
+        play.disabled = seek.disabled = state !== 'ready'
+        open.textContent = state === 'failed' ? '重新生成' : '生成样片'
+        message(text, state === 'failed')
+      }
+
+      function bind({seq,stream,frames,durationMs}) {
+        inspected = {seq,stream,frames,durationMs}
+        start.value = '0'
+        start.removeAttribute('aria-invalid')
+        panel.hidden = false
+        show('idle','可从任意位置查看，起点可精确到毫秒。')
+      }
+
+      function clearFrame() {
+        pts.textContent = ''
+        delete pts.dataset.ticks
+        delete pts.dataset.stream
+        pts.parentElement.hidden = true
+      }
+
+      function clear(current) {
+        clearTimeout(current.timer)
+        const video = current.video
+        current.video = null
+        current.pending = null
+        if (video) {
+          if (current.callback != null) video.cancelVideoFrameCallback(current.callback)
+          video.pause()
+          video.removeAttribute('src')
+          video.load()
+          video.remove()
+          // Chromium can retain currentSrc on a detached, empty player.
+          // Select a trackless object once, then drop it after selection.
+          if (video.currentSrc) {
+            const empty = new MediaStream()
+            const forget = ()=>{
+              if (video.srcObject !== empty) return
+              video.srcObject = null
+              video.load()
+            }
+            video.addEventListener('loadstart',forget,{once:true})
+            video.srcObject = empty
+            setTimeout(forget,250)
+          }
+        }
+        clearFrame()
+        play.textContent = '播放'
+        interval.textContent = time.textContent = ''
+        seek.max = seek.value = '0'
+        seek.removeAttribute('aria-valuetext')
+      }
+
+      function finish(hint) {
+        const restore = panel.contains(document.activeElement)
+        clear(job)
+        job = null
+        if (['archive','stale','changed','conflict','malformed'].includes(hint)) {
+          invalidate()
+          inspected.invalid = true
+        }
+        if (hint === 'cancelled') hint = ''
+        if (hint) show('failed',guidance[hint] || hints[hint])
+        else show('idle','样片已关闭，可调整起点再次生成。')
+        if (restore) (picker.hidden ? status : open).focus()
+      }
+
+      function arm(current, delay) {
+        clearTimeout(current.timer)
+        current.timer = setTimeout(()=>{
+          if (current !== job) return
+          if (current.closing) finish('archive')
+          else release('timeout')
+        },delay)
+      }
+
+      function send(command) {
+        try { bridge.postMessage(command) }
+        catch { finish('archive') }
+      }
+
+      function release(hint = '') {
+        if (!job || job.closing) return
+        job.closing = true
+        job.problem = hint
+        clear(job)
+        show('closing','正在释放样片…')
+        status.focus()
+        arm(job,20000)
+        send('library.release:' + job.seq)
+      }
+
+      function reset() {
+        if (!inspected) return
+        const current = job
+        job = null
+        if (current) {
+          clear(current)
+          if (!current.closing) {
+            try { bridge.postMessage('library.release:' + current.seq) } catch { invalidate() }
+          }
+        }
+        try { bridge.postMessage('library.dismiss:' + inspected.seq) } catch { invalidate() }
+        inspected = null
+        panel.hidden = player.hidden = true
+        status.textContent = start.value = ''
+      }
+
+      function begin(last) {
+        if (job || !inspected || inspected.invalid || stage !== 'source' || !get('sourceDialog').open) return
+        let position = 'end'
+        if (!last) {
+          const parts = /^([0-9]{1,13})(?:\.([0-9]{1,3}))?$/.exec(start.value.trim())
+          const ms = parts && Number(parts[1] + (parts[2] || '').padEnd(3,'0'))
+          if (!nonnegative(ms) || ms > inspected.durationMs) {
+            start.setAttribute('aria-invalid','true')
+            message('请输入时长范围内的秒数，小数不超过三位。',true)
+            start.focus()
+            return
+          }
+          position = String(ms)
+        }
+        start.removeAttribute('aria-invalid')
+        const seq = nextSequence()
+        if (!seq) {
+          invalidate()
+          inspected.invalid = true
+          show('failed',guidance.malformed)
+          return
+        }
+        job = {seq,position,serial:0,epoch:0}
+        show('preparing','正在核对录像并生成样片…')
+        close.focus()
+        arm(job,120000)
+        send('library.sample:' + seq + ':' + inspected.seq + ':' + position)
+      }
+
+      function decimal(value, signed = false) {
+        return typeof value === 'string' && value.length <= 20 &&
+          (signed ? /^(?:0|-?[1-9][0-9]*)$/ : /^(?:0|[1-9][0-9]*)$/).test(value) &&
+          BigInt(value) >= -limit && BigInt(value) <= limit
+      }
+
+      function validReady(data) {
+        if (!matches(data,[...baseKeys,'url','startTicks','stopTicks','firstPts','stream','frames']) ||
+            typeof data.url !== 'string' || !/^https:\/\/studio\.invalid\/sample\/[0-9a-f]{32}\.mp4$/.test(data.url) ||
+            data.stream !== inspected.stream || !nonnegative(data.frames) ||
+            data.frames < 1 || data.frames > inspected.frames || !decimal(data.startTicks) ||
+            !decimal(data.stopTicks) || !decimal(data.firstPts,true)) return false
+        const begin = BigInt(data.startTicks), stop = BigInt(data.stopTicks)
+        const width = stop - begin
+        const first = BigInt(data.firstPts)
+        const duration = BigInt(inspected.durationMs)
+        if (width < BigInt(data.frames) || width > 600000n || stop / 60n > duration ||
+            width < 600000n && stop / 60n !== duration ||
+            first - begin < -limit || first + width > limit) return false
+        // A single held frame can outlast the ten-second sample cap.
+        const held = data.frames === 1 && width === 600000n
+        if (job.position === 'end') return data.frames === 1 && (stop / 60n === duration || held)
+        const requested = BigInt(job.position) * 60n
+        return begin <= requested && (requested < stop || held || requested === stop && stop / 60n === duration)
+      }
+
+      function validFrame(data) {
+        if (!matches(data,[...baseKeys,'serial','ticks','stream','pts']) ||
+            data.serial !== job.serial || data.ticks !== job.pending || !nonnegative(data.ticks) ||
+            data.stream !== inspected.stream || !decimal(data.pts,true)) return false
+        const offset = BigInt(data.pts) - job.first
+        const at = Math.min(Math.floor(data.ticks/2),job.length/2-1)
+        return offset >= 0n && offset <= BigInt(at) &&
+          (job.frames > 1 || offset === 0n) &&
+          offset >= BigInt(job.frames - (job.length/2 - at))
+      }
+
+      function updateTime(ticks) {
+        const seconds = value=>(value/rate).toFixed(3)
+        time.textContent = seconds(ticks) + ' / ' + seconds(job.length)
+        seek.value = String(ticks)
+        seek.setAttribute('aria-valuetext',seconds(ticks) + ' 秒，共 ' + seconds(job.length) + ' 秒')
+      }
+
+      function requestFrame(current, force) {
+        const ticks = current.shown
+        if (ticks == null || current.seeking || current.closing || job !== current) return
+        const now = performance.now()
+        if (!force && now - current.last < 270) return
+        current.last = now
+        current.pending = ticks
+        send('library.frame:' + current.seq + ':' + ++current.serial + ':' + ticks)
+      }
+
+      function observe(current) {
+        const {video,epoch} = current
+        current.callback = video.requestVideoFrameCallback((now,frame)=>{
+          if (job !== current || current.video !== video || epoch !== current.epoch) return
+          const ticks = Math.round(frame.mediaTime*rate)
+          if (!nonnegative(ticks) || ticks > current.length) return release('malformed')
+          observe(current)
+          // Do not display an old frame label while the next lookup is throttled.
+          if (ticks !== current.shown) clearFrame()
+          if (current.target != null && video.paused && ticks > current.target) {
+            current.shown = null
+            return
+          }
+          current.shown = ticks
+          if (current.seeking || video.seeking) return
+          // A displayed frame can span several keyboard steps. Keep the seek
+          // target for the slider, but look up the frame's actual timestamp.
+          updateTime(video.paused && current.target != null ? current.target : ticks)
+          requestFrame(current,video.paused)
+        })
+      }
+
+      function seekTo(ticks) {
+        const current = job
+        const video = current?.video
+        if (!video || seek.disabled || !nonnegative(ticks) || ticks > current.length) return
+        if (current.target === ticks && (current.seeking || video.paused)) return
+        // Reassigning the paused position may emit seeked without presenting
+        // another frame. Keep the confirmed frame and its pending lookup.
+        if (video.paused && !current.seeking && !video.seeking && current.shown != null &&
+            Math.round(video.currentTime * rate) === ticks) {
+          current.target = ticks
+          updateTime(ticks)
+          message('已暂停')
+          return
+        }
+        current.epoch++
+        current.pending = current.shown = null
+        current.seeking = true
+        current.target = ticks
+        video.cancelVideoFrameCallback(current.callback)
+        video.pause()
+        clearFrame()
+        updateTime(ticks)
+        message('正在定位画面…')
+        arm(current,15000)
+        try {
+          video.currentTime = Math.min(ticks,current.length-1) / rate
+          observe(current)
+        } catch { release('playback') }
+      }
+
+      function attach(data) {
+        const current = job
+        const video = document.createElement('video')
+        if (!video.requestVideoFrameCallback || !video.cancelVideoFrameCallback) return release('playback')
+        current.video = video
+        current.first = BigInt(data.firstPts)
+        current.frames = data.frames
+        const begin = BigInt(data.startTicks), stop = BigInt(data.stopTicks)
+        current.length = Number(stop - begin)*2
+        const label = n=>n === 0n ? '00:00:00.000' : durationText(Number(n/60n))
+        interval.textContent = label(begin) + ' – ' + label(stop) + ' · ' + data.frames + ' 帧' +
+          (current.position === 'end' ? ' · 末帧' : current.length < 10*rate ? ' · 片尾不足 10 秒' : '')
+        seek.max = String(current.length)
+        updateTime(0)
+        video.id = 'sampleVideo'
+        video.preload = 'auto'
+        video.playsInline = true
+        video.disablePictureInPicture = true
+        video.disableRemotePlayback = true
+        video.setAttribute('aria-label','当前录像的动态样片')
+        video.addEventListener('contextmenu',e=>e.preventDefault())
+        const active = ()=>job === current && current.video === video
+        video.addEventListener('error',()=>{ if (active()) release('playback') })
+        video.addEventListener('play',()=>{
+          if (!active()) return
+          current.target = null
+          play.textContent = '暂停'
+          message('正在播放')
+        })
+        video.addEventListener('pause',()=>{
+          if (!active()) return
+          play.textContent = '播放'
+          if (current.seeking) return
+          message('已暂停')
+          requestFrame(current,true)
+        })
+        video.addEventListener('ended',()=>{
+          if (!active() || current.seeking || current.target != null) return
+          play.textContent = '重播'
+          updateTime(current.length)
+          message('播放结束')
+          requestFrame(current,true)
+        })
+        video.addEventListener('seeked',()=>{
+          if (!active() || !current.seeking || video.seeking) return
+          current.seeking = false
+          if (current.shown != null) requestFrame(current,true)
+        })
+        get('sampleStage').append(video)
+        show('loading','正在读取首帧…')
+        arm(current,20000)
+        observe(current)
+        video.src = data.url
+      }
+
+      function receive(data) {
+        if (!job || data.seq !== job.seq) return
+        if (data.state === 'closed' && matches(data,baseKeys)) return finish(job.problem)
+        if (data.state === 'failed' && matches(data,[...baseKeys,'hint']) &&
+            typeof data.hint === 'string' && (Object.hasOwn(hints,data.hint) || Object.hasOwn(guidance,data.hint)))
+          return finish(data.hint)
+        if (job.closing) return
+        if (!job.video && data.state === 'preparing' && matches(data,baseKeys)) return
+        if (!job.video && data.state === 'ready' && validReady(data)) return attach(data)
+        if (job.video && data.state === 'frame') {
+          if (nonnegative(data.serial) && data.serial > 0 &&
+              (data.serial < job.serial || data.serial === job.serial && job.pending == null)) return
+          if (!validFrame(data)) return release('malformed')
+          job.pending = null
+          if (job.shown !== data.ticks || job.seeking) return
+          clearTimeout(job.timer)
+          pts.textContent = data.pts
+          pts.dataset.stream = String(data.stream)
+          pts.dataset.ticks = String(data.ticks)
+          pts.parentElement.hidden = false
+          if (play.disabled) {
+            show('ready','已核对原帧。暂停 30 秒后样片自动关闭。')
+            play.focus({preventScroll:true})
+            player.scrollIntoView({block:'nearest'})
+          } else if (job.video.paused && (!job.video.ended || job.target != null)) message('已暂停')
+          return
+        }
+        release('malformed')
+      }
+
+      open.addEventListener('click',()=>begin(false))
+      end.addEventListener('click',()=>begin(true))
+      start.addEventListener('keydown',event=>{
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); begin(false) }
+      })
+      close.addEventListener('click',()=>release())
+      play.addEventListener('click',async()=>{
+        const current = job
+        const video = current?.video
+        if (play.disabled || !video || current.seeking) return
+        if (!video.paused) { video.pause(); return }
+        try { await video.play() }
+        catch (error) {
+          if (job === current && current.video === video && error.name !== 'AbortError') release('playback')
+        }
+      })
+      // Keep one-tick precision for pointer input, but use an audible, visible
+      // 100 ms keyboard step. Page keys move by one second.
+      seek.addEventListener('keydown',event=>{
+        if (seek.disabled || !job || event.altKey || event.ctrlKey || event.metaKey) return
+        const value = seek.valueAsNumber
+        const jump = rate / 10
+        const positions = {
+          ArrowRight:value+jump, ArrowUp:value+jump, ArrowLeft:value-jump, ArrowDown:value-jump,
+          PageDown:value-rate, PageUp:value+rate, Home:0, End:job.length
+        }
+        if (Object.hasOwn(positions,event.key)) {
+          event.preventDefault()
+          seekTo(Math.max(0,Math.min(job.length,positions[event.key])))
+        }
+      })
+      document.addEventListener('visibilitychange',()=>{ if (document.hidden) release() })
+      seek.addEventListener('input',()=>seekTo(seek.valueAsNumber))
+      seek.addEventListener('change',()=>seekTo(seek.valueAsNumber))
+      window.addEventListener('pagehide',reset)
+      return {bind,receive,reset}
+    }
+
     // Keep playback metadata separate from an original-file verification or
     // a relink. Only one of these can hold the current row at a time.
     function sourceTools(nextSequence, invalidate, relinked) {
@@ -374,6 +783,7 @@
       const meter = get('sourceProgress')
       const result = get('inspectResult')
       const retry = get('inspectRetry')
+      const sample = sampleTools(nextSequence,invalidate)
       const guidance = {
         origin:'本机位置记录不可用', missing:'找不到原片', changed:'文件内容或大小不一致',
         denied:'无法访问文件', busy:'文件或档案正忙', stale:'档案已有更新',
@@ -452,6 +862,7 @@
 
       function reset() {
         clearTimeout(timer)
+        sample.reset()
         card = task = null
         if (box.open) {
           box.close()
@@ -476,6 +887,7 @@
           rotation === '0' ? '无旋转（0°）' : '逆时针 ' + rotation + '°'
         result.hidden = false
         show('已读取主视频','仅显示本次读取结果，关闭后清除。','ok')
+        sample.bind(data)
         actions('inspected')
       }
 
@@ -598,6 +1010,7 @@
       }
 
       function receive(data) {
+        if (stage === 'source' && data.type === 'sample') return sample.receive(data)
         if (stage !== 'source' || !task || data.seq !== task.id) return
         const row = card.row
         if (data.state === 'cancelled' && matches(data,['type','seq','state']))
@@ -1248,7 +1661,7 @@
         if (pending || stage === 'closed') return
         if (data.type === 'catalog') search?.receive(data)
         else if (data.type === 'library') showList(data)
-        else if (data.type === 'source') search?.source(data)
+        else if (data.type === 'source' || data.type === 'sample') search?.source(data)
         else if (!['finding','editing','saving','source'].includes(stage)) update(data)
       }
     }

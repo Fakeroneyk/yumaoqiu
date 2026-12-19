@@ -39,6 +39,7 @@ def scripts():
     paths.extend(p for p in (ROOT/'tests/inspection').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     paths.extend(ROOT/'tests/sample'/name for name in ('fixtures.py','test_capture.py','test_route.py'))
     paths.extend(p for p in (ROOT/'tests/sample_pipe').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
+    paths.extend(p for p in (ROOT/'tests/sample_window').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -144,6 +145,11 @@ def main():
         checks.append(('sample-'+group, [*ISOLATED,'-W','error','tests/'+script],{}))
     checks.append(('sample-pipe', [*ISOLATED,'-W','error','tests/sample_pipe/wire.py','--packaged'],{}))
     checks.append(('sample-client', [*ISOLATED,'-W','error','tests/sample_pipe/client.py'],{}))
+    for name in ('host','resource'):
+        checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/'+name+'.py'],{}))
+    checks.append(('playback-ui', ['node','tests/sample_window/ui/browser.cjs'],{}))
+    if flags.desktop:
+        checks.append(('playback-window', [*ISOLATED,'-W','error','tests/sample_window/window.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

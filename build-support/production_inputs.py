@@ -20,7 +20,8 @@ def required_media(root):
 def required_sample(root):
     return [*required_media(root), root / "src/core/rl_sample_job.py",
             *(root / "src/desktop" / name for name in
-              ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs"))]
+              ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
+               "SampleResource.cs", "SampleWeb.cs"))]
 
 
 def snapshot(root, digest):

@@ -18,10 +18,78 @@ internal sealed class ImportController
     long seq;
     int offset;
     string ticket;
-    int catalogSequence, boundSequence;
+    int catalogSequence, boundSequence, sampleSequence;
     LibraryReply boundPage;
-    int sourceRunning;
+    int sourceRunning, inspectionRunning;
     SourceGrant location;
+    SourceCommand inspected;
+    long inspectedStream;
+
+    internal void DismissInspection(int sequence)
+    {
+        if (inspected != null && (sequence == 0 || inspected.Sequence == sequence))
+            inspected = null;
+        if (sequence != 0 && inspectionRunning == sequence) cancel = true;
+    }
+
+    // While a sample closes, only one subsequent page operation can wait.
+    // Cancellation targets that exact operation and must not close a newer sample.
+    internal bool DeferDuringPlayback(string message, ref string waiting)
+    {
+        var source = DesktopProtocol.SourceAction(message);
+        var catalog = DesktopProtocol.CatalogAction(message);
+        if (source != null && source.Operation == "stop")
+        {
+            var queued = DesktopProtocol.SourceAction(waiting);
+            if (queued != null && queued.Sequence == source.Sequence)
+            {
+                waiting = null;
+                catalogSequence = Math.Max(catalogSequence, queued.Sequence);
+                SourceNotice(queued, "cancelled");
+            }
+            return false;
+        }
+        if (message == "library.cancel")
+        {
+            if (waiting == "library.pick") waiting = null;
+            return false;
+        }
+        if (waiting != null) return false;
+        if (source != null)
+        {
+            if (source.Sequence <= catalogSequence || source.Operation == "relink" ||
+                source.ParentSequence != boundSequence || boundPage == null ||
+                source.Index >= boundPage.Rows.Count) return false;
+        }
+        else if (catalog != null)
+        {
+            if (catalog.Sequence <= catalogSequence) return false;
+        }
+        else if (message != "library.pick" && message != "library.next" && message != "library.prev")
+            return false;
+        waiting = message;
+        DismissInspection(0);
+        return true;
+    }
+
+    // The page can name a successful inspection, never a media identity.
+    internal bool TryPlayback(int sequence, int inspection, out string fingerprint, out long stream, bool blocked = false)
+    {
+        fingerprint = null;
+        stream = -1;
+        // A busy reply consumes this sample request without consuming a pending
+        // catalog operation that must still run when the previous sample closes.
+        if (sequence <= sampleSequence || sequence <= catalogSequence) return false;
+        sampleSequence = sequence;
+        if (blocked || !active() || !listed || Busy) return false;
+        catalogSequence = sequence;
+        if (inspected == null || inspected.Sequence != inspection || boundPage == null ||
+            inspected.ParentSequence != boundSequence || boundPage.Revision != archive.Revision ||
+            inspected.Index >= boundPage.Rows.Count) return false;
+        fingerprint = boundPage.Rows[inspected.Index].Fingerprint;
+        stream = inspectedStream;
+        return true;
+    }
 
     // A re-link grant is tied to one row of a specific displayed find page.
     // Only native code holds the ID that the core will accept as a selection.
@@ -193,9 +261,11 @@ internal sealed class ImportController
 
     async void Dispatch(string action, CatalogCommand command = null, SourceCommand source = null)
     {
+        inspected = null;
         transferring = true;
         cancel = false;
         sourceRunning = source == null ? 0 : source.Sequence;
+        inspectionRunning = source != null && source.Operation == "inspect" ? source.Sequence : 0;
         try
         {
             if (source != null) await Source(source);
@@ -208,7 +278,7 @@ internal sealed class ImportController
         }
         catch (OperationCanceledException) { if (active()) channelFailed(); }
         catch (Exception) { channelFailed(); }
-        finally { transferring = false; sourceRunning = 0; }
+        finally { transferring = false; sourceRunning = inspectionRunning = 0; }
     }
 
     static string CatalogHeader(CatalogCommand command, string state)
@@ -400,6 +470,11 @@ internal sealed class ImportController
         {
             archive.Revision = r.Revision;
             boundPage = null;
+        }
+        if (inspect)
+        {
+            inspected = command;
+            inspectedStream = r.Stream;
         }
         SourceNotice(command, r.State, ",\"fingerprint\":\"" + r.Fingerprint + "\",\"rev\":" +
             N(r.Revision) + ",\"recordings\":" + N(r.Count) + (inspect ? InspectionFields(r) : ""));

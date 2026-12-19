@@ -169,7 +169,7 @@ async function exercise(page) {
   await empty()
   assert.equal(await page.locator('#findGoal').inputValue(),'未提交的检索条件')
   assert.equal(await text('.source-state'),'未核对')
-  assert.deepEqual(await commands(),['archive.status','ui.ready','library.find:1:0:::','library.inspect:2:1:0'])
+  assert.deepEqual(await commands(),['archive.status','ui.ready','library.find:1:0:::','library.inspect:2:1:0','library.dismiss:2'])
   pass('managed-keyboard-lock-progress-rotate-close-filter')
 
   report.phase='reader'
@@ -200,7 +200,8 @@ async function exercise(page) {
     await empty()
     assert.equal(await text('.source-state'),'未核对')
   }
-  assert.equal((await commands()).length,7)
+  assert.deepEqual(await commands(),['archive.status','ui.ready','library.find:1:0:::',
+    ...[2,3,4,5].flatMap(seq=>['library.inspect:'+seq+':1:1','library.dismiss:'+seq])])
   pass('reader-reference-all-angles-unknown-sub-millisecond-max-time')
 
   report.phase='prior-verification'
@@ -433,8 +434,10 @@ async function exercise(page) {
   await inView('#inspectRotation')
   await press('Home')
   await inView('#inspectScope')
-  await press('Tab')
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'sourceBack')
+  for(const id of ['sampleStart','sampleOpen','sampleEnd','sourceBack']){
+    await press('Tab')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),id)
+  }
   await press('Enter')
   assert.ok(await page.locator(first).evaluate(el=>el===document.activeElement))
   pass('keyboard-can-review-result-and-limits-at-320')

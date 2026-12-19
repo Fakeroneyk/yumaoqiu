@@ -18,6 +18,7 @@ for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
 REQUIRED = ["components/" + f for f in MEDIA] + [
     "src/core/rl_sample_job.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
+    "src/desktop/SamplePlayback.cs", "src/desktop/SampleResource.cs", "src/desktop/SampleWeb.cs",
 ]
 
 
@@ -65,6 +66,7 @@ class BundleInputs(unittest.TestCase):
         paths = [ROOT / "tests/sample/fixtures.py", ROOT / "tests/inspection/media_cases.py",
                  ROOT / "tests/imports/roundtrip.py"]
         paths.extend(p for p in Path(__file__).parent.glob("*") if p.suffix in (".py", ".cs"))
+        paths.extend(f for f in (ROOT / "tests/sample_window").rglob("*") if f.suffix in (".py", ".cs", ".cjs"))
         for path in paths:
             rel = path.relative_to(ROOT).as_posix()
             with self.subTest(test=rel):

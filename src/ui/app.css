@@ -367,3 +367,52 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   .source-card { padding: 7px 10px }
   #sourceReport { margin-top: 8px }
 }
+
+/* Sample controls only appear after the current row's inspection succeeds. */
+#sourceSummary, #samplePanel { min-width: 0 }
+#samplePanel { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--line) }
+.sample-head, .sample-controls, .sample-transport { display: flex; align-items: center; gap: 10px }
+#sampleHeading { margin: 0; font-size: 16px }
+.sample-limit { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 20px; background: #e0ede7; color: #155741 }
+#samplePanel button { padding: 8px 13px; justify-content: center; flex-shrink: 0 }
+#samplePanel button:enabled:not(.secondary):hover { background: #00513c }
+#samplePanel button:disabled { background: var(--fog); color: var(--muted); border-color: var(--line) }
+#samplePanel :is(input,button):focus-visible { outline: 3px solid #139b7d; outline-offset: 2px }
+#samplePicker label { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 4px }
+#sampleStart, #sampleSeek { flex: 1 1 0; width: 0; min-width: 0; margin: 0 }
+#sampleStart {
+  font: inherit; line-height: 1.4; height: 39px; padding-inline: 12px; border: 1px solid #a9beb6;
+  border-radius: 9px; color: var(--ink); background: white; font-variant-numeric: tabular-nums;
+}
+#sampleStart[aria-invalid=true] { border-color: #914114 }
+#samplePanel p { margin: 7px 0 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere }
+#sampleStatus { color: var(--muted); outline: none }
+#sampleStatus[data-error=true] { color: #914114 }
+#samplePlayer { margin-top: 10px }
+#sampleStage { border-radius: 12px; overflow: hidden; background: #091714 }
+#sampleVideo { display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain; max-height: 53vh }
+.sample-transport { margin-top: 10px }
+#sampleSeek { height: 34px; accent-color: var(--green); cursor: pointer }
+#sampleTime { font-size: 13px; white-space: nowrap; font-weight: 600 }
+#sampleInterval { color: var(--ink); font-weight: 600 }
+#samplePts { font-family: Consolas, monospace; color: var(--ink) }
+@media (min-width: 850px) {
+  #sourceDialog:has(#samplePlayer:not([hidden])) { width: min(1080px,calc(100vw - 52px)) }
+  #sourceDialog .panel-body:has(#samplePlayer:not([hidden])) {
+    display: grid; grid-template-columns: minmax(240px, .95fr) minmax(0, 2fr); align-items: start; gap: 24px;
+  }
+  #samplePanel:has(#samplePlayer:not([hidden])) {
+    margin: 0; padding: 0 0 0 24px; border-top: none; border-left: 1px solid var(--line);
+  }
+}
+@media (max-width: 849px) {
+  #sourceDialog:has(#samplePlayer:not([hidden])) { width: min(620px,calc(100vw - 24px)) }
+}
+@media (max-width: 440px) {
+  .sample-head, .sample-controls, .sample-transport { gap: 6px }
+  #samplePanel button { padding: 8px; font-size: 13px }
+  #samplePanel #sampleStart { padding-inline: 7px }
+  #samplePanel { margin-top: 10px; padding-top: 9px }
+  #sampleTime { font-size: 12px }
+  #sampleVideo { max-height: 38vh }
+}

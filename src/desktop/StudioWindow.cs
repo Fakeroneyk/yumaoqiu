@@ -36,7 +36,7 @@ internal sealed class BrowserSlot : IDisposable
     public void Dispose() { lease.Dispose(); }
 }
 
-internal sealed class StudioWindow : Form
+internal sealed partial class StudioWindow : Form
 {
     readonly string profile, work;
     readonly bool diagnose;
@@ -98,9 +98,11 @@ internal sealed class StudioWindow : Form
         Shown += StartStudio;
         watchdog.Tick += delegate {
             if (ended) return;
+            if (playback != null) playback.Tick();
+            if (ended) return;
             if (Expired()) Finish("TIMEOUT");
             else if (client != null && !client.IsRunning) Finish("CORE");
-            else if (refreshQueued && requestDeadline == 0 && imports != null && !imports.Busy)
+            else if (refreshQueued && playback == null && requestDeadline == 0 && imports != null && !imports.Busy)
             {
                 refreshQueued = false;
                 RefreshArchive();
@@ -186,7 +188,8 @@ internal sealed class StudioWindow : Form
         var name = DesktopProtocol.Asset(request.Method, request.Uri);
         if (ended || name == null)
         {
-            e.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", "Cache-Control: no-store");
+            if (!ended && playback != null) ServeSample(e);
+            else Forbidden(e);
             return;
         }
         Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
@@ -200,7 +203,7 @@ internal sealed class StudioWindow : Form
         e.Response = environment.CreateWebResourceResponse(stream, 200, "OK",
             "Content-Type: " + mime + "; charset=utf-8\r\nCache-Control: no-store\r\n" +
             "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n" +
-            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; " +
+            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'; " +
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'none'");
     }
 
@@ -240,8 +243,14 @@ internal sealed class StudioWindow : Form
         try { message = e.TryGetWebMessageAsString(); }
         catch (ArgumentException) { return; }
         var browser = view.CoreWebView2;
-        if (!DesktopProtocol.Accepts(e.Source, browser.Source, message)) return;
         if (Expired()) { Finish("TIMEOUT"); return; }
+        var sample = SampleAction.Parse(message);
+        if (sample != null)
+        {
+            if (e.Source == DesktopProtocol.Origin && Trusted()) HandleSample(sample);
+            return;
+        }
+        if (!DesktopProtocol.Accepts(e.Source, browser.Source, message)) return;
         if (message == "ui.ready")
         {
             if (!waitingForUi || ready) return;
@@ -255,6 +264,14 @@ internal sealed class StudioWindow : Form
         }
         if (DesktopProtocol.LibraryAction(message))
         {
+            if (playback != null)
+            {
+                // No second reader. Drop the inspected row before draining a
+                // final close, then deliver the requested action on the UI.
+                if (!refreshQueued && imports.DeferDuringPlayback(message, ref afterPlayback))
+                    playback.Cancel(null);
+                return;
+            }
             // An archive refresh also sets a deadline. It owns the pipe
             // outside the controller, so don't dispatch from the old list.
             if (requestDeadline != 0 && (imports == null || !imports.Busy)) return;
@@ -273,7 +290,13 @@ internal sealed class StudioWindow : Form
             }
             return;
         }
-        if (imports != null && imports.Busy)
+        if (playback != null)
+        {
+            imports.DismissInspection(0);
+            afterPlayback = null;
+            playback.Cancel(null);
+        }
+        if (playback != null || (imports != null && imports.Busy))
         {
             if (!refreshQueued) refreshDeadline = elapsed.ElapsedMilliseconds + 8000;
             refreshQueued = true;
@@ -334,6 +357,7 @@ internal sealed class StudioWindow : Form
         ended = true;
         failure = code;
         watchdog.Stop();
+        if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
         // WebView2 events must return before the controller is disposed.
         BeginInvoke(new Action(Close));
@@ -341,6 +365,7 @@ internal sealed class StudioWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
         base.OnFormClosing(e);
     }
@@ -357,6 +382,7 @@ internal sealed class StudioWindow : Form
         {
             ended = true;
             watchdog.Dispose();
+            if (playback != null) playback.Cancel(null);
             if (privacy != null) privacy.Dispose();
             if (client != null) client.Dispose();
         }
