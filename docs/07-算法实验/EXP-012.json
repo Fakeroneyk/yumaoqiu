@@ -1,0 +1,103 @@
+{
+  "build": "d9aa2e767c4c",
+  "cases": [
+    {
+      "bytes": 0,
+      "cleaned": true,
+      "exit": 4294967274,
+      "lines": 6,
+      "mode": "pipe",
+      "name": "a",
+      "source": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5"
+    },
+    {
+      "bytes": 48,
+      "cleaned": true,
+      "exit": 1,
+      "lines": 1,
+      "mode": "interrupt",
+      "name": "a",
+      "source": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5"
+    },
+    {
+      "bytes": 101955,
+      "checked": [
+        0,
+        60,
+        119
+      ],
+      "cleaned": true,
+      "exit": 0,
+      "frames": 120,
+      "lines": 120,
+      "mode": "fd",
+      "name": "a",
+      "preview": "61c5d30b48199e93a1cebc4a55168588bf723355c0b216fcb681f332ade5947d",
+      "rgb": "9f5f24d2a53b98dfb9d657f62315dbc917687eb4540d3ba1af5df27cfe6e6012",
+      "source": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5",
+      "stats": "ea105bda00199a9c1687e7407314c3448224449da82043a1213aa6904a44c089"
+    },
+    {
+      "bytes": 108013,
+      "checked": [
+        0,
+        52,
+        104
+      ],
+      "cleaned": true,
+      "exit": 0,
+      "frames": 105,
+      "lines": 105,
+      "mode": "fd",
+      "name": "vfr",
+      "preview": "e896ff69aaf1dacdd501e3157263e21dee9c6983acfc1ce3bb29fc17264eea9a",
+      "rgb": "6b3cd3c5391245cc64ad4629a268901bb2185d4f1c57a6997626563cfa96e847",
+      "source": "bfb6300ea223c92bbdea90b7ede0d5c63be6e6c40c958e5f8d0b995c0a95320b",
+      "stats": "9b780549220c1418e7b40ebc198b6e4212452caee500fc8a4d51c6fd9c9f095e"
+    },
+    {
+      "bytes": 113667,
+      "checked": [
+        0,
+        60,
+        119
+      ],
+      "cleaned": true,
+      "exit": 0,
+      "frames": 120,
+      "lines": 120,
+      "mode": "fd",
+      "name": "hevc",
+      "preview": "fe92c48ae79f5178568e23d2263d3e6fd091c89c297e6bb8f7dfca742d864678",
+      "rgb": "db3cd64126f7bca5f16b14e8fbe16267cecff7287ffcad5325689037bec91913",
+      "source": "eba0ef5331e4fcf4797a3c3273b75951055635382a1be4f5b9bafb777ed7e162",
+      "stats": "7b991b080b91e2585eb6e12869ca283dc735df7c4fff92d7d9caf36fc9cb210e"
+    }
+  ],
+  "inputs": {
+    "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+    "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+    "components/rl_timeline/reader.py": "7e88fb53f0652a8d7dadd6c9242f1a8dbdc7bfbeed8a44c9993164892ada50d4",
+    "experiments/exp012/run.py": "f20bdfb8e92837ad8c3c7c4c823cc5778b6d03a2cd6bf25606b4178caa1d8940",
+    "experiments/exp012/test_handles.py": "d3dc0fd91296765e1b296f5451753c04c4110f2d24d31da535cd30aac01a8eb6",
+    "src/core/rl_files.py": "589dd1c67acdb0a6007e7220e09660f4cbce44d045dbfcf81cd893f755d9d1c6",
+    "src/core/rl_ingest.py": "7b019974b34cbf8de2e85c1e863a7260d986fd3e5c79bd111d6af4a0327e1f4e",
+    "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+    "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+    "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+    "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+    "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+    "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+    "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f",
+    "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5"
+  },
+  "manifest": "945c2c23366151f2404f468910c51b6b793d4336aeeea080ec5f70ebd77e5392",
+  "passed": true,
+  "residue": 0,
+  "synthetic": "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec",
+  "tools": {
+    "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+    "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+  }
+}
