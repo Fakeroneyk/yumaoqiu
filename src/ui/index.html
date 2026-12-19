@@ -154,18 +154,18 @@
         <template>
           <label>
             <input type="radio" name="storage" value="managed" checked>
-            <span>托管副本<small>将录像复制到本机档案，并保留原片。</small></span>
+            <span>托管副本<small>复制到本机档案，保留原片。</small></span>
           </label>
           <label>
             <input type="radio" name="storage" value="reference">
-            <span>仅引用<small>不复制录像。请将原片保留在原位置。</small></span>
+            <span>仅引用<small>不复制录像，原片需留在原位置。</small></span>
           </label>
         </template>
       </fieldset>
     </div>
     <div class="space">
       <p id="spaceNote" role="status"></p>
-      <p id="spaceError" role="alert" hidden>空间不足。请选择仅引用，或腾出空间后重新选片。</p>
+      <p id="spaceError" role="alert" hidden></p>
     </div>
     <div class="panel-actions">
       <button type="button" id="importBack" class="secondary">取消</button>

@@ -9,9 +9,10 @@ const row = (n, fields={}) => ({
 const library = (rows=[], rev=4, recordings=rows.length, offset=0) =>
   ({type:'library',rev,recordings,offset,rows})
 const update = (seq, state, fields={}) => ({
-  type:'import', seq, state, name:'', size:0, free:0, mode:'', phase:'', done:0, total:0, hint:'', ...fields
+  type:'import', seq, state, name:'', size:0, free:0, copyBytes:0, mode:'', phase:'', done:0, total:0, hint:'', ...fields
 })
-const selection = (seq,fields={}) => update(seq,'selected',{...file,free:5*1024**3,...fields})
+const selection = (seq,fields={}) =>
+  update(seq,'selected',{...file,free:5*1024**3,copyBytes:fields.size ?? file.size,...fields})
 const running = (seq,fields={}) => update(seq,'running',{...file,phase:'copy',done:file.size/2,total:file.size,...fields})
 const policy = {type:'privacy',enabled:true,generation:1,canRelax:true,pending:false,saved:true,notice:'ready'}
 
@@ -184,6 +185,74 @@ module.exports = async function testImport({page,origin,reply,status,requests,vi
   assert.deepEqual(await requests(),[...head,pickOp])
   pass('a02 选片与路径伪造不显示外来数据或确认界面，不披露绝对路径')
 
+  const MiB = 1024**2, reserve = 256*1024, size = 96*MiB, remaining = 32*MiB
+  const note = page.locator('#spaceNote'), warning = page.locator('#spaceError')
+  await load()
+  seq = 1
+  for (const copyBytes of [size,remaining,0]) {
+    for (const free of [copyBytes,copyBytes+reserve-1,copyBytes+reserve,48*MiB]) {
+      await pick.click()
+      await reply(selection(seq++,{size,copyBytes,free}))
+      assert.match(await page.locator('#selectedSize').innerText(),/96 MiB/)
+      const expected = copyBytes === size ? /96 MiB/ : copyBytes ? /32 MiB/ : /0 B/
+      assert.match(await note.innerText(),expected)
+      assert.match(await note.innerText(),/预留 256 KiB/)
+      assert.equal((await note.innerText()).includes('核验'),copyBytes < size)
+      const enough = free >= copyBytes + reserve
+      assert.equal(await start.isEnabled(),enough)
+      assert.equal(await warning.isVisible(),!enough)
+      if (free === copyBytes + reserve - 1) assert.match(await warning.innerText(),/差 1 (B|字节)/)
+      if (!enough) {
+        await twice(start)
+        assert.equal((await requests()).at(-1),pickOp)
+      }
+      await ref.check()
+      assert.equal(await start.isEnabled(),true)
+      assert.equal(await warning.isVisible(),false)
+      assert.match(await note.innerText(),/不占用副本空间/)
+      assert.doesNotMatch(await note.innerText(),/核验|预留/)
+      await managed.check()
+      assert.equal(await start.isEnabled(),enough)
+      if (enough) {
+        await twice(start)
+        assert.deepEqual((await requests()).slice(-2),[pickOp,'library.import:managed'])
+        await reply(update(seq++,'failed',{hint:'space'}))
+        assert.match(await visible(),/空间不足/)
+      } else {
+        await key('Escape')
+        await reply(update(seq++,'cancelled'))
+      }
+    }
+  }
+  pass('a02 a06 a10 首次、续拷和仅待核验按预计新增量与预留空间判断，差一字节也禁止托管，引用不受限')
+
+  const missing = selection(seq++)
+  delete missing.copyBytes
+  for (const malformed of [missing,selection(seq++,{copybytes:1}),
+    ...[-1,0.5,true,null,'0',file.size+1,Number.MAX_SAFE_INTEGER+1].map(copyBytes=>selection(seq++,{copyBytes}))
+  ]) {
+    await pick.click()
+    await reply(malformed)
+    assert.equal(await dialog.isVisible(),false)
+    assert.match(await visible(),/无效/)
+    assert.equal(await pick.isEnabled(),true)
+  }
+  await pick.click()
+  await reply(selection(seq++,{size:Number.MAX_SAFE_INTEGER,copyBytes:Number.MAX_SAFE_INTEGER-reserve+1,
+    free:Number.MAX_SAFE_INTEGER}))
+  assert.equal(await start.isEnabled(),false)
+  assert.match(await warning.innerText(),/差 1 (B|字节)/)
+  await ref.check()
+  await start.click()
+  for (const wrong of [running(seq++,{copyBytes:1}),update(seq++,'added',{...file,copyBytes:1}),
+    update(seq++,'cancelled',{copyBytes:1}),update(seq++,'failed',{hint:'space',copyBytes:1})]) {
+    await reply(wrong)
+    assert.match(await visible(),/正在准备导入/)
+  }
+  await reply(update(seq++,'cancelled'))
+  assert.match(await visible(),/已取消/)
+  pass('a02 拒绝缺失、多余、越界、非整数和状态错用的待写量，安全整数边界不溢出')
+
   const batch = Array.from({length:20},(_,i)=>row(i+1))
   await load(library(batch,25,21),true)
   assert.equal(await pick.isVisible(),false)
@@ -287,6 +356,19 @@ module.exports = async function testImport({page,origin,reply,status,requests,vi
   assert.deepEqual({roomVisible,modeVisible,barVisible,stopVisible,waitingForList},
     {roomVisible:true,modeVisible:true,barVisible:true,stopVisible:true,waitingForList:true})
   pass('a11 窄屏长名称不遮住模式、容量警告和进度，发布后等待列表时刷新不可用')
+
+  await pick.click()
+  await reply(selection(7,{name:long,size,copyBytes:remaining,free:remaining+reserve-1}))
+  for (const target of [managed,note,warning,start]) assert.equal(await inView(target),true)
+  await snap('import-small-resume')
+  assert.equal(await ref.evaluate(el=>{
+    const radio = el.getBoundingClientRect()
+    const panel = el.closest('.panel-body').getBoundingClientRect()
+    return radio.top >= panel.top && radio.bottom <= panel.bottom
+  }),true)
+  await key('Escape')
+  await reply(update(8,'cancelled'))
+  pass('a11 窄屏同时显示断点核验、容量差额与确认按钮')
 
   await load()
   await pick.click()

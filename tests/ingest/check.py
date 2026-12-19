@@ -422,6 +422,113 @@ class Transfer(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "publication failed"):
             self.transfer(publish=lambda item: (_ for _ in ()).throw(OSError("publication failed")))
 
+    def interrupted(self, full=False):
+        self.fast()
+        self.changes.enter_context(patch.object(imp, "_BLOCK", 16384))
+        marker = []
+        with self.rejected("cancelled"):
+            self.transfer(progress=lambda p, n, t: marker.append(p) if n and (not full or n == t)
+                          else None, cancelled=lambda: "copy" in marker)
+        part, = direct(self.work / "staging").rglob("*.part")
+        return part
+
+    def test_estimate_read_only(self):
+        size = self.source.stat().st_size
+        self.assertEqual(imp.prepare(str(self.source)).copy_bytes, size)
+        self.assertFalse((self.work / "staging").exists())
+        part = self.interrupted()
+        proof = part.with_suffix(".blocks")
+        def stamp():
+            return [(p.name, sha(p), p.stat().st_mtime_ns) for p in (part, proof)]
+        prior = stamp()
+        remaining = size - 16384
+        with patch.object(imp, "_available", return_value=remaining + 262144):
+            selection = imp.prepare(str(self.source))
+            self.assertEqual((selection.copy_bytes, selection.free), (remaining, remaining + 262144))
+        self.assertEqual(prior, stamp())
+        with patch.object(imp, "_available", return_value=remaining + 262143), self.rejected("space"):
+            self.transfer(selected=selection)
+        self.assertEqual(prior, stamp())
+        with patch.object(imp, "_available", return_value=remaining + 262144):
+            self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
+
+    def test_estimate_incomplete_block(self):
+        part = self.interrupted()
+        with part.open("ab") as f:
+            f.write(self.source.read_bytes()[16384:17000])
+        remaining = self.source.stat().st_size - 16384
+        self.assertEqual(imp.prepare(str(self.source)).copy_bytes, remaining)
+        self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
+
+    def test_estimate_uncertain(self):
+        part = self.interrupted()
+        proof = part.with_suffix(".blocks")
+        size = self.source.stat().st_size
+        def estimate():
+            return imp.prepare(str(self.source)).copy_bytes
+        header = proof.read_bytes()
+        proof.write_bytes(b"X" * len(header))
+        self.assertEqual(estimate(), size)
+        proof.write_bytes(header + b"x" * 32)
+        self.assertEqual(estimate(), size)
+        proof.write_bytes(header[:32])
+        self.assertEqual(estimate(), size - 16384)
+        proof.write_bytes(header)
+        with part.open("r+b"):
+            self.assertEqual(estimate(), size)
+        extra = part.with_name("0" * 32 + ".part")
+        extra.write_bytes(b"x")
+        self.assertEqual(estimate(), size)
+        extra.with_suffix(".part.invalid").write_bytes(b"invalid")
+        self.assertEqual(estimate(), size - 16384)
+        proof.rename(proof.with_suffix(".missing"))
+        self.assertEqual(estimate(), size)
+
+    def test_estimate_entire_partial(self):
+        part = self.interrupted(full=True)
+        self.assertEqual(part.stat().st_size, self.source.stat().st_size)
+        self.assertEqual(imp.prepare(str(self.source)).copy_bytes, 0)
+        for free in (0, 262143):
+            with patch.object(imp, "_available", return_value=free), self.rejected("space"):
+                self.transfer()
+            self.assertEqual(sha(part), sha(self.source))
+            self.assertEqual(self.transfer("reference")["fingerprint"], sha(self.source))
+        with patch.object(imp, "_available", return_value=262144):
+            self.assertEqual(self.transfer()["fingerprint"], sha(self.source))
+
+    def test_checkpoint_filename_case(self):
+        part = self.interrupted()
+        proof = part.with_suffix(".blocks")
+        # Two renames force a case change even on case-insensitive volumes.
+        temp = proof.rename(proof.with_suffix(".pending"))
+        upper = temp.rename(proof.with_suffix(".BLOCKS"))
+        before = (sha(part), sha(upper))
+        info = imp.prepare(str(self.source))
+        self.assertEqual(info.copy_bytes, info.size)
+        with self.rejected("partial"):
+            self.transfer(selected=info)
+        self.assertEqual((sha(part), sha(upper)), before)
+
+    def test_isolation_marker_case(self):
+        part = self.interrupted()
+        proof = part.with_suffix(".blocks")
+        marker = part.with_suffix(".part.INVALID")
+        marker.write_bytes(b"invalid\n")
+        for variant, corrupt in (("INVALID", False), ("InVaLiD", True), ("invalid", False)):
+            with self.subTest(variant=variant):
+                marker = marker.rename(marker.with_suffix(".pending"))
+                marker = marker.rename(part.with_suffix(".part." + variant))
+                if corrupt:
+                    part.write_bytes(b"x" * 16384)
+                else:
+                    part.write_bytes(self.source.read_bytes()[:16384])
+                original = (sha(part), sha(proof), sha(marker))
+                info = imp.prepare(str(self.source))
+                self.assertEqual(info.copy_bytes, info.size)
+                new = self.transfer(selected=info)
+                self.assertNotEqual(direct(Path(new["staged"])), part)
+                self.assertEqual((sha(part), sha(proof), sha(marker)), original)
+
     def test_interrupted_and_resumed(self):
         self.fast()
         self.changes.enter_context(patch.object(imp, "_BLOCK", 16384))
@@ -458,6 +565,7 @@ class Transfer(unittest.TestCase):
         with partial.open("r+b") as f:
             f.write(b"corrupt")
         old = sha(partial)
+        self.assertEqual(imp.prepare(str(self.source)).copy_bytes, self.source.stat().st_size - 16384)
         with self.rejected("partial"):
             self.transfer()
         self.assertEqual(sha(partial), old)
@@ -551,6 +659,7 @@ class Transfer(unittest.TestCase):
                 proof = active.with_suffix(".blocks")
                 proof.write_bytes(proof.read_bytes()[:-1] + b"xx")
             snapshot = sha(active)
+            self.assertEqual(imp.prepare(str(self.source)).copy_bytes, self.source.stat().st_size)
             with self.rejected("partial"):
                 self.transfer()
             self.assertEqual(sha(active), snapshot)
@@ -617,6 +726,12 @@ class Transfer(unittest.TestCase):
 
     @unittest.skipUnless(LINKS, "requires local link creation permission")
     def test_links(self):
+        part = self.interrupted()
+        os.link(part, direct(self.work / "part-link"))
+        selection = imp.prepare(str(self.source))
+        self.assertEqual(selection.copy_bytes, selection.size)
+        with self.rejected("denied"):
+            self.transfer(selected=selection)
         other = self.origin / "alias.mp4"
         os.link(self.source, other)
         for path in (other, self.source):
@@ -649,8 +764,10 @@ class Transfer(unittest.TestCase):
                                     creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0)
             entries = os.listdir(sub)
+            selection = imp.prepare(str(file))
+            self.assertEqual(selection.copy_bytes, selection.size)
             with self.rejected("denied"):
-                self.transfer(selected=imp.prepare(str(file)))
+                self.transfer(selected=selection)
             self.assertCountEqual(os.listdir(sub), entries)
 
 

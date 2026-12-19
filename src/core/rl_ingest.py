@@ -2,7 +2,7 @@
 from contextlib import ExitStack, contextmanager
 import ctypes
 from ctypes import wintypes as w
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import errno
 import hashlib
 import msvcrt
@@ -47,6 +47,7 @@ class _Selection:
     size: int
     free: int
     name: str
+    copy_bytes: int
 
 
 @contextmanager
@@ -175,7 +176,7 @@ def _parents(path, stack):
 
 
 def prepare(path):
-    """Take a metadata-only snapshot. No directory or file is created here."""
+    """Snapshot source metadata and estimate from local checkpoints without writing."""
     with _translate(), ExitStack() as stack:
         path = _canonical(path)
         _parents(path, stack)
@@ -183,7 +184,8 @@ def prepare(path):
         size = identity[-1]
         if not 0 < size <= _SAFE:
             raise IngestError("INVALID", "format")
-        return _Selection(path, identity, size, _available(), path.name)
+        selected = _Selection(path, identity, size, _available(), path.name, size)
+        return replace(selected, copy_bytes=_estimate(selected))
 
 
 def _unchanged(selection, source=None):
@@ -230,39 +232,47 @@ def _write(stream, data):
 
 
 @contextmanager
-def _private(path, create):
+def _private(path, create, *, read_only=False):
     # All staged reads and writes use the same exclusive, non-inheritable
     # handle. No open-for-write call ever truncates an existing file.
-    access = files._GENERIC_READ | files._GENERIC_WRITE | _DELETE
+    if read_only and create:
+        raise ValueError("read-only staging")
+    access = files._GENERIC_READ
+    if not read_only:
+        access |= files._GENERIC_WRITE | _DELETE
     handle = files._open(str(files.native(path)), access, 0, None, _CREATE_NEW if create else files._OPEN_EXISTING,
                          files._OPEN_REPARSE_POINT | _NO_RECALL, None)
     if handle == files._INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
         _identity(handle)
-        fd = msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY | os.O_NOINHERIT)
+        flags = (os.O_RDONLY if read_only else os.O_RDWR) | os.O_BINARY | os.O_NOINHERIT
+        fd = msvcrt.open_osfhandle(handle, flags)
     except BaseException:
         files._close(handle)
         raise
-    with os.fdopen(fd, "r+b", buffering=0) as stream:
+    with os.fdopen(fd, "rb" if read_only else "r+b", buffering=0) as stream:
         yield stream
 
 
-def _part(selection, stack):
+def _part(selection, stack, *, create=True):
     # The directory name reveals neither the source name nor its full path.
     staging = Path.cwd() / "staging"
     folder = staging / hashlib.sha256(str(selection.path).casefold().encode("utf8")).hexdigest()
     for directory in (staging, folder):
         # mkdir(exist_ok=True) would call is_dir and follow a planted link.
-        try:
-            files.native(directory).mkdir()
-        except FileExistsError:
-            pass
+        if create:
+            try:
+                files.native(directory).mkdir()
+            except FileExistsError:
+                pass
         if _pin(directory, stack).flags & _REJECT:
             raise files.UnsafePath
     names = set(os.listdir(files.native(folder)))
+    # Even a case-variant quarantine marker must prevent adoption on NTFS.
+    markers = {name.casefold() for name in names if name.casefold().endswith(".invalid")}
     parts = [name for name in names if re.fullmatch(r"[0-9a-f]{32}\.part", name)
-             and name + ".invalid" not in names]
+             and name + ".invalid" not in markers]
     if len(parts) > 1:
         raise IngestError("CONFLICT", "partial")
     return folder / (parts[0] if parts else uuid4().hex + ".part"), not parts
@@ -280,6 +290,43 @@ def _mark_invalid(path):
 def _proof(selection, part, proof):
     return hashlib.sha256(repr(("rl1", _BLOCK, selection.identity,
                                _identity(_handle(part))[:4], _identity(_handle(proof))[:4])).encode()).digest()
+
+
+def _checkpoint(size, header, part, proof):
+    """Validate record shape and identities, leaving the proof just past its header."""
+    length = os.fstat(part.fileno()).st_size
+    recorded = os.fstat(proof.fileno()).st_size - len(header)
+    count = (length + _BLOCK - 1) // _BLOCK
+    if (length > size or recorded < 0 or recorded % 32
+            or recorded // 32 not in (count, count - 1) or proof.read(len(header)) != header
+            or (length < size and length % _BLOCK and recorded // 32 == count)):
+        return None
+    return length, count, recorded // 32
+
+
+def _has_proof(part):
+    # An open by name on NTFS can also succeed for a noncanonical alias.
+    return part.with_suffix(".blocks").name in os.listdir(files.native(part.parent))
+
+
+def _estimate(selection):
+    # Credit only an identifiable, structurally plausible generation. Never
+    # trust bytes until _resume compares them with the locked source.
+    try:
+        with ExitStack() as stack:
+            path, fresh = _part(selection, stack, create=False)
+            if not fresh and _has_proof(path):
+                part = stack.enter_context(_private(path, False, read_only=True))
+                proof = stack.enter_context(_private(path.with_suffix(".blocks"), False, read_only=True))
+                state = _checkpoint(selection.size, _proof(selection, part, proof), part, proof)
+                if state is not None:
+                    length = state[0]
+                    if length < selection.size:
+                        length -= length % _BLOCK
+                    return selection.size - length
+    except (OSError, files.UnsafePath, IngestError):
+        pass
+    return selection.size
 
 
 def _check_space(remaining):
@@ -317,12 +364,10 @@ def _resume(path, selection, source, part, proof, fresh, digest, cancelled, prog
         _write(proof, header)
         os.fsync(proof.fileno())
         return 0
-    size = os.fstat(part.fileno()).st_size
-    recorded = os.fstat(proof.fileno()).st_size - len(header)
-    count = (size + _BLOCK - 1) // _BLOCK
-    if (size > selection.size or recorded < 0 or recorded % 32
-            or recorded // 32 not in (count, count - 1) or proof.read(len(header)) != header):
+    state = _checkpoint(selection.size, header, part, proof)
+    if state is None:
         _mark_invalid(path)
+    size, count, recorded = state
     offset = 0
     for index in range(count):
         _stop(cancelled)
@@ -331,8 +376,8 @@ def _resume(path, selection, source, part, proof, fresh, digest, cancelled, prog
         if previous != _read_exact(source, chunk):
             _mark_invalid(path)
         checksum = hashlib.sha256(previous).digest()
-        if index < recorded // 32:
-            if (chunk < _BLOCK and size != selection.size) or proof.read(32) != checksum:
+        if index < recorded:
+            if proof.read(32) != checksum:
                 _mark_invalid(path)
         elif chunk < _BLOCK and size != selection.size:
             # An interrupted short write has no completed block yet. Re-read
@@ -354,13 +399,17 @@ def _managed(selection, source, stack, cancelled, progress):
     proof_path = path.with_suffix(".blocks")
     if fresh:
         _check_space(selection.size)
-    elif proof_path.name not in os.listdir(files.native(path.parent)):
+    elif not _has_proof(path):
         _mark_invalid(path)
     digest = hashlib.sha256()
     source.seek(0)
     with _private(path, fresh) as part, _private(proof_path, fresh) as proof:
         size = selection.size
+        if not fresh:
+            _check_space(0)
         offset = _resume(path, selection, source, part, proof, fresh, digest, cancelled, progress)
+        if offset == size:
+            _check_space(0)
         while offset < size:
             _stop(cancelled)
             _check_space(size - offset)

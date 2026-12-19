@@ -216,10 +216,33 @@ internal static class Unit
             Reject(delegate { DesktopProtocol.SelectionBody(bad); });
         string header = "{\"id\":\"" + A + "\",\"ok\":true,\"rev\":2,\"result\":";
         string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes("挑球.mp4"));
-        string file = "{\"name\":\"" + encoded + "\",\"size\":4194304101,\"free\":5251257665}";
+        string file = "{\"name\":\"" + encoded + "\",\"copyBytes\":33554432,\"size\":4194304101,\"free\":5251257665}";
         string selected = header + file + "}";
+        Reject(delegate { Library("prepare", selected.Replace("\"copyBytes\":33554432,", "")); });
+        Reject(delegate { Library("prepare", selected.Replace("4194304101", "0").Replace("33554432", "0")); });
+        foreach (string invalid in new[] { "-1", "0.0", "1e3", "true", "null", "\"0\"", "01",
+            "4194304102", "9007199254740992", "1,\"copyBytes\":1" })
+            Reject(delegate { Library("prepare", selected.Replace("33554432", invalid)); });
         Check(Library("prepare", selected).Name == "挑球.mp4");
         Check(Library("prepare", selected).Size == 4194304101L);
+        foreach (long remaining in new[] { 0L, 33554432L, 4194304101L })
+        {
+            string number = DesktopProtocol.Integer(remaining);
+            var prepared = Library("prepare", selected.Replace("33554432", number));
+            Check(prepared.CopyBytes == remaining && prepared.Free == 5251257665L);
+            prepared.State = "selected";
+            string notice = ImportController.Notification(1, prepared);
+            Check(notice.Contains("\"copyBytes\":" + number + ","));
+            Check(notice.Contains("\"size\":4194304101,") && notice.Contains("\"free\":5251257665,"));
+        }
+        string maximum = selected.Replace("4194304101", "9007199254740991")
+                                 .Replace("33554432", "9007199254740991");
+        Check(Library("prepare", maximum).CopyBytes == 9007199254740991L);
+        foreach (string state in new[] { "running", "cancelled", "added", "duplicate", "failed" })
+        {
+            var other = new LibraryReply { State = state, CopyBytes = 42 };
+            Check(ImportController.Notification(2, other).Contains("\"copyBytes\":0,"));
+        }
         string path = Convert.ToBase64String(Encoding.UTF8.GetBytes("D:\\private.mp4"));
         foreach (string bad in new[] { selected.Replace(encoded, path), selected.Replace(encoded, "///"),
             selected.Replace(A, "x"), selected.Replace("4194304101","0"), selected.Replace("4194304101","false"),
@@ -232,16 +255,25 @@ internal static class Unit
         string list = header+"{\"recordings\":1,\"offset\":0,\"rows\":["+row+"]}}";
         Check(Library("query", list).Rows.Count == 1);
         foreach (string bad in new[] { list.Replace("managed", "custom"), list.Replace("offset\":0","offset\":1"),
-            list.Replace("recordings\":1","recordings\":0"), list.Replace(row,row+","+row), list.Replace(encoded,path) })
+            list.Replace("recordings\":1","recordings\":0"), list.Replace(row,row+","+row), list.Replace(encoded,path),
+            list.Replace("\"rows\":", "\"copyBytes\":0,\"rows\":"),
+            list.Replace("\"size\":1", "\"size\":1,\"copyBytes\":0") })
             Reject(delegate { Library("query", bad); });
         string progress = header + "{\"state\":\"running\",\"phase\":\"verify\",\"done\":9,\"total\":10}}";
         Check(Library("progress", progress).Done == 9);
         foreach (string bad in new[] { progress.Replace(":9", ":11"), progress.Replace("verify","path"),
-            progress.Replace("running","added"), progress.Replace("total", "done") })
+            progress.Replace("running","added"), progress.Replace("total", "done"),
+            progress.Replace("\"total\":10", "\"total\":10,\"copyBytes\":0") })
             Reject(delegate { Library("progress", bad); });
         Check(Library("cancel", header + "{\"state\":\"cancelled\"}}").State == "cancelled");
+        Reject(delegate { Library("cancel", header + "{\"state\":\"cancelled\",\"copyBytes\":0}}"); });
+        string added = header + "{\"state\":\"added\",\"mode\":\"managed\",\"fingerprint\":\"" +
+            new string('c',64) + "\",\"recordings\":1}}";
+        Check(Library("import", added).State == "added");
+        Reject(delegate { Library("import", added.Replace("\"recordings\":", "\"copyBytes\":0,\"recordings\":")); });
         string err = "{\"id\":\""+A+"\",\"ok\":false,\"error\":\"DENIED\",\"retry\":false,\"hint\":\"expired\"}";
         Check(Library("import", err).Hint == "expired");
+        Reject(delegate { Library("prepare", err.Replace("\"retry\"", "\"copyBytes\":0,\"retry\"")); });
         Reject(delegate { Library("import", err.Replace("expired","private")); });
         Reject(delegate { Library("query", err.Replace("false,\"hint", "true,\"hint")); });
     }

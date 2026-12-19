@@ -49,13 +49,18 @@ internal sealed class ImportController
         finally { deadline(false); }
     }
 
+    internal static string Notification(long sequence, LibraryReply r)
+    {
+        return "{\"type\":\"import\",\"seq\":" + N(sequence) + ",\"state\":\"" + r.State +
+            "\",\"name\":" + DesktopProtocol.FilenameJson(r.Name) + ",\"size\":" + N(r.Size) +
+            ",\"free\":" + N(r.Free) + ",\"copyBytes\":" + N(r.State == "selected" ? r.CopyBytes : 0) +
+            ",\"mode\":\"" + r.Mode + "\",\"phase\":\"" + r.Phase +
+            "\",\"done\":" + N(r.Done) + ",\"total\":" + N(r.Total) + ",\"hint\":\"" + r.Hint + "\"}";
+    }
+
     void Notify(LibraryReply r)
     {
-        if (!active()) return;
-        send("{\"type\":\"import\",\"seq\":" + N(++seq) + ",\"state\":\"" + r.State +
-             "\",\"name\":" + DesktopProtocol.FilenameJson(r.Name) + ",\"size\":" + N(r.Size) +
-             ",\"free\":" + N(r.Free) + ",\"mode\":\"" + r.Mode + "\",\"phase\":\"" + r.Phase +
-             "\",\"done\":" + N(r.Done) + ",\"total\":" + N(r.Total) + ",\"hint\":\"" + r.Hint + "\"}");
+        if (active()) send(Notification(++seq, r));
     }
 
     async Task Page(int next)

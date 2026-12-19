@@ -29,7 +29,7 @@ def action(cmd, target=OP):
 
 
 class Selection:
-    size, free, name = 32768, 65536, "样本.mp4"
+    size, free, name, copy_bytes = 32768, 65536, "样本.mp4", 16384
 
 
 class Store:
@@ -131,6 +131,19 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call(begin())["hint"], "expired")
         self.assertFalse(self.started.is_set())
         self.assertFalse(self.call(begin())["ok"])
+
+    def test_copy_estimate(self):
+        encoded = base64.b64encode(Selection.name.encode()).decode()
+        self.assertEqual(self.choose()["result"], dict(name=encoded, size=Selection.size,
+                                                       free=Selection.free, copyBytes=16384))
+        for i, value in enumerate((-1, 32769, 1.0, "0", True, 1 << 53, None)):
+            with self.subTest(value=value), patch.object(Selection, "copy_bytes", value):
+                msg = message("prepare", dict(path=PATH), key=f"{i+1:032x}")
+                self.assertFalse(self.call(msg)["ok"])
+                self.assertIsNone(self.session.grant)
+        self.session.prepare = lambda _: type("Legacy", (), dict(size=1, free=2, name="x.mp4"))()
+        self.assertFalse(self.call(message("prepare", dict(path=PATH), key="d"*32))["ok"])
+        self.assertIsNone(self.session.grant)
 
     def test_explicit_cancel_of_selection(self):
         self.choose()

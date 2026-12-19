@@ -328,10 +328,21 @@
 
     function storageInfo() {
       const copy = storage.querySelector('input:checked').value === 'managed'
-      const short = copy && selection.free < selection.size
-      get('spaceNote').textContent = (copy ? '副本预计占用 ' + bytes(selection.size) : '不占用副本空间')
-        + ' · 本机可用 ' + bytes(selection.free)
-      get('spaceError').hidden = !short
+      const {size,free,copyBytes} = selection
+      const reserve = 256 * 1024
+      // Subtract first so even the largest permitted file retains byte precision.
+      const available = free - reserve
+      const short = copy && available < copyBytes
+      const verify = copyBytes < size ? '先核验已复制的部分。' : ''
+      const plan = copy ? verify + '预计写入 ' + bytes(copyBytes) + ' · 预留 ' + bytes(reserve) : '不占用副本空间'
+      get('spaceNote').textContent = plan + ' · 本机可用 ' + bytes(free)
+      const warning = get('spaceError')
+      if (short) {
+        const gap = copyBytes - available
+        const amount = Number.isSafeInteger(gap) ? '，还差 ' + bytes(gap) : ''
+        warning.textContent = '空间不足' + amount + '。可改选仅引用。'
+      }
+      warning.hidden = !short
       start.disabled = short
     }
 
@@ -406,11 +417,12 @@
     }
 
     function validUpdate(data) {
-      return matches(data,['type','seq','state','name','size','free','mode','phase','done','total','hint'])
+      return matches(data,['type','seq','state','name','size','free','copyBytes','mode','phase','done','total','hint'])
         && (data.name === '' || validName(data.name))
         && (data.mode === '' || validMode(data.mode))
         && (data.phase === '' || typeof data.phase === 'string' && Object.hasOwn(phases,data.phase))
         && [data.size,data.free,data.done,data.total].every(nonnegative) && data.done <= data.total
+        && nonnegative(data.copyBytes) && (data.state === 'selected' ? data.copyBytes <= data.size : data.copyBytes === 0)
         && (data.state === 'failed' ? typeof data.hint === 'string' && Object.hasOwn(hints,data.hint)
           : data.hint === '')
     }

@@ -14,7 +14,7 @@ internal class LibraryRow
 internal sealed class LibraryReply : LibraryRow
 {
     internal string Hint = "", State = "", Phase = "";
-    internal long Free, Done, Total, Revision;
+    internal long Free, CopyBytes, Done, Total, Revision;
     internal int Count, Offset;
     internal readonly List<LibraryRow> Rows = new List<LibraryRow>();
 }
@@ -167,6 +167,7 @@ internal static partial class DesktopProtocol
                         reply.Phase = Choice("waiting","probe","copy","hash","verify","retry","commit");
                         break;
                     case "free": reply.Free = Number(MaxSafe); break;
+                    case "copyBytes": reply.CopyBytes = Number(MaxSafe); break;
                     case "done": reply.Done = Number(MaxSafe); break;
                     case "total": reply.Total = Number(MaxSafe); break;
                     case "recordings": reply.Count = (int)Number(Int32.MaxValue); break;
@@ -177,7 +178,8 @@ internal static partial class DesktopProtocol
             });
             bool valid;
             if (op == "prepare")
-                valid = keys.SetEquals(new[] { "name", "size", "free" });
+                valid = keys.SetEquals(new[] { "name", "size", "free", "copyBytes" }) &&
+                    reply.CopyBytes <= reply.Size;
             else if (op == "query")
                 valid = keys.SetEquals(new[] { "rows", "recordings", "offset" }) &&
                     reply.Offset % 20 == 0 &&

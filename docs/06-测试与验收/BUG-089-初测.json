@@ -1,0 +1,130 @@
+{
+  "inputs": {
+    "ImportController.cs": "e178907e326780bcfbe22c5cc6c7041b58d82b6280e24aac7fdaa3d5d391f382",
+    "app.js": "fedfaca8fb3ff28086fb8f48973da26e15ced344d70d5cc2f558165a02aadb82",
+    "rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+    "rl_files.py": "589dd1c67acdb0a6007e7220e09660f4cbce44d045dbfcf81cd893f755d9d1c6",
+    "rl_imports.py": "9c82993064b80d5426a3d3cd73d6b70253d18be541ba56150ecb9f7e21eb17be",
+    "rl_ingest.py": "ad34810a8a8864d5dbfa29af6591a92a35d121caeba2b67b0af4ae80da3f7c66",
+    "rl_library.py": "5c87447bc5f5929a84f196f35580c149fc3a9df8911853c0dbf97838b9350f06",
+    "rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+    "rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "run2.py": "7b0049383ebe81a74bf67236d0f2da1bd58e8b40990c1e5e4cbc95d0fb06417d",
+    "ui.cjs": "ee68febdd100f85a0767aaa6ba4036f6dd55e9c2184e8247dea3b2bdbef94470"
+  },
+  "steps": [
+    {
+      "before": 0,
+      "case": "interrupted",
+      "copied": 67108864,
+      "evidence_sha256": "a85833c8397da02e206df0febb28c057663ba2cf51356fd260d669c8bf9d2b68",
+      "free": 157286400,
+      "last_part_size": 67108864,
+      "reopened": 0,
+      "state": "cancelled",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "副本预计占用 96 MiB · 本机可用 150 MiB",
+        "warning": false
+      }
+    },
+    {
+      "before": 67108864,
+      "case": "retry-one-short",
+      "copied": 0,
+      "evidence_sha256": "57f2adb115200046b71b2ffdeb908a0806c1cd5642cd2d5ba3063479a2c55bd0",
+      "free": 33816575,
+      "last_part_size": 67108864,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "副本预计占用 96 MiB · 本机可用 32.25 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 67108864,
+      "case": "retry-48",
+      "copied": 33554432,
+      "evidence_sha256": "6f1aa59a480337c785d4273b1a51045c7708b44d5e7a6abe5a27d4a195f97ef0",
+      "free": 50331648,
+      "last_part_size": 0,
+      "reopened": 1,
+      "state": "added",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "副本预计占用 96 MiB · 本机可用 48 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-48",
+      "copied": 0,
+      "evidence_sha256": "5a9d7de1728576d165eebf1a74c2f5a87b07fe0349041095053a8baa9b28fef0",
+      "free": 50331648,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "副本预计占用 96 MiB · 本机可用 48 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-size",
+      "copied": 0,
+      "evidence_sha256": "ac3a05f1922ba75bd4ffd3197162098eed0401aeeb83cdeed0051a27af4401a4",
+      "free": 100663296,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "副本预计占用 96 MiB · 本机可用 96 MiB",
+        "warning": false
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-one-short",
+      "copied": 0,
+      "evidence_sha256": "04aeb74f461635bc0ee2c13175d64e0aa2c4c64ee8006e6e7d774f075425db7b",
+      "free": 100925439,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "副本预计占用 96 MiB · 本机可用 96.25 MiB",
+        "warning": false
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-exact",
+      "copied": 100663296,
+      "evidence_sha256": "f8e9a842946667ae4fd97218e4e7585a40fa321b04ddb444025bcd6070069aa0",
+      "free": 100925440,
+      "last_part_size": 0,
+      "reopened": 1,
+      "state": "added",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "副本预计占用 96 MiB · 本机可用 96.25 MiB",
+        "warning": false
+      }
+    }
+  ],
+  "synthetic_sha256": "a8eff2989277ce89e6e70bccf80b50cba8c3bc77bbdfd6844827b9610b51f720"
+}

@@ -283,7 +283,9 @@ class ImportSession:
                     choose = prepare
                 selection = choose(body["path"])
                 _require(_number(selection.size) and selection.size > 0 and _number(selection.free))
-                answer = dict(name=_name(selection.name), size=selection.size, free=selection.free)
+                _require(_number(selection.copy_bytes) and selection.copy_bytes <= selection.size)
+                answer = dict(name=_name(selection.name), size=selection.size, free=selection.free,
+                              copyBytes=selection.copy_bytes)
                 self.grant = _Grant(req["archive"], rev, key, self.clock()+300, selection)
                 return _ok(key, rev, answer)
             grant, self.grant = self.grant, None

@@ -1,0 +1,139 @@
+{
+  "build": "9458e887105c",
+  "inputs": {
+    "ImportController.cs": "c75700230d6210455b6a52fedf7d22c03e10da17fd2f7a06dc1531e9bf27045f",
+    "app.js": "9abe08f5eb3d4f6156151807d60f0deafbfe52b0de6a8db661973f2714e305eb",
+    "check.py": "7da5015e5bb0b12e284e0d753d9cdde061e1095011e6517007999af96e92d143",
+    "rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+    "rl_files.py": "589dd1c67acdb0a6007e7220e09660f4cbce44d045dbfcf81cd893f755d9d1c6",
+    "rl_imports.py": "5fd648e9646cf81dddb9b5173fc87cb351deedbb78a9d17d99bd3688c0917502",
+    "rl_ingest.py": "64d9e31038136c887ed09bff9aff902c754b9d9e1a4437a341ac06dc26926601",
+    "rl_library.py": "5c87447bc5f5929a84f196f35580c149fc3a9df8911853c0dbf97838b9350f06",
+    "rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+    "rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "ui.cjs": "ee68febdd100f85a0767aaa6ba4036f6dd55e9c2184e8247dea3b2bdbef94470"
+  },
+  "manifest": "0a2312a94e2afa8503c7a61e5cbf411b9c6f2f382357c4b26c66b2f50b8cfc5f",
+  "steps": [
+    {
+      "before": 0,
+      "case": "interrupted",
+      "copied": 67108864,
+      "copyBytes": 100663296,
+      "evidence_sha256": "7f2b4de33c384c42a0488f9a5b4bd7d6db761cd22c269710468a80d390fc6b2a",
+      "free": 157286400,
+      "last_part_size": 67108864,
+      "reopened": 0,
+      "state": "cancelled",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "预计写入 96 MiB · 预留 256 KiB · 本机可用 150 MiB",
+        "warning": false
+      }
+    },
+    {
+      "before": 67108864,
+      "case": "retry-one-short",
+      "copied": 0,
+      "copyBytes": 33554432,
+      "evidence_sha256": "8d1a22c613f7a39c6cea6db69cb5ad98e375cef81c5efb42878bb123fa53f46f",
+      "free": 33816575,
+      "last_part_size": 67108864,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "先核验已复制的部分。预计写入 32 MiB · 预留 256 KiB · 本机可用 32.25 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 67108864,
+      "case": "retry-48",
+      "copied": 33554432,
+      "copyBytes": 33554432,
+      "evidence_sha256": "a11d5d1d91cbda158c0b5c728e5e50f9589a3359d3271cb52ac2b4e9010b50e4",
+      "free": 50331648,
+      "last_part_size": 0,
+      "reopened": 1,
+      "state": "added",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "先核验已复制的部分。预计写入 32 MiB · 预留 256 KiB · 本机可用 48 MiB",
+        "warning": false
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-48",
+      "copied": 0,
+      "copyBytes": 100663296,
+      "evidence_sha256": "1e25bcee37d1b38f2f374c9d6decd95b1fb434491ea450539b47512552a3a1a1",
+      "free": 50331648,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "预计写入 96 MiB · 预留 256 KiB · 本机可用 48 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-size",
+      "copied": 0,
+      "copyBytes": 100663296,
+      "evidence_sha256": "0d024c83541c90f1d59ba078593c9e559e29b073b83a0d3343d86d01e9afc587",
+      "free": 100663296,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "预计写入 96 MiB · 预留 256 KiB · 本机可用 96 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-one-short",
+      "copied": 0,
+      "copyBytes": 100663296,
+      "evidence_sha256": "bfd312271c4227015cc32d0153bb9dbfaa05410d39b9e7112d7127c51c5e61ba",
+      "free": 100925439,
+      "last_part_size": 0,
+      "reopened": 0,
+      "state": "NO_SPACE",
+      "ui": {
+        "command": "library.pick",
+        "disabled": true,
+        "message": "预计写入 96 MiB · 预留 256 KiB · 本机可用 96.25 MiB",
+        "warning": true
+      }
+    },
+    {
+      "before": 0,
+      "case": "new-exact",
+      "copied": 100663296,
+      "copyBytes": 100663296,
+      "evidence_sha256": "d87c2d0ffddfeb931fd970686f07006360a1b1121b82ce817f5019b47a3b7ef0",
+      "free": 100925440,
+      "last_part_size": 0,
+      "reopened": 1,
+      "state": "added",
+      "ui": {
+        "command": "library.import:managed",
+        "disabled": false,
+        "message": "预计写入 96 MiB · 预留 256 KiB · 本机可用 96.25 MiB",
+        "warning": false
+      }
+    }
+  ],
+  "synthetic_sha256": "a8eff2989277ce89e6e70bccf80b50cba8c3bc77bbdfd6844827b9610b51f720"
+}
