@@ -1,4 +1,4 @@
-"""Verify one committed external reference without exposing a reusable file grant."""
+"""Check one committed recording without exposing a reusable file grant."""
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
@@ -92,26 +92,67 @@ def check_destination(stack, work, state, item):
         raise LibraryError("CONFLICT", "changed")
 
 
+def _managed(stack, work, row):
+    # Never consult "origins" or the original external file for a managed row.
+    files.require_local(work)
+    for parent in reversed(work.parents):
+        if parent != Path(work.anchor):
+            stack.enter_context(files.pin(parent))
+    stack.enter_context(files.pin(work))
+    folder = work
+    for part in ("archive", "videos", row["fingerprint"]):
+        folder = folder / part
+        if ingest._pin(folder, stack).flags & ingest._REJECT:
+            raise files.UnsafePath
+    return folder / row["file"]
+
+
 @contextmanager
-def verified(work, archive, op, request_hash, row, cancelled, progress):
-    """Hold both files and their parents until the caller rechecks its revision."""
+def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect):
     argument(isinstance(work, Path) and work == Path.cwd() and valid_id(archive) and valid_id(op)
-             and valid_hash(request_hash) and _metadata(row) and row["mode"] == "reference"
+             and valid_hash(request_hash) and _metadata(row) and (inspect or row["mode"] == "reference")
              and callable(cancelled) and callable(progress))
     with ingest._translate(), ExitStack() as locks:
         ingest._stop(cancelled)
-        path, check_mapping = _origin(locks, work, archive, op, request_hash, row)
-        ingest._parents(path, locks)
+        if row["mode"] == "reference":
+            path, check_mapping = _origin(locks, work, archive, op, request_hash, row)
+            ingest._parents(path, locks)
+        else:
+            path = _managed(locks, work, row)
+            check_mapping = None
         source, size, check_source = _hold(locks, path, ("CONFLICT", "changed"))
-        if (size != row["size"]
-                or ingest._digest(source, size, cancelled, progress, "hash") != row["fingerprint"]):
+        if size != row["size"]:
             raise LibraryError("CONFLICT", "changed")
-        check_mapping()
+
+        if inspect:
+            from rl_inspection import describe
+            # describe owns the full digest and probes this same borrowed file.
+            result = describe(source, row["fingerprint"], cancelled, progress)
+        else:
+            if ingest._digest(source, size, cancelled, progress, "hash") != row["fingerprint"]:
+                raise LibraryError("CONFLICT", "changed")
+            result = None
+
+        if check_mapping is not None:
+            check_mapping()
         check_source()
         ingest._stop(cancelled)
-        yield
-        _location(locks, work, archive, op, row["fingerprint"])
-        ingest._parents(path, locks)
-        check_mapping()
+        yield result
+        if check_mapping is not None:
+            _location(locks, work, archive, op, row["fingerprint"])
+            ingest._parents(path, locks)
+            check_mapping()
+        else:
+            _managed(locks, work, row)
         check_source()
         ingest._stop(cancelled)
+
+
+def verified(work, archive, op, request_hash, row, cancelled, progress):
+    """Hold both files and their parents until the caller rechecks its revision."""
+    return _reading(work, archive, op, request_hash, row, cancelled, progress, inspect=False)
+
+
+def inspected(work, archive, op, request_hash, row, cancelled, progress):
+    """Lend the checked file only to the local media reader, never to the caller."""
+    return _reading(work, archive, op, request_hash, row, cancelled, progress, inspect=True)

@@ -63,7 +63,13 @@ internal static partial class DesktopProtocol
 
     internal static bool AllowedDuringRequest(string message, bool sourceRunning)
     {
-        if (!sourceRunning) return message == "library.cancel";
+        if (!sourceRunning)
+        {
+            // During prepare/import the controller can reject an early
+            // inspection with busy without consuming the active selection.
+            var source = SourceAction(message);
+            return message == "library.cancel" || (source != null && source.Operation == "inspect");
+        }
         // The source worker owns the pipe. Its controller can record a stop
         // or return busy to a page that's already timed out, never start I/O.
         return message == "library.pick" || message == "library.prev" || message == "library.next" ||

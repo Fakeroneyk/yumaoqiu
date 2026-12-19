@@ -142,7 +142,7 @@ button:disabled { cursor: default }
 #library:has(#catalog:not([hidden])) { min-height: 0 }
 #catalog { font-size: 14px; min-width: 0 }
 .columns, #recordings li {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, 13%) minmax(92px, 12%) minmax(50px, 9%) 96px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, 13%) minmax(92px, 12%) minmax(50px, 9%) 164px;
   align-items: center; column-gap: 16px; padding: 16px 26px;
 }
 .columns {
@@ -198,13 +198,15 @@ button:disabled { cursor: default }
 progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(--green) }
 #transferBytes { font-size: 13px; color: var(--green); font-weight: 600 }
 #transferBytes:empty { display: none }
-@media (max-width: 720px) {
+@media (max-width: 930px) {
   .columns { display: none }
   #recordings li { display: flex; flex-wrap: wrap; gap: 9px 14px; padding: 15px 18px }
   #recordings li:first-child { border: 0 }
   #recordings .file { width: 100%; gap: 11px }
   #recordings .film { width: 34px; height: 34px; padding: 7px }
   #recordings .method, .analysis, .filesize { font-size: 13px }
+}
+@media (max-width: 720px) {
   #pagination { padding: 12px 16px }
   #importPanel { flex-wrap: wrap; gap: 10px; padding: 14px 16px }
   .import-info { flex-basis: 100% }
@@ -260,10 +262,8 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
 #searchNote[data-error=true], #draftHint, #infoNote[data-error=true] { color: #914114; font-weight: 600 }
 #noMatches { padding: 42px 22px; text-align: center; border-top: 1px solid var(--line) }
 #noMatches strong { font-size: 18px }
-#recordings .infoButton {
-  color: var(--green); font-size: 13px; font-weight: 600; padding: 6px 11px; margin-left: 0;
-  justify-self: start;
-}
+#recordings .record-actions button { font-size: 13px; padding: 6px 11px; margin: 0 }
+#recordings .infoButton { color: var(--green) }
 #recordings .infoButton[data-draft=true] { color: #914114; background: #fff6ec; border-color: #ecc9ac }
 #recordings .infoButton:disabled { color: var(--muted) }
 .record-labels {
@@ -304,9 +304,8 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #catalogSearch, .search-line { padding-inline: 18px }
   .columns, #recordings li { padding-inline: 18px; column-gap: 10px }
 }
-@media (max-width: 720px) {
+@media (max-width: 930px) {
   .record-labels { width: 100%; order: 1; margin: 0 }
-  #recordings .infoButton { margin-left: auto }
   .search-line { border-bottom: 1px solid var(--line) }
 }
 @media (max-width: 480px) {
@@ -319,14 +318,14 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #infoDialog .panel-head, #infoDialog .panel-actions { padding-block: 8px }
 }
 
-/* Referenced originals */
+/* Source verification and read-only video inspection */
 #catalog:has(.sourceButton) :is(.columns,#recordings li) {
-  grid-template-columns: minmax(0,1fr) minmax(82px,12%) minmax(85px,11%) minmax(50px,8%) 176px;
+  grid-template-columns: minmax(0,1fr) minmax(82px,12%) minmax(85px,11%) minmax(50px,8%) 248px;
 }
 .reference-info { display: flex; flex-direction: column; align-items: flex-start; gap: 3px }
 .source-state { color: var(--muted); font-size: 13px; padding-left: 9px }
-.record-actions { display: flex; align-items: center; gap: 8px }
-#recordings .sourceButton { color: #33547b; padding: 6px 11px; margin: 0; font-size: 13px }
+.record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+#recordings .sourceButton { color: #33547b }
 #sourceDialog { width: min(490px,calc(100vw - 24px)) }
 #sourceDialog .panel-head .method { margin-left: auto }
 .source-card { padding: 10px 14px; background: var(--fog); border-radius: 10px; overflow-wrap: anywhere }
@@ -342,13 +341,24 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
 #sourceBytes { font-weight: 600; color: var(--green); font-size: 13px }
 #sourceDialog .panel-actions { justify-content: flex-end }
 #sourceDialog #sourceBack { margin-right: auto }
-#sourceVerify:hover, #sourceConfirm:hover { background: #00513c }
-@media (max-width: 720px) {
+#sourceVerify:hover, #sourceConfirm:hover, #inspectRetry:hover { background: #00513c }
+#sourceDialog #inspectScope { margin-top: 12px; font-size: 13px }
+#inspectScope strong { color: var(--ink) }
+#inspectResult {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 16px;
+  margin: 9px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
+}
+#inspectResult dt { font-size: 13px; color: var(--muted) }
+#inspectResult dd { font-weight: 600; margin: 0; overflow-wrap: anywhere }
+#inspectResult .duration { grid-column: 1 / -1; padding-bottom: 10px; border-bottom: 1px solid var(--line) }
+#inspectDuration { color: var(--green); font-size: clamp(20px,5vw,28px); line-height: 1.35 }
+@media (max-width: 930px) {
   .reference-info { flex-direction: row; align-items: center }
   .source-state { padding-left: 2px }
   #recordings .record-actions { margin-left: auto }
 }
 @media (max-width: 420px) {
+  #inspectResult { padding: 10px; font-size: 14px; gap: 6px 10px }
   #sourceDialog .panel-actions { padding-inline: 12px; gap: 6px }
   #sourceDialog .panel-actions button { padding-inline: 8px }
 }

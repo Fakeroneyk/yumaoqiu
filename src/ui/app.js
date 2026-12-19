@@ -338,8 +338,31 @@
       send(delta < 0 ? 'library.prev' : 'library.next')
     }
 
-    // Keep locate separate from the explicit relink. A stop reuses the active
-    // sequence, including the interval between choosing and confirming a file.
+    // Display milliseconds never identify a source frame. Do not wrap at 24 hours.
+    function durationText(ms) {
+      if (ms === 0) return '不足 1 毫秒'
+      const pad = n => String(n).padStart(2,'0')
+      const seconds = Math.floor(ms / 1000)
+      const minutes = Math.floor(seconds / 60)
+      return [Math.floor(minutes / 60), minutes % 60, seconds % 60].map(pad).join(':') +
+        '.' + String(ms % 1000).padStart(3,'0')
+    }
+
+    function validInspection(data, row) {
+      const {width,height,rotation,frames,stream} = data
+      const dimension = n => nonnegative(n) && n >= 1 && n <= 8192
+      return matches(data,['type','seq','state','fingerprint','mode','recordings','rev',
+        'codec','width','height','rotation','frames','stream','durationMs']) &&
+        data.state === 'inspected' && data.mode === row.mode && data.fingerprint === row.fingerprint &&
+        data.recordings === previous.recordings && data.rev === previous.rev && data.rev < 1e12 &&
+        ['h264','hevc'].includes(data.codec) && dimension(width) && dimension(height) &&
+        width * height <= 8192 * 4320 && ['0','90','180','270','unknown'].includes(rotation) &&
+        nonnegative(frames) && frames >= 1 && frames <= 20000000 &&
+        nonnegative(stream) && stream <= 31 && nonnegative(data.durationMs)
+    }
+
+    // Keep playback metadata separate from an original-file verification or
+    // a relink. Only one of these can hold the current row at a time.
     function sourceTools(nextSequence, invalidate, relinked) {
       const box = get('sourceDialog')
       const back = get('sourceBack')
@@ -349,6 +372,8 @@
       const stop = get('sourceStop')
       const report = get('sourceReport')
       const meter = get('sourceProgress')
+      const result = get('inspectResult')
+      const retry = get('inspectRetry')
       const guidance = {
         origin:'本机位置记录不可用', missing:'找不到原片', changed:'文件内容或大小不一致',
         denied:'无法访问文件', busy:'文件或档案正忙', stale:'档案已有更新',
@@ -357,6 +382,10 @@
         space:'磁盘空间不足', partial:'未能完整读出原片'
       }
       const stages = {...phases,hash:'正在核对内容指纹',commit:'正在保存关联'}
+      const cancelLabels = {
+        inspect:'取消检查', verify:'取消核对', relink:'取消关联',
+        locate:'取消选片', selected:'取消选择', stopping:'正在取消'
+      }
       let card = null
       let task = null
       let timer
@@ -376,9 +405,10 @@
       function actions(phase) {
         const ready = phase === 'ready'
         const selected = phase === 'selected'
-        back.hidden = !ready && phase !== 'stale'
-        verify.hidden = !ready
-        locate.hidden = !ready || previous.readOnly
+        back.hidden = !ready && phase !== 'stale' && phase !== 'inspected'
+        retry.hidden = !ready || !card.inspect
+        verify.hidden = !ready || card.inspect
+        locate.hidden = verify.hidden || previous.readOnly
         confirm.hidden = !selected
         get('sourceChoice').hidden = !selected && phase !== 'relink'
         if (get('sourceChoice').hidden) {
@@ -386,9 +416,8 @@
         }
         stop.hidden = !back.hidden
         stop.disabled = phase === 'stopping'
-        stop.textContent = selected ? '取消选择' : phase === 'verify' ? '取消核对' :
-          phase === 'relink' ? '取消关联' : phase === 'stopping' ? '正在取消' : '取消选片'
-        get('sourceTransfer').hidden = !['verify','relink'].includes(phase)
+        stop.textContent = cancelLabels[phase] || ''
+        get('sourceTransfer').hidden = !['verify','relink','inspect'].includes(phase)
         meter.removeAttribute('value')
         get('sourceBytes').textContent = ''
         box.querySelector('.panel-body').scrollTop = 0
@@ -398,19 +427,27 @@
         }
       }
 
-      function open(row, index, button, grant) {
-        if (!grant || row.mode !== 'reference') return
-        card = {row,index,button,grant}
+      function open(row, index, button, grant, inspect) {
+        if (!grant || !inspect && row.mode !== 'reference') return
+        card = {row,index,button,grant,inspect}
         controls('source')
-        panel.hidden = true
+        if (!inspect) panel.hidden = true
+        get('sourceTitle').textContent = inspect ? '拍摄检查' : '核对原片'
+        get('sourceMode').textContent = modeText(row.mode)
+        get('sourceMode').className = 'method ' + row.mode
+        get('inspectScope').hidden = !inspect
+        if (inspect) box.setAttribute('aria-describedby','inspectScope')
+        else box.removeAttribute('aria-describedby')
+        meter.setAttribute('aria-label',inspect ? '主视频读取进度' : '核验进度')
         get('sourceFile').open = false
         get('sourceName').textContent = row.name
         get('sourceSize').textContent = bytes(row.size)
         get('sourceDigest').textContent = 'SHA-256  ' + row.fingerprint.slice(0,6) + '…' + row.fingerprint.slice(-6)
-        show('核对文件内容', '检查原位置的录像是否与导入时一致。' +
+        if (!inspect) show('核对文件内容', '检查原位置的录像是否与导入时一致。' +
           (previous.readOnly ? '本窗口只读，不能修改关联。' : '原片移动后，可重新关联同一段录像。'))
         actions('ready')
         box.showModal()
+        if (inspect) send('inspect')
       }
 
       function reset() {
@@ -418,16 +455,57 @@
         card = task = null
         if (box.open) {
           box.close()
+          show('','')
+          result.hidden = true
+          for (const field of result.querySelectorAll('dd')) field.textContent = ''
           get('sourceCandidate').textContent = get('sourceCandidateSize').textContent = ''
           get('sourceDigest').textContent = get('sourceName').textContent = get('sourceSize').textContent = ''
         }
       }
 
-      function finish(reason) {
+      function inspected(data) {
+        const {width,height,rotation} = data
+        const swap = rotation === '90' || rotation === '270'
+        const unknown = rotation === 'unknown'
+        get('inspectDuration').textContent = durationText(data.durationMs)
+        get('inspectCodec').textContent = data.codec === 'hevc' ? 'HEVC' : 'H.264'
+        get('inspectFrames').textContent = String(data.frames)
+        get('inspectSizeLabel').textContent = unknown ? '编码尺寸' : '显示尺寸'
+        get('inspectSize').textContent = (swap ? [height,width] : [width,height]).join(' × ')
+        get('inspectRotation').textContent = unknown ? '方向待核' :
+          rotation === '0' ? '无旋转（0°）' : '逆时针 ' + rotation + '°'
+        result.hidden = false
+        show('已读取主视频','仅显示本次读取结果，关闭后清除。','ok')
+        actions('inspected')
+      }
+
+      function inspectionError(reason, stale) {
+        if (reason === 'cancelled') {
+          show('已取消','录像和资料均保留。')
+        } else {
+          const messages = {
+            format:'无法核实主视频或帧时间，请检查录像是否完整。',
+            tool:hints.tool, busy:'文件或档案正忙，请稍后重试。', denied:'请检查本机文件和档案的读取权限。'
+          }
+          let message = messages[reason] || guidance[reason] || '请检查录像后重试。'
+          if (stale) message += '。请关闭并刷新录像库后重试。'
+          else if (['missing','changed','origin'].includes(reason)) {
+            if (card.row.mode === 'reference') mark('待核对','error')
+            message = card.row.mode === 'managed' ? '托管副本缺失或内容不一致，请检查本机档案。' :
+              message + '。请' + (previous.readOnly ? '在可写窗口' : '') + '核对原片，必要时重新关联。'
+          }
+          show('无法确认主视频时长',message,'error')
+        }
+        actions(stale ? 'stale' : 'ready')
+      }
+
+      function finish(reason, data) {
         clearTimeout(timer)
         task = null
-        const stale = ['malformed','archive','stale','conflict','timeout'].includes(reason)
+        const stale = ['malformed','archive','stale','conflict','timeout'].includes(reason) ||
+          card.inspect && reason === 'expired'
         if (stale) invalidate()
+        if (card.inspect) return reason === 'inspected' ? inspected(data) : inspectionError(reason, stale)
         if (reason === 'verified') {
           mark('本次一致','ok')
           show('本次核对一致','原片内容与导入时相同。此结果仅代表本次检查。','ok')
@@ -463,7 +541,9 @@
         }
         task.stopping = true
         task.problem = reason
-        show(reason ? '等待核实结果' : '正在取消','正在等待本机确认，请稍候。')
+        const status = reason === 'timeout' && card.inspect ? '读取超时，正在取消' :
+          reason ? '等待核实结果' : '正在取消'
+        show(status,'正在等待本机确认，请稍候。')
         actions('stopping')
         arm()
         try { bridge.postMessage('library.stop:' + task.id) }
@@ -471,17 +551,20 @@
       }
 
       function send(op) {
-        if (!card || stage !== 'source' || !card.grant || verify.hidden && op !== 'relink' ||
-            previous.readOnly && op !== 'verify') return
+        if (!card || stage !== 'source' || !card.grant || card.inspect !== (op === 'inspect')) return
+        if (op === 'inspect' ? retry.hidden : verify.hidden && op !== 'relink') return
+        if (previous.readOnly && !['inspect','verify'].includes(op)) return
         if (op === 'relink' ? !task?.selected || task.stopping : task) return
         const id = nextSequence()
         if (!id) return task ? abort('malformed') : finish('malformed')
         const binding = op === 'relink' ? task.id : card.grant + ':' + card.index
         task = {op,id}
-        mark('未核对')
+        // BUG-163: a prior positive badge may no longer be true on a fresh read.
+        if (card.row.mode === 'reference') mark('未核对')
         if (op === 'locate') show('请选择本机原片','在文件选择器中选取移动后的录像。')
         else {
-          show(op === 'verify' ? '正在核对原片' : '正在核验所选文件','请稍候…')
+          if (card.inspect) show('正在读取主视频','将核对录像内容并读取帧时间，请稍候…')
+          else show(op === 'verify' ? '正在核对原片' : '正在核验所选文件','请稍候…')
           arm()
         }
         actions(op)
@@ -495,12 +578,14 @@
             !nonnegative(done) || !nonnegative(total) || done > total ||
             !['waiting','hash','probe','retry','commit'].includes(phase) ||
             (task.op === 'verify' && !['waiting','hash'].includes(phase)) ||
+            (task.op === 'inspect' && !['waiting','hash','probe'].includes(phase)) ||
             (phase === 'hash' ? total !== card.row.size : total !== 0)) return abort('malformed')
         if (task.stopping) return
         arm()
         if (task.phase !== phase) {
           task.phase = phase
-          show(stages[phase],phase === 'hash' ? '完整读完并核对内容后才会确认。' : '请稍候…')
+          if (card.inspect && phase === 'probe') show('正在读取主视频时长','正在核对帧时间和显示方向。')
+          else show(stages[phase],phase === 'hash' ? '完整读完并核对内容后才会确认。' : '请稍候…')
         }
         if (total) {
           meter.max = total
@@ -517,8 +602,9 @@
         const row = card.row
         if (data.state === 'cancelled' && matches(data,['type','seq','state']))
           return finish(task.problem || 'cancelled')
+        const allowOrigin = row.mode === 'reference' && ['inspect','verify'].includes(task.op)
         if (data.state === 'failed' && matches(data,['type','seq','state','hint']) &&
-            typeof data.hint === 'string' && (data.hint === 'origin' || Object.hasOwn(hints,data.hint)))
+            typeof data.hint === 'string' && (allowOrigin && data.hint === 'origin' || Object.hasOwn(hints,data.hint)))
           return finish(task.problem || data.hint)
         if (task.op === 'locate') {
           if (task.stopping) return
@@ -534,6 +620,12 @@
           return
         }
         if (data.state === 'running') return progressOf(data)
+        if (task.op === 'inspect') {
+          // A late completion must never publish a result after Stop, even if
+          // the host had already finished reading when the user cancelled.
+          if (task.stopping) return finish(task.problem || 'cancelled')
+          return finish(validInspection(data,row) ? 'inspected' : 'malformed',data)
+        }
         const writing = task.op === 'relink'
         if (!matches(data,['type','seq','state','fingerprint','rev','recordings']) ||
             data.state !== (writing ? 'relinked' : 'verified') || data.fingerprint !== row.fingerprint ||
@@ -556,6 +648,7 @@
       }
 
       verify.addEventListener('click',()=>send('verify'))
+      retry.addEventListener('click',()=>send('inspect'))
       locate.addEventListener('click',()=>send('locate'))
       confirm.addEventListener('click',()=>send('relink'))
       stop.addEventListener('click',()=>abort())
@@ -633,7 +726,7 @@
       function lock(state) {
         if (state === 'picking') grant = 0
         const blocked = state !== 'idle'
-        for (const el of [...filters, submit, clear, ...records.querySelectorAll('.infoButton,.sourceButton')]) {
+        for (const el of [...filters, submit, clear, ...records.querySelectorAll('.record-actions button')]) {
           el.disabled = blocked
         }
       }
@@ -656,26 +749,32 @@
           if (grant) openEditor(row,index,button)
           else find(view?.filters ?? blank,offset,{row,index})
         })
+        const actions = span('','record-actions')
+        function addAction(kind,label) {
+          const access = document.createElement('button')
+          access.type = 'button'
+          access.className = kind + 'Button secondary'
+          access.setAttribute('aria-haspopup','dialog')
+          access.textContent = label
+          access.setAttribute('aria-label',label + ' · ' + row.name)
+          access.setAttribute('aria-description',modeText(row.mode) + ' · ' + item.querySelector('.digest').textContent)
+          access.addEventListener('click',()=>{
+            if (stage !== 'idle' || !records.contains(access)) return
+            if (grant) source.open(row,index,access,grant,kind === 'inspect')
+            else find(view?.filters ?? blank,offset,{row,index,source:kind})
+          })
+          actions.append(access)
+        }
+        actions.append(button)
+        addAction('inspect','拍摄检查')
         if (row.mode === 'reference') {
           const choice = span('','reference-info')
           const method = item.querySelector('.method')
           method.replaceWith(choice)
           choice.append(method,span('未核对','source-state'))
-          const actions = span('','record-actions')
-          const access = document.createElement('button')
-          access.type = 'button'
-          access.className = 'sourceButton secondary'
-          access.setAttribute('aria-haspopup','dialog')
-          access.textContent = '核对原片'
-          access.setAttribute('aria-label','核对原片 · ' + row.name)
-          access.addEventListener('click',()=>{
-            if (stage !== 'idle' || !records.contains(access)) return
-            if (grant) source.open(row,index,access,grant)
-            else find(view?.filters ?? blank,offset,{row,index,source:true})
-          })
-          actions.append(button,access)
-          item.append(actions)
-        } else item.append(button)
+          addAction('source','核对原片')
+        }
+        item.append(actions)
         if (!row.labels) return
         const labels = span('','record-labels')
         keys.forEach((key,i)=>{
@@ -744,7 +843,8 @@
         if (wanted.open) {
           const index = wanted.open.index
           const line = records.children[index]
-          if (wanted.open.source) source.open(data.rows[index],index,line.querySelector('.sourceButton'),grant)
+          const kind = wanted.open.source
+          if (kind) source.open(data.rows[index],index,line.querySelector('.'+kind+'Button'),grant,kind === 'inspect')
           else openEditor(data.rows[index],index,line.querySelector('.infoButton'))
         } else if (wanted.linked) {
           reveal(note)
@@ -798,7 +898,7 @@
       function find(labels, page, open = null, saved = '', linked = false) {
         grant = 0
         controls('finding')
-        panel.hidden = true
+        if (open?.source !== 'inspect') panel.hidden = true
         announce(note,linked ? '已重新关联原片，正在更新列表…' : saved ? '已保存，正在更新列表…' : '正在查找…')
         transmit('library.find:' + (++sequence) + ':' + page + ':' + encode(labels),
           {filters:labels,offset:page,open,saved,linked})

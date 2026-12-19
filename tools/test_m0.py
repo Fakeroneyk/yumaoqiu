@@ -25,7 +25,8 @@ def sha(p):
 
 def sources():
     return {f.relative_to(ROOT).as_posix():sha(f)
-            for parent in ('src','build-support') for f in sorted((ROOT/parent).rglob('*'))
+            for parent in ('src','build-support','components/rl_timeline')
+            for f in sorted((ROOT/parent).rglob('*'))
             if f.is_file() and '__pycache__' not in f.parts}
 
 
@@ -36,6 +37,7 @@ def scripts():
         paths.extend((ROOT/'tests'/name).glob('*'))
     paths.extend(p for p in (ROOT/'tests/catalog').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     paths.extend(p for p in (ROOT/'tests/relink').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
+    paths.extend(p for p in (ROOT/'tests/inspection').rglob('*') if p.suffix in ('.py','.cs','.cjs'))
     return {p.relative_to(ROOT).as_posix():sha(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -123,6 +125,17 @@ def main():
     ])
     if flags.desktop:
         checks.append(('relink-window', [*ISOLATED,'-W','error','tests/relink/window.py'],{}))
+    checks.extend([
+        ('inspection-syntax', ['node','--check','tests/inspection/ui/browser.cjs'],{}),
+        ('inspection-inputs', [*ISOLATED,'-W','error','tests/inspection/test_inputs.py'],{}),
+        ('inspection-media', [*ISOLATED,'-W','error','tests/inspection/test_media.py'],{}),
+        ('inspection-session', [*ISOLATED,'-W','error','tests/inspection/test_session.py'],{}),
+        ('inspection-host', [*ISOLATED,'-W','error','tests/inspection/host/check.py'],{}),
+        ('inspection-ui', ['node','tests/inspection/ui/browser.cjs'],{}),
+        ('inspection-pipe', [*ISOLATED,'-W','error','tests/inspection/wire.py','--packaged'],{})
+    ])
+    if flags.desktop:
+        checks.append(('inspection-window', [*ISOLATED,'-W','error','tests/inspection/window.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

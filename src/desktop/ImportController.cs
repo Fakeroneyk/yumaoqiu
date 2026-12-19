@@ -339,6 +339,7 @@ internal sealed class ImportController
         LibraryRow target;
         string body;
         bool write = command.Operation == "relink";
+        bool inspect = command.Operation == "inspect";
         if (write || command.Operation == "stop")
         {
             int selected = write ? command.ParentSequence : command.Sequence;
@@ -364,7 +365,7 @@ internal sealed class ImportController
                 return;
             }
             target = boundPage.Rows[command.Index];
-            if (target.Mode != "reference" || (command.Operation == "locate" && archive.ReadOnly))
+            if ((!inspect && target.Mode != "reference") || (command.Operation == "locate" && archive.ReadOnly))
             {
                 SourceFailure(command, "denied");
                 return;
@@ -376,23 +377,39 @@ internal sealed class ImportController
         string id = NewId();
         var r = await Call(command.Operation, id, body);
         r = await MonitorJob(id, r, command, target);
-        if (r.State == "failed") { SourceFailure(command, r.Hint); return; }
+        if (r.State == "failed")
+        {
+            if (inspect && r.Hint == "stale") boundPage = null;
+            SourceFailure(command, r.Hint);
+            return;
+        }
         if (r.State == "cancelled")
         {
             if (r.Revision != archive.Revision) throw new InvalidDataException();
             SourceNotice(command, "cancelled");
             return;
         }
-        if (r.State != (write ? "relinked" : "verified") || r.Mode != "reference" ||
+        string expected = inspect ? "inspected" : write ? "relinked" : "verified";
+        if (r.State != expected || r.Mode != target.Mode ||
             r.Fingerprint != target.Fingerprint || r.Count != archive.RecordingCount ||
             r.Revision != archive.Revision + (write ? 1 : 0)) throw new InvalidDataException();
+        // A read has no durable outcome to report after the user stopped it.
+        // Still validate the late terminal reply before releasing the pipe.
+        if (inspect && cancel) { SourceNotice(command, "cancelled"); return; }
         if (write)
         {
             archive.Revision = r.Revision;
             boundPage = null;
         }
         SourceNotice(command, r.State, ",\"fingerprint\":\"" + r.Fingerprint + "\",\"rev\":" +
-            N(r.Revision) + ",\"recordings\":" + N(r.Count));
+            N(r.Revision) + ",\"recordings\":" + N(r.Count) + (inspect ? InspectionFields(r) : ""));
+    }
+
+    static string InspectionFields(LibraryReply r)
+    {
+        return ",\"mode\":\"" + r.Mode + "\",\"codec\":\"" + r.Codec + "\",\"width\":" + N(r.Width) +
+            ",\"height\":" + N(r.Height) + ",\"rotation\":\"" + r.Rotation + "\",\"frames\":" + N(r.Frames) +
+            ",\"stream\":" + N(r.Stream) + ",\"durationMs\":" + N(r.DurationMs);
     }
 
     async Task<LibraryReply> MonitorJob(string id, LibraryReply r, SourceCommand source = null, LibraryRow target = null)
@@ -415,7 +432,8 @@ internal sealed class ImportController
             requested |= stopping;
             r = await Call(stopping ? "cancel" : "progress", NewId(), "{\"operation\":\"" + id + "\"}");
         }
-        if (r.Hint == "origin" && (source == null || source.Operation != "verify")) throw new InvalidDataException();
+        if (r.Hint == "origin" && (source == null || target.Mode != "reference" ||
+            (source.Operation != "verify" && source.Operation != "inspect"))) throw new InvalidDataException();
         return r;
     }
 

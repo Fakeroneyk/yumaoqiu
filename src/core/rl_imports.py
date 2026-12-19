@@ -30,6 +30,7 @@ _FIELDS = {
     "library.locate": {"path", "fingerprint"},
     "library.relink": {"selection", "fingerprint"},
     "library.verify": {"fingerprint"},
+    "library.inspect": {"fingerprint"},
     "library.import": {"selection", "mode", "player"},
     "library.query": {"offset"},
     "library.annotate": {"fingerprint", "version", "labels"},
@@ -60,7 +61,7 @@ def parse(raw):
     _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
              and (body.keys() == _FIELDS[op] or
                   (op == "library.query" and body.keys() == {"offset", "filters"})))
-    if op in ("library.locate", "library.relink", "library.verify"):
+    if op in ("library.locate", "library.relink", "library.verify", "library.inspect"):
         _require(type(body["fingerprint"]) is str and re.fullmatch("[a-f0-9]{64}", body["fingerprint"]))
     if op in ("library.prepare", "library.locate"):
         value = body["path"]
@@ -69,7 +70,7 @@ def parse(raw):
         _require(base64.b64encode(path.encode()).decode() == value
                  and re.match(r"^[a-zA-Z]:\\", path) and not any(ord(c) < 32 for c in path))
         body["path"] = path
-    elif op == "library.verify":
+    elif op in ("library.verify", "library.inspect"):
         pass
     elif op == "library.relink":
         _require(_identifier(body["selection"]) and body["selection"] != obj["id"])
@@ -232,12 +233,13 @@ class ImportSession:
             return saved
 
         try:
-            if task["op"] == "library.verify":
-                item = self.archive.library_verify(task["archive"], rev, task["body"]["fingerprint"],
-                                                   self.stop.is_set, self._progress)
+            if task["op"] in ("library.verify", "library.inspect"):
+                inspecting = task["op"] == "library.inspect"
+                read = self.archive.library_inspect if inspecting else self.archive.library_verify
+                item = read(task["archive"], rev, task["body"]["fingerprint"], self.stop.is_set, self._progress)
                 if self.stop.is_set():
                     raise _Cancelled
-                answer = _ok(key, rev, dict(item, state="verified"))
+                answer = _ok(key, rev, dict(item, state="inspected" if inspecting else "verified"))
             else:
                 transfer = self.ingest
                 if transfer is None:
@@ -346,6 +348,12 @@ class ImportSession:
         if self.busy:
             return error(key, "BUSY")
         try:
+            if op == "library.inspect":
+                # status() may perform synchronous archive recovery. Inspect
+                # validates the archive and revision in a read-only worker.
+                if self.grant is not None:
+                    return error(key, "BUSY")
+                return self._start(req, None, None)
             if op in ("library.prepare", "library.locate"):
                 self.grant = None
             rev, status = self.archive.status()
@@ -410,11 +418,15 @@ class ImportSession:
         self.terminal = None
         self.stop = Event()
         self._progress("waiting", 0, 0)
+        initial = self.last
         self.worker = Thread(target=self._run, args=(selection, request_hash))
         try:
             self.worker.start()
         except RuntimeError:
             self.worker = self.job = None
             return error(key, "UNAVAILABLE")
+        if req["op"] == "library.inspect":
+            # Publish the initial ID even if the worker finished immediately.
+            return initial
         return self._poll(dict(op="library.progress", archive=req["archive"], rev=req["rev"],
                                id=key, body=dict(operation=key)))

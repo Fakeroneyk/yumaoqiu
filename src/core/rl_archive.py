@@ -151,8 +151,13 @@ class Archive:
         with ExitStack() as pins:
             return self._replay(pins)
 
-    def _replay(self, pins):
+    def _replay(self, pins, *, inspection_cancelled=None):
         _require(not self._closed)
+        # Inspection reads only an already-open, fully receipted archive.
+        # Normal status/refresh owns initialization and crash recovery.
+        if inspection_cancelled is not None:
+            check_cancel(inspection_cancelled)
+            _require(self._writer is not None)
         if self._writer is None:
             self._open()
         protect = pins.enter_context(_history())
@@ -173,12 +178,16 @@ class Archive:
             # Another process can advance the revision during the two listings.
             commits = _names(root / "commits")
         _require(commits and len(commits) - len(receipts) in (0, 1))
+        if inspection_cancelled is not None:
+            _require(len(commits) == len(receipts))
         if self._last:
             old_rev, _ = self._last
             _require(len(commits) > old_rev)
         catalog = Catalog(root, editable_labels=editable)
         count = 0
         for rev, name in enumerate(commits):
+            if inspection_cancelled is not None:
+                check_cancel(inspection_cancelled)
             row, digest = _read_json(protect(root / "commits" / name))
             count = _check_revision(row, archive, rev, parent, catalog, count,
                                     verify_copy=rev >= len(receipts), protect=protect)
@@ -198,9 +207,10 @@ class Archive:
         self._last = rev, digest
         return rev, {"archive": archive, "readOnly": not self._writer, "recordings": count}, catalog
 
-    def _current(self, archive):
+    def _current(self, archive, *, inspection_cancelled=None):
         argument(valid_id(archive))
-        rev, info, catalog = self._scan()
+        with ExitStack() as pins:
+            rev, info, catalog = self._replay(pins, inspection_cancelled=inspection_cancelled)
         if archive != info["archive"]:
             raise LibraryError("DENIED", "denied")
         # M0 never published recordings. Synthetic legacy snapshots may have a
@@ -267,6 +277,31 @@ class Archive:
                 raise LibraryError("STALE", "stale")
             check_cancel(cancelled)
             return dict(fingerprint=fingerprint, mode="reference", recordings=len(catalog.rows))
+
+    @checked
+    def library_inspect(self, archive, rev, fingerprint, cancelled, progress):
+        from rl_sources import inspected
+        argument(callable(cancelled) and callable(progress) and valid_hash(fingerprint)
+                 and type(rev) is int and 0 <= rev < 10**12)
+        check_cancel(cancelled)
+        current, catalog = self._current(archive, inspection_cancelled=cancelled)
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        op, request, row = catalog.recording(fingerprint)
+        with inspected(self._root.parent, archive, op, request, row, cancelled, progress) as facts:
+            current, catalog = self._current(archive, inspection_cancelled=cancelled)
+            if current != rev or catalog.recording(fingerprint) != (op, request, row):
+                raise LibraryError("STALE", "stale")
+            _require(type(facts) is dict and facts.keys() ==
+                     {"codec", "width", "height", "rotation", "frames", "stream", "durationMs"})
+            _require(facts["codec"] in ("h264", "hevc") and facts["rotation"] in
+                     ("0", "90", "180", "270", "unknown"))
+            for field, low, high in (("width", 1, 8192), ("height", 1, 8192), ("frames", 1, 20000000),
+                                     ("stream", 0, 31), ("durationMs", 0, 9007199254740991)):
+                _require(type(facts[field]) is int and low <= facts[field] <= high)
+            _require(facts["width"] * facts["height"] <= 8192 * 4320)
+            check_cancel(cancelled)
+            return dict(facts, fingerprint=fingerprint, mode=row["mode"], recordings=len(catalog.rows))
 
     @checked
     def library_relink(self, archive, rev, op, selection, fingerprint, item, cancelled):

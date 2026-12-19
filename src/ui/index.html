@@ -140,9 +140,9 @@
           <dialog id="sourceDialog" aria-labelledby="sourceTitle">
             <div class="panel-head">
               <h2 id="sourceTitle">核对原片</h2>
-              <span class="method reference">仅引用</span>
+              <span id="sourceMode" class="method reference">仅引用</span>
             </div>
-            <div class="panel-body" role="region" aria-label="原片与当前状态" tabindex="0" autofocus>
+            <div class="panel-body" role="region" aria-label="录像与当前状态" tabindex="0" autofocus>
               <div class="source-card">
                 <div class="source-meta"><span>原记录</span><span id="sourceSize"></span></div>
                 <details id="sourceFile">
@@ -156,8 +156,16 @@
                   <summary title="展开或收起所选名称"><strong id="sourceCandidate"></strong></summary>
                 </details>
               </div>
+              <p id="inspectScope" hidden><strong>拍摄质量尚未检查。</strong>暂不支持预览或分析。</p>
               <div id="sourceReport" role="status" aria-atomic="true" tabindex="-1">
                 <strong id="sourceStatus"></strong>
+                <dl id="inspectResult" hidden>
+                  <div class="duration"><dt>主视频时长</dt><dd id="inspectDuration"></dd></div>
+                  <div><dt>编码</dt><dd id="inspectCodec"></dd></div>
+                  <div><dt>帧数</dt><dd id="inspectFrames"></dd></div>
+                  <div><dt id="inspectSizeLabel">显示尺寸</dt><dd id="inspectSize"></dd></div>
+                  <div><dt>显示方向</dt><dd id="inspectRotation"></dd></div>
+                </dl>
                 <p id="sourceNote"></p>
               </div>
               <div id="sourceTransfer" hidden>
@@ -167,6 +175,7 @@
             </div>
             <div class="panel-actions">
               <button type="button" id="sourceBack" class="secondary">关闭</button>
+              <button type="button" id="inspectRetry" hidden>重新检查</button>
               <button type="button" id="sourceLocate" class="secondary">重新关联</button>
               <button type="button" id="sourceVerify">核对原片</button>
               <button type="button" id="sourceStop" class="secondary" hidden>取消核对</button>

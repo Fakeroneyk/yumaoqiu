@@ -330,14 +330,18 @@ class Catalog:
                       recordings=len(self.rows))
         self.operations[op] = (request, state["rev"], result)
 
-    def reference(self, fingerprint):
+    def recording(self, fingerprint):
         if fingerprint not in self.rows:
             raise LibraryError("MISSING", "missing")
         row = self.rows[fingerprint]
-        if row["mode"] != "reference":
-            raise LibraryError("DENIED", "denied")
         op, request = self.locations[fingerprint]
         return op, request, row.copy()
+
+    def reference(self, fingerprint):
+        entry = self.recording(fingerprint)
+        if entry[2]["mode"] != "reference":
+            raise LibraryError("DENIED", "denied")
+        return entry
 
     def apply_annotation(self, state, protect):
         require(self.editable_labels and state.keys() == {

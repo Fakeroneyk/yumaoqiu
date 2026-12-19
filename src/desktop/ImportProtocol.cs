@@ -17,6 +17,8 @@ internal sealed class LibraryReply : LibraryRow
     internal string Hint = "", State = "", Phase = "";
     internal long Free, CopyBytes, Done, Total, Revision;
     internal int Count, Offset, Matched;
+    internal string Codec = "", Rotation = "";
+    internal long Width, Height, Frames, Stream, DurationMs;
     internal readonly List<LibraryRow> Rows = new List<LibraryRow>();
 }
 
@@ -114,7 +116,7 @@ internal static partial class DesktopProtocol
         int length;
         switch (parts[0])
         {
-            case "library.verify": case "library.locate": length = 4; break;
+            case "library.inspect": case "library.verify": case "library.locate": length = 4; break;
             case "library.relink": length = 3; break;
             case "library.stop": length = 2; break;
             default: return null;
@@ -177,7 +179,9 @@ internal static partial class DesktopProtocol
         if (op == "find") op = "query";
         if (!status.Ok || !Regex.IsMatch(status.ArchiveId, @"\A[0-9a-f]{32}\z") ||
             !Regex.IsMatch(id, @"\A[0-9a-f]{32}\z") ||
-            !Regex.IsMatch(op, @"\A(prepare|query|annotate|import|progress|cancel|verify|locate|relink)\z") ||
+            !Regex.IsMatch(op, @"\A(prepare|query|annotate|import|progress|cancel|inspect|verify|locate|relink)\z") ||
+            (op == "inspect" && (status.Revision > MaxRevision ||
+                !Regex.IsMatch(body, @"\A\{""fingerprint"":""[0-9a-f]{64}""\}\z"))) ||
             !Regex.IsMatch(body, @"\A\{[\x20-\x7e]*\}\z"))
             throw new InvalidDataException();
         string text = "{\"v\":1,\"op\":\"library." + op + "\",\"id\":\"" + id +
@@ -232,7 +236,8 @@ internal static partial class DesktopProtocol
     internal static bool SourceProgress(LibraryReply reply, string op)
     {
         if (reply.Phase == "hash") return reply.Total > 0;
-        return reply.Total == 0 && (reply.Phase == "waiting" ||
+        return reply.Total == 0 && reply.Done == 0 && (reply.Phase == "waiting" ||
+            (op == "inspect" && reply.Phase == "probe") ||
             (op == "relink" && (reply.Phase == "probe" || reply.Phase == "retry" || reply.Phase == "commit")));
     }
 
@@ -342,7 +347,9 @@ internal static partial class DesktopProtocol
             {
                 switch (key)
                 {
-                    case "state": reply.State = Choice("running","added","duplicate","cancelled","verified","relinked"); break;
+                    case "state":
+                        reply.State = Choice("running","added","duplicate","cancelled","verified","relinked","inspected");
+                        break;
                     case "phase":
                         reply.Phase = Choice("waiting","probe","copy","hash","verify","retry","commit");
                         break;
@@ -355,10 +362,17 @@ internal static partial class DesktopProtocol
                     case "rows": Rows(reply, op == "find"); break;
                     case "matched": reply.Matched = (int)Number(Int32.MaxValue); break;
                     case "version": reply.Version = Number(MaxRevision); break;
+                    case "codec": reply.Codec = Choice("h264", "hevc"); break;
+                    case "width": reply.Width = Number(8192); break;
+                    case "height": reply.Height = Number(8192); break;
+                    case "rotation": reply.Rotation = Choice("0", "90", "180", "270", "unknown"); break;
+                    case "frames": reply.Frames = Number(20000000); break;
+                    case "stream": reply.Stream = Number(31); break;
+                    case "durationMs": reply.DurationMs = Number(MaxSafe); break;
                     default: RowField(reply, key); break;
                 }
             });
-            bool valid;
+            bool valid, poll = op == "progress" || op == "cancel";
             if (op == "prepare" || op == "locate")
                 valid = keys.SetEquals(new[] { "name", "size", "free", "copyBytes" }) &&
                     (op == "locate" ? reply.CopyBytes == 0 : reply.CopyBytes <= reply.Size);
@@ -373,16 +387,23 @@ internal static partial class DesktopProtocol
             else if (op == "annotate")
                 valid = keys.SetEquals(new[] { "recordings", "fingerprint", "version" }) &&
                     reply.Count > 0 && reply.Version > 0;
-            else if (op != "import" && op != "verify" && op != "relink" && op != "progress" && op != "cancel")
+            else if (op != "import" && op != "verify" && op != "relink" && op != "inspect" && !poll)
                 valid = false;
             else if (reply.State == "running")
                 valid = keys.SetEquals(new[] { "state", "phase", "done", "total" }) && reply.Done <= reply.Total
-                    && (op != "verify" && op != "relink" || SourceProgress(reply, op));
+                    && (op == "import" || poll || SourceProgress(reply, op));
+            // Inspection always starts a new read. Only polls can finish it.
+            else if (op == "inspect")
+                valid = false;
+            else if (reply.State == "inspected")
+                valid = poll && keys.SetEquals(new[] { "state", "mode", "fingerprint", "recordings",
+                    "codec", "width", "height", "rotation", "frames", "stream", "durationMs" }) &&
+                    reply.Count > 0 && reply.Width > 0 && reply.Height > 0 &&
+                    reply.Width * reply.Height <= 8192 * 4320 && reply.Frames > 0;
             else if (reply.State == "cancelled")
                 valid = keys.SetEquals(new[] { "state" });
             else
             {
-                bool poll = op == "progress" || op == "cancel";
                 valid = keys.SetEquals(new[] { "state", "mode", "fingerprint", "recordings" }) &&
                     reply.Count > 0 && (
                         ((op == "import" || poll) && (reply.State == "added" || reply.State == "duplicate")) ||
@@ -422,8 +443,9 @@ internal static partial class DesktopProtocol
             if (ok)
             {
                 if (!top.SetEquals(new[] { "id","ok","rev","result" })) throw new InvalidDataException();
-                if (reply.Revision > MaxRevision && (op == "verify" || op == "locate" || op == "relink" ||
-                    reply.State == "verified" || reply.State == "relinked")) throw new InvalidDataException();
+                if (reply.Revision > MaxRevision && (op == "inspect" || op == "verify" || op == "locate" ||
+                    op == "relink" || reply.State == "inspected" || reply.State == "verified" ||
+                    reply.State == "relinked")) throw new InvalidDataException();
                 if (op == "annotate" && reply.Version != reply.Revision) throw new InvalidDataException();
                 if (op == "find" && (reply.Revision > MaxRevision || reply.Rows.Exists(row => row.Version > reply.Revision)))
                     throw new InvalidDataException();
@@ -435,7 +457,8 @@ internal static partial class DesktopProtocol
                     (!retry && (code == "BUSY" || code == "NO_SPACE" || code == "STALE" || code == "MISSING")))
                     throw new InvalidDataException();
                 if (reply.Hint == "origin" && (!retry || (code != "MISSING" && code != "UNAVAILABLE") ||
-                    (op != "verify" && op != "progress" && op != "cancel"))) throw new InvalidDataException();
+                    (op != "inspect" && op != "verify" && op != "progress" && op != "cancel")))
+                    throw new InvalidDataException();
                 reply.State = "failed";
             }
             return reply;

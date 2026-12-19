@@ -255,6 +255,9 @@ internal sealed class StudioWindow : Form
         }
         if (DesktopProtocol.LibraryAction(message))
         {
+            // An archive refresh also sets a deadline. It owns the pipe
+            // outside the controller, so don't dispatch from the old list.
+            if (requestDeadline != 0 && (imports == null || !imports.Busy)) return;
             if (ready && imports != null && (requestDeadline == 0 ||
                 DesktopProtocol.AllowedDuringRequest(message, imports.SourceRunning)))
                 imports.Handle(message);
