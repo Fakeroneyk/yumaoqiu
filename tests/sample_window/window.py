@@ -39,7 +39,7 @@ def inputs():
     return {p.relative_to(ROOT).as_posix(): sha(p) for p in files}
 
 
-def generate(ff, probe, folder, alternate, *, audio=None):
+def generate(ff, probe, folder, alternate, *, audio=None, wide=False):
     target = folder / ("second.mp4" if alternate else "first.mp4")
     markers = ["0xdf381c", "0x38dd26", "0x3539dd", "0xf4d840"]
     if alternate:
@@ -48,10 +48,32 @@ def generate(ff, probe, folder, alternate, *, audio=None):
     expr = str(PTS[-1])
     for n in reversed(range(len(PTS)-1)):
         expr = f"if(eq(N,{n}),{PTS[n]},{expr})"
-    boxes = [f"drawbox=0:0:iw:ih:0x{level:02x}{level:02x}{level:02x}:t=fill:enable='eq(n,{n})'"
+    size = 3 if wide else 1
+    width = 320*size
+    if wide:
+        # A large silent response without padding the MP4. Use fresh luma
+        # texture on every frame, clear patches at the five reference points.
+        assert audio is None and not alternate
+        import random
+        pixels = random.Random(137)
+        with (folder / "texture.yuv").open("xb") as raw:
+            for _ in PTS:
+                raw.write(pixels.randbytes(width*540))
+                raw.write(bytes([128])*(width*270))
+        source = ["-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", "960x540",
+                  "-framerate", "2", "-i", "texture.yuv"]
+        area = "384:216:192:108"
+    else:
+        source = ["-f", "lavfi", "-i", "color=black:size=320x180:rate=2"]
+        area = "0:0:iw:ih"
+    boxes = [f"drawbox={area}:0x{level:02x}{level:02x}{level:02x}:t=fill:enable='eq(n,{n})'"
              for n, level in enumerate(values)]
-    boxes += [f"drawbox={x-32}:{y-18}:64:36:{rgb}:t=fill" for (x, y), rgb in zip(MARKS[1:], markers, strict=True)]
+    boxes += [f"drawbox={(x-32)*size}:{(y-18)*size}:{64*size}:{36*size}:{rgb}:t=fill"
+              for (x, y), rgb in zip(MARKS[1:], markers, strict=True)]
     filters = ["trim=end_frame=8", *boxes, "settb=1/60000", f"setpts='{expr}'"]
+    if wide:
+        # Raw test frames carry no display aspect metadata by default.
+        filters.append("setsar=1")
     options = []
     if audio is not None:
         rate, pcm = audio
@@ -59,12 +81,14 @@ def generate(ff, probe, folder, alternate, *, audio=None):
             raw.write(pcm)
         options = ["-f", "s16le", "-ar", str(rate), "-ac", "2", "-i", "markers.raw",
                    "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "224k"]
-    _encode(ff, folder, "-f", "lavfi", "-i", "color=black:size=320x180:rate=2", *options, "-vf", ",".join(filters),
+    _encode(ff, folder, *source, *options, "-vf", ",".join(filters),
             "-enc_time_base:v", "1/60000", "-fps_mode", "passthrough", "-c:v", "libx264", "-threads:v", "2",
             "-bf", "0", "-movie_timescale", "17640000" if audio else "60000", "-video_track_timescale", "60000", target)
     with target.open("rb") as stream:
         clip = decode(ff, probe, stream)
     assert clip.fingerprint == sha(target) and not clip.covers
+    if wide:
+        assert (clip.video["width"], clip.video["height"]) == (960, 540)
     if audio is None:
         assert clip.audio is None
     else:
@@ -75,7 +99,7 @@ def generate(ff, probe, folder, alternate, *, audio=None):
     for pts, level, frame in zip(PTS, values, clip.rgb, strict=True):
         row = [pts]
         for x, y in MARKS:
-            start = (y * 320 + x) * 3
+            start = (y * width + x) * size * 3
             row.extend(frame[start:start+3])
         assert all(abs(c-level) <= 5 for c in row[1:4])
         assert len(row) == 16 and all(max(row[i:i+3])-min(row[i:i+3]) >= 100 for i in range(4, 16, 3))
@@ -88,7 +112,8 @@ def snap(work):
             if p.is_file() and p != work / "archive/writer.lock"}
 
 
-def compile_test(base, package, meta, *, sound=False):
+def compile_test(base, package, meta, *, sound=False, transfer=False):
+    assert not (sound and transfer)
     assert sha(CSC) == meta["compiler"]
     target = base / "Playback.exe"
     command = [CSC, "/nologo", "/platform:x64", "/utf8output", "/codepage:65001", "/warnaserror",
@@ -99,6 +124,9 @@ def compile_test(base, package, meta, *, sound=False):
         assert sha(base / name) == meta["files"][name]
         if name != "WebView2Loader.dll":
             command.append("/r:" + name)
+    if transfer:
+        command.extend(["/define:TRANSFER_TEST", TEST.with_name("TransferWindow.cs"),
+                        TEST.with_name("TransferTiming.cs")])
     if sound:
         command.extend(["/define:SOUND_TEST", TEST.with_name("AudioWindow.cs")])
     result = subprocess.run([*command, TEST], cwd=base, capture_output=True, timeout=30,
@@ -206,7 +234,7 @@ def run(base, report):
     assert marker.read_text(encoding="ascii").strip() == key and sha(package / "bundle.json") == report["manifest"]
 
 
-def desktop(base, package, exe, calibration, report, *args):
+def desktop(base, package, exe, calibration, report, *args, transfer=False):
     env = {k: os.environ[k] for k in ("WINDIR", "SystemRoot")}
     env.update(TEMP=str(base), TMP=str(base), PATH=str(Path(env["WINDIR"]) / "System32"))
     proc = subprocess.run([exe, package / "RallyLens.exe", *args], input=calibration, cwd=base, env=env,
@@ -217,10 +245,16 @@ def desktop(base, package, exe, calibration, report, *args):
         raise ValueError("desktop checks")
     report["live"] = data = json.loads(proc.stdout, object_pairs_hook=unique)
     assert data["passed"] and not data["failures"]
-    assert all(code in (200, 206) for code in data["responses"]) and data["responses"]
+    assert data["responses"]
     assert data["requests"] and all(r["get"] and r["source"] == 1 and r["context"] == 4 for r in data["requests"])
-    assert all(code == (206 if r["range"] else 200)
-               for r, code in zip(data["requests"], data["responses"], strict=True))
+    if transfer:
+        # The renderer may suppress the event when the pending element is unloaded.
+        # Independently require the host's actual denial and zero bytes in transfer.py.
+        assert len(data["requests"]) == 3 and all(r["range"] for r in data["requests"])
+        assert data["responses"] in ([206, 206], [206, 403, 206])
+    else:
+        assert all(code == (206 if r["range"] else 200)
+                   for r, code in zip(data["requests"], data["responses"], strict=True))
     assert len(data["residual"]) == len(data["cleared"])
     assert all(len(row) == 5 and 0 <= row[0] < 9 and all(0 <= n <= 1 for n in row[1:])
                for row in data["residual"])

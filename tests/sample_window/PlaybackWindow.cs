@@ -106,6 +106,10 @@ internal static partial class PlaybackWindow
                 if (!uri.StartsWith(Origin + "sample/", StringComparison.Ordinal)) return;
                 int code = e.Response.StatusCode;
                 Responses.Add(code);
+#if TRANSFER_TEST
+                ObserveResponse(e);
+                if (code == 403) return;
+#endif
                 if ((code != 200 && code != 206) || e.Request.Method != "GET" || !uri.StartsWith(Origin, StringComparison.Ordinal) ||
                     e.Response.Headers.GetHeader("Content-Type") != "video/mp4" ||
                     e.Response.Headers.GetHeader("Cache-Control") != "no-store")
@@ -422,7 +426,9 @@ internal static partial class PlaybackWindow
                     try
                     {
                         await Expect("ready-window", "enabled('importPick') && enabled('findVideos')");
-#if SOUND_TEST
+#if TRANSFER_TEST
+                        await Transfers(studio);
+#elif SOUND_TEST
                         await Sound(studio, args[1]);
 #else
                         await Basic();
@@ -439,6 +445,9 @@ internal static partial class PlaybackWindow
                 Application.Run(studio);
             }
             Console.WriteLine(Json.Serialize(new { passed, failures = Failures, captures = Captures,
+#if TRANSFER_TEST
+                transfers = TransferResults,
+#endif
                 requests = Requests, responses = Responses, cleared = Cleared, residual = Residual, revisionMs }));
             return passed && Failures.Count == 0 ? 0 : 1;
         }

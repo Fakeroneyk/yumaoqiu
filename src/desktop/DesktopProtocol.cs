@@ -107,33 +107,47 @@ internal static partial class DesktopProtocol
 
     static string ReadLine(Stream output)
     {
-        var block = new byte[4096];
-        using (var line = new MemoryStream())
+        // Read straight into our line buffer. MemoryStream can discard an
+        // uncleared backing array as it grows. Keep the original read size
+        // even at a split CRLF so trailing bytes in that read are rejected.
+        const int Chunk = 4096;
+        var line = new byte[Chunk];
+        int size = 0;
+        try
         {
             for (;;)
             {
-                int n = output.Read(block, 0, block.Length);
-                if (n == 0) throw new InvalidDataException();
-                int lf = Array.IndexOf(block, (byte)10, 0, n);
-                if (lf >= 0 && lf != n - 1) throw new InvalidDataException();
-                line.Write(block, 0, lf >= 0 ? lf : n);
+                if (line.Length - size < Chunk)
+                {
+                    var prior = line;
+                    try
+                    {
+                        line = new byte[Math.Min(prior.Length * 2, Limit + 1 + Chunk)];
+                        Buffer.BlockCopy(prior, 0, line, 0, size);
+                    }
+                    finally { Array.Clear(prior, 0, prior.Length); }
+                }
+                int n = output.Read(line, size, Chunk);
+                if (n <= 0 || n > Chunk) throw new InvalidDataException();
+                int lf = Array.IndexOf(line, (byte)10, size, n);
+                if (lf >= 0 && lf != size + n - 1) throw new InvalidDataException();
+                size += lf >= 0 ? n - 1 : n;
                 // A CR may introduce a split CRLF terminator. Any other
                 // extra byte is already conclusive, even on a live pipe.
-                if (line.Length > Limit + 1 ||
-                    (line.Length == Limit + 1 && line.GetBuffer()[Limit] != 13))
+                if (size > Limit + 1 || (size == Limit + 1 && line[Limit] != 13))
                     throw new InvalidDataException();
                 if (lf < 0) continue;
-                byte[] raw = line.GetBuffer();
-                int size = (int)line.Length;
-                if (size > 0 && raw[size-1] == 13) size--;
+                if (size > 0 && line[size-1] == 13) size--;
                 if (size > Limit) throw new InvalidDataException();
                 // The bootstrap schema contains only printable ASCII tokens.
                 // Reject control bytes, BOM and non-ASCII rather than replacing them.
                 for (int i = 0; i < size; ++i)
-                    if ((raw[i] < 32 && raw[i] != 9) || raw[i] > 126) throw new InvalidDataException();
-                return Encoding.ASCII.GetString(raw, 0, size);
+                    if ((line[i] < 32 && line[i] != 9) || line[i] > 126) throw new InvalidDataException();
+                return Encoding.ASCII.GetString(line, 0, size);
             }
         }
+        // A failing Read may have written past the last known length.
+        finally { Array.Clear(line, 0, line.Length); }
     }
 
     // Deliberately limited to the bootstrap schema. No deserialization of

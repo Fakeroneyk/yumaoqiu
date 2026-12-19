@@ -156,6 +156,7 @@ def main():
         for mode in ('silent','44100','48000'):
             checks.append(('playback-audio-'+mode,
                            [*ISOLATED,'-W','error','tests/sample_window/sound.py',mode],{}))
+        checks.append(('playback-transfer', [*ISOLATED,'-W','error','tests/sample_window/transfer.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

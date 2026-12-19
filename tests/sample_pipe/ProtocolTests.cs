@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -348,6 +349,95 @@ internal static class ProtocolTests
         }
     }
 
+    // Observe the actual buffers passed to Stream.Read, including each
+    // generation of the growing line. Do not inspect a copy after cleanup.
+    sealed class TrackedInput : MemoryStream
+    {
+        readonly List<byte[]> buffers = new List<byte[]>();
+        readonly byte[] source;
+        readonly int step, failAt;
+        internal readonly IOException Fault = new IOException();
+
+        internal TrackedInput(string wire, int step, int failAt)
+            : this(Encoding.UTF8.GetBytes(wire), step, failAt) {}
+
+        TrackedInput(byte[] bytes, int step, int failAt) : base(bytes)
+        {
+            source = bytes;
+            this.step = step;
+            this.failAt = failAt;
+        }
+
+        static bool Empty(byte[] buffer) { return Array.TrueForAll(buffer, b => b == 0); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (offset != Position || count != 4096) throw new Exception();
+            if (buffers.Count == 0 || buffers[buffers.Count-1] != buffer)
+            {
+                if (buffers.Count != 0) Check(Empty(buffers[buffers.Count-1]));
+                buffers.Add(buffer);
+                // At growth, the prefix must still contain the original wire.
+                for (int i = 0; i < offset; i++)
+                    if (buffer[i] != source[i]) throw new Exception();
+            }
+            if (Position == failAt)
+            {
+                buffer[offset] = buffer[offset+count-1] = 255;
+                throw Fault;
+            }
+            return base.Read(buffer, offset, Math.Min(step, count));
+        }
+
+        internal void Verify()
+        {
+            Check(buffers.Count > 0 && buffers.Count <= 10 && buffers[0].Length == 4096);
+            Check(buffers.TrueForAll(b => b.Length <= 1048576 + 1 + 4096 && Empty(b)));
+        }
+    }
+
+    static void ObserveLine(string wire, bool ok, int step = 4096, int failAt = -1)
+    {
+        using (var input = new TrackedInput(wire, step, failAt))
+        {
+            if (failAt >= 0)
+            {
+                try { Poll.Read(input); throw new Exception(); }
+                catch (IOException error) { Check(error == input.Fault); }
+            }
+            else if (ok) Check(Poll.Read(input).State == "running");
+            else Reject(() => Poll.Read(input));
+            input.Verify();
+        }
+    }
+
+    static void BufferLifetime(string line, string max)
+    {
+        string body = line.TrimEnd('\n');
+        string split = body.PadRight(4095) + "\r\n";
+        ObserveLine(line, true);
+        ObserveLine(line, true, 1);
+        ObserveLine(split, true);
+        ObserveLine(max + "\n", true);
+        ObserveLine(max + "\r\n", true);
+        ObserveLine(max + " ", false);
+        ObserveLine(max + "\r", false);
+        ObserveLine(max + "\rX\n", false);
+        ObserveLine(body.PadRight(8193), false);
+        ObserveLine(body.PadRight(8193) + "\u00e9\n", false);
+        ObserveLine(body.PadRight(8193) + "\n" + line, false);
+        ObserveLine(body.PadRight(8193).Replace(Id, Operation) + "\n", false);
+        ObserveLine(line, false, 4096, 0);
+        ObserveLine(max, false, 4096, 16384);
+        var request = SampleRequest.Block(Id, Status, Ready(), 0, 1);
+        using (var input = new TrackedInput(Ok(Block("/w==")), 7, -1))
+        {
+            var reply = request.Read(input);
+            input.Verify();
+            Check(reply.Data.Length == 1 && reply.Data[0] == 255);
+        }
+    }
+
     static void Framing()
     {
         string line = Ok(Result("running"));
@@ -360,6 +450,7 @@ internal static class ProtocolTests
             Reject(() => Read(Poll, wrong));
         for (int i = 0; i < line.Length - 1; ++i)
             Reject(() => Read(Poll, line.Substring(0, i) + "\n"));
+        BufferLifetime(line, max);
     }
 
     static void Run(string name, Action cases)
