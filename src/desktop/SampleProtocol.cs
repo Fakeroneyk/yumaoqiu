@@ -195,27 +195,33 @@ internal static partial class DesktopProtocol
             return value;
         }
 
-        byte[] SampleData(int count)
+        static SampleReply DecodeBlock(SampleRequest request, string token)
         {
-            int length = ((count + 2) / 3) * 4;
-            string token = Token(length);
-            if (token.Length != length) throw new InvalidDataException();
+            if (token.Length != ((request.Count + 2) / 3) * 4) throw new InvalidDataException();
+            byte[] data;
+            try { data = Convert.FromBase64String(token); }
+            catch (FormatException) { throw new InvalidDataException(); }
             try
             {
-                byte[] data = Convert.FromBase64String(token);
-                if (data.Length != count || Convert.ToBase64String(data) != token)
+                if (data.Length != request.Count || Convert.ToBase64String(data) != token)
                     throw new InvalidDataException();
-                return data;
+                return new SampleReply(request, data);
             }
-            catch (FormatException) { throw new InvalidDataException(); }
+            catch
+            {
+                Array.Clear(data, 0, data.Length);
+                throw;
+            }
         }
 
-        SampleReply SampleResult(SampleRequest request)
+        // Parse all fields before decoding any sample bytes. The enclosing
+        // message can still fail identity, revision or framing checks.
+        Func<SampleReply> SampleResult(SampleRequest request)
         {
             string state = "", fingerprint = "", operation = "";
             long start = 0, stop = 0, first = 0, pts = 0, size = 0, offset = 0, ticks = 0;
             int stream = 0, frames = 0, count = 0;
-            byte[] data = null;
+            string data = null;
             var keys = Fields(delegate(string key)
             {
                 switch (key)
@@ -231,7 +237,7 @@ internal static partial class DesktopProtocol
                     case "firstPts": first = SampleTime(true); break;
                     case "offset": offset = Number(64 * 1024 * 1024 - 1); break;
                     case "count": count = (int)Number(SampleRequest.BlockLimit); break;
-                    case "data": data = SampleData(request.Count); break;
+                    case "data": data = Token(((request.Count + 2) / 3) * 4); break;
                     case "ticks": ticks = Number(1200000); break;
                     case "pts": pts = SampleTime(true); break;
                     default: throw new InvalidDataException();
@@ -242,18 +248,18 @@ internal static partial class DesktopProtocol
             if (keys.SetEquals(new[] { "state", "operation" }) &&
                 ((state == "running" && (command == "open" || command == "poll")) ||
                 ((state == "closing" || state == "closed") && (command == "close" || command == "poll"))))
-                return new SampleReply(request, state);
+                return () => new SampleReply(request, state);
             if (command == "poll" && state == "ready" && fingerprint == request.Fingerprint &&
                 keys.SetEquals(new[] { "state", "operation", "fingerprint", "size", "frames", "stream",
                     "startTicks", "stopTicks", "firstPts" }))
-                return new SampleReply(request, size, frames, stream, start, stop, first);
+                return () => new SampleReply(request, size, frames, stream, start, stop, first);
             if (command == "read" && state == "block" && offset == request.Offset && count == request.Count &&
                 keys.SetEquals(new[] { "state", "operation", "offset", "count", "data" }))
-                return new SampleReply(request, data);
+                return () => DecodeBlock(request, data);
             if (command == "frame" && state == "frame" && ticks == request.Ticks &&
                 fingerprint == request.Fingerprint && stream == request.Ready.Stream &&
                 keys.SetEquals(new[] { "state", "operation", "fingerprint", "stream", "ticks", "pts" }))
-                return new SampleReply(request, pts);
+                return () => new SampleReply(request, pts);
             throw new InvalidDataException();
         }
 
@@ -278,7 +284,7 @@ internal static partial class DesktopProtocol
         {
             bool ok = false, retry = false;
             string code = "", hint = "";
-            SampleReply result = null;
+            Func<SampleReply> result = null;
             var top = Fields(delegate(string key)
             {
                 switch (key)
@@ -295,7 +301,7 @@ internal static partial class DesktopProtocol
             });
             WhiteSpace();
             if (pos != wire.Length) throw new InvalidDataException();
-            if (ok && top.SetEquals(new[] { "id", "ok", "rev", "result" })) return result;
+            if (ok && top.SetEquals(new[] { "id", "ok", "rev", "result" })) return result();
             if (!ok && top.SetEquals(new[] { "id", "ok", "error", "retry", "hint" }) &&
                 SampleError(code, hint, retry))
                 return new SampleReply(code, hint, retry);

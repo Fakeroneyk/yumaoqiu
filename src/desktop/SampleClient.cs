@@ -7,6 +7,18 @@ internal sealed partial class CoreClient
     internal SampleReply Sample(SampleRequest request)
     {
         if (request == null) throw new ArgumentNullException("request");
-        return Exchange(request.Bytes, request.Read);
+        SampleReply pending = null;
+        try
+        {
+            // Exchange rechecks the core after parsing the reply. Until it
+            // returns, no caller can revoke the decoded block on failure.
+            return Exchange(request.Bytes, stream => pending = request.Read(stream));
+        }
+        catch
+        {
+            if (pending != null && pending.Data != null)
+                Array.Clear(pending.Data, 0, pending.Data.Length);
+            throw;
+        }
     }
 }

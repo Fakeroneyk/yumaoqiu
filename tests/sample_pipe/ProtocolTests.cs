@@ -227,6 +227,27 @@ internal static class ProtocolTests
         Reject(() => Read(one, Ok(Block("AA==", 0, 2))));
         Reject(() => Read(one, Ok(Result("running"))));
         Reject(() => Read(Poll, Ok(Block("AA=="))));
+
+        // The actual Sample method borrows an in-memory exchange. When the
+        // core exits after parsing, the caller never receives the decoded data.
+        var client = new CoreClient();
+        client.Line = Ok(Block("/w=="));
+        var accepted = client.Sample(one);
+        Check(accepted.Data == client.Observed && accepted.Data[0] == 255);
+        client.FailAfterRead = true;
+        try { client.Sample(one); throw new Exception(); }
+        catch (IOException) { Check(client.Before == 255 && client.Observed[0] == 0); }
+        Check(accepted.Data[0] == 255);
+        client.FailAfterRead = false;
+        string prefix = "{\"result\":" + Block("/w==") + ",\"ok\":true,\"id\":\"" + Id + "\",\"rev\":";
+        client.Line = prefix + "8}\n";
+        Check(client.Sample(one).Data[0] == 255);
+        foreach (string ending in new[] { "9}\n", "8,\"unexpected\":1}\n", "8}!\n", "8,\"ok\":true}\n" })
+        {
+            client.Line = prefix + ending;
+            Reject(() => client.Sample(one));
+            Check(client.Observed == null);
+        }
     }
 
     static string Frame(string pts, long ticks, int stream = 31)
@@ -368,6 +389,28 @@ internal static class ProtocolTests
         {
             Console.WriteLine(group + " failure=" + (checks + 1) + " " + e.GetType().Name);
             return 1;
+        }
+    }
+}
+
+// Test-only transport for the production SampleClient partial class.
+internal sealed partial class CoreClient
+{
+    internal string Line;
+    internal bool FailAfterRead;
+    internal byte[] Observed;
+    internal byte Before;
+
+    T Exchange<T>(byte[] request, Func<Stream,T> read)
+    {
+        Observed = null;
+        using (var input = new MemoryStream(Encoding.ASCII.GetBytes(Line)))
+        {
+            T result = read(input);
+            Observed = ((SampleReply)(object)result).Data;
+            Before = Observed[0];
+            if (FailAfterRead) throw new IOException();
+            return result;
         }
     }
 }

@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 HOST = [ROOT / "src/desktop" / name for name in (
-    "DesktopProtocol.cs", "ImportProtocol.cs", "SampleProtocol.cs")]
+    "DesktopProtocol.cs", "ImportProtocol.cs", "SampleProtocol.cs", "SampleClient.cs")]
 TEST = Path(__file__).resolve().with_name("ProtocolTests.cs")
 GROUPS = ("requests", "states", "ready", "blocks", "frames", "errors", "framing")
 

@@ -1,5 +1,6 @@
 """Validate independent audio observations from the isolated WebView2 test."""
 import base64
+from fractions import Fraction
 import math
 
 import markers
@@ -14,6 +15,12 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def _exact(value):
+    # Compare the recorded decimal milliseconds/seconds and sample fractions
+    # without a binary rounding error or a tolerance near the cutoff.
+    return Fraction(str(value))
+
+
 def _clock(rows, size, rate, frames):
     _require(type(rows) is list and len(rows) > 1 and type(rate) is int and rate in (44100,48000),
              "missing observations")
@@ -25,18 +32,20 @@ def _clock(rows, size, rate, frames):
         if i:
             prev = rows[i-1]
             _require(row[0] == prev[0]+1 and row[1] >= prev[1] and row[2] >= prev[2], "discontinuous clock")
-            period = frames/rate
-            _require(row[1]-prev[1] < period*1000+45 and row[2]-prev[2] < period+.045, "clock jump")
+            limit = Fraction(1000*frames, rate)+45
+            _require(_exact(row[1])-_exact(prev[1]) < limit and
+                     1000*(_exact(row[2])-_exact(prev[2])) < limit, "clock jump")
             if size == 7:
                 _require(row[1] > prev[1] and row[2] > prev[2], "monitor stalled")
-            _require(abs((row[1]-rows[0][1])/1000-i*period) < .065, "local clock drift")
+            elapsed = _exact(row[1])-_exact(rows[0][1])
+            _require(abs(elapsed-Fraction(1000*i*frames, rate)) < 65, "local clock drift")
             # After startup, callbacks may arrive in pairs. Compare across
             # several blocks so a single batch need not span wall time.
             if i >= 8:
                 _require(row[2] > rows[i-8][2], "frozen media time")
-    duration = (len(rows)-1)*frames/rate
-    _require(abs((rows[-1][1]-rows[0][1])/1000-duration) <= .15 and
-             abs(rows[-1][2]-rows[0][2]-duration) <= .15, "clock stalled")
+    duration = Fraction(1000*(len(rows)-1)*frames, rate)
+    _require(abs(_exact(rows[-1][1])-_exact(rows[0][1])-duration) <= 150 and
+             abs(1000*(_exact(rows[-1][2])-_exact(rows[0][2]))-duration) <= 150, "clock stalled")
 
 
 def samples(rows, rate):
@@ -69,13 +78,46 @@ def playback(rows, reference, rate, expected, *, valid=None):
 def levels(rows, rate, quiet):
     """An empty / suspended renderer is never counted as silence."""
     _clock(rows, 7, rate, 2048)
-    ms = 1000*len(rows)*2048/rate
-    _require(ms >= 500 and rows[-1][2]-rows[0][2] >= .5 and rows[-1][1]-rows[0][1] >= 500,
+    ms = Fraction(1000*len(rows)*2048, rate)
+    _require(ms >= 500 and 1000*(_exact(rows[-1][2])-_exact(rows[0][2])) >= 500 and
+             _exact(rows[-1][1])-_exact(rows[0][1]) >= 500,
              "monitor interval too short")
     for row in rows:
         for peak in row[5:]:
             _require(_number(peak) and (peak == 0 if quiet else .02 < peak < .8), "monitor level")
-    return dict(ms=round(ms, 2), count=len(rows), maximum=max(max(r[5:]) for r in rows))
+    return dict(ms=round(float(ms), 2), count=len(rows), maximum=max(max(r[5:]) for r in rows))
+
+
+def _batch_start(rows, i):
+    if i == 0 or _exact(rows[i][1])-_exact(rows[i-1][1]) > 1:
+        return i
+    _require(rows[i][1] >= rows[i-1][1] and 0 <= 1000*(_exact(rows[i][2])-_exact(rows[i-1][2])) <= 1,
+             "batch clock mismatch")
+    _require(i == 1 or _exact(rows[i-1][1])-_exact(rows[i-2][1]) > 1, "unexpected batch size")
+    return i-1
+
+
+def track_clock(rows, start):
+    """After format and waveform checks, compare every block to the same origin."""
+    base = _exact(rows[0][1])
+    period = Fraction(1000*rows[0][4], rows[0][3])
+    pairs = above = 0
+    arrival = clock = batch = peak = 0
+    for i, row in enumerate(rows):
+        elapsed = _exact(row[1])-base
+        position = (_exact(row[2])-start)*1000
+        first = _batch_start(rows, i)
+        pairs += int(first != i)
+        raw = i*period-position
+        above += int(abs(raw) > 70)
+        peak = max(peak, abs(raw))
+        arrival = max(arrival, abs(i*period-elapsed))
+        clock = max(clock, abs(elapsed-position))
+        batch = max(batch, abs(first*period-position))
+        _require(-45 < raw < 100 and arrival < 65 and clock <= 70 and batch <= 70, "track timing")
+    return dict(pairs=pairs, above70=above, rawPeakMs=round(float(peak), 3),
+                arrivalMs=round(float(arrival), 3), clockMs=round(float(clock), 3), batchMs=round(float(batch), 3))
+
 
 def frame_link(rows, stamp, start, lo, hi):
     """Bracket both sides of a screenshot on the same performance clock.
@@ -85,20 +127,28 @@ def frame_link(rows, stamp, start, lo, hi):
     """
     from bisect import bisect_right
     _require(len(stamp) == 4 and all(_number(x) for x in stamp), "screenshot clocks")
-    a, t, b, u = stamp
+    a, t, b, u = map(_exact, stamp)
+    lo, hi = _exact(lo), _exact(hi)
     _require(0 <= a < b and lo <= t < u < hi and abs(b-a-1000*(u-t)) <= 40, "screenshot motion")
-    times = [x[1] for x in rows]
-    offsets = []
+    times = [_exact(x[1]) for x in rows]
+    offsets = dict(prefetchMs=[], batchMs=[], clockMs=[])
     for tick, pos in ((a, t), (b, u)):
         i = bisect_right(times, tick)-1
         _require(0 <= i < len(rows)-1 and times[i+1]-times[i] <= 65, "picture outside track")
         # Both adjacent media-clock observations must be consistent with
         # the displayed clock. They can share a timestamp on a batched read.
-        _require(rows[i][2]-.025 <= pos <= rows[i+1][2]+.025, "picture clock mismatch")
-        audio = start + i*rows[i][4]/rows[i][3]
-        delta = (audio-pos)*1000
-        _require(abs(delta) <= 70 and lo <= audio < hi, "picture not on the measured audio interval")
-        offsets.append(round(delta, 3))
+        _require(_exact(rows[i][2])-Fraction(1,40) <= pos <= _exact(rows[i+1][2])+Fraction(1,40),
+                 "picture clock mismatch")
+        first = _batch_start(rows, i)
+        period = Fraction(rows[i][4], rows[i][3])
+        audio = start + i*period
+        batch = start + first*period
+        clock = tick-times[0]-(pos-start)*1000
+        _require(lo <= batch <= audio < hi, "picture not on the measured audio interval")
+        _require(abs(clock) <= 70 and abs((batch-pos)*1000) <= 70, "picture timing")
+        offsets["prefetchMs"].append(round(float((audio-pos)*1000), 3))
+        offsets["batchMs"].append(round(float((batch-pos)*1000), 3))
+        offsets["clockMs"].append(round(float(clock), 3))
     return offsets
 
 
@@ -116,8 +166,8 @@ def monitor_phases(records, rate):
         _require(len(rows) == 16, "monitor block count")
         if last is not None:
             _require(all(rows[0][k] > last[k] for k in (0,1,2)), "reused monitor interval")
-            elapsed = (rows[0][0]-last[0])*2048/rate
-            _require(abs(rows[0][2]-last[2]-elapsed) < .045 and
-                     abs((rows[0][1]-last[1])/1000-elapsed) < .08, "inconsistent monitor interval")
+            elapsed = Fraction(1000*(rows[0][0]-last[0])*2048, rate)
+            _require(abs(1000*(_exact(rows[0][2])-_exact(last[2]))-elapsed) < 45 and
+                     abs(_exact(rows[0][1])-_exact(last[1])-elapsed) < 80, "inconsistent monitor interval")
         last = rows[-1]
     return checked

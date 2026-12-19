@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import window as w
 import markers
-from sound_check import playback, monitor_phases, frame_link
+from sound_check import playback, monitor_phases, frame_link, track_clock
 from fixtures import decode
 
 AREA = w.ROOT / ".local/129-sound"
@@ -158,9 +158,6 @@ def validate(base, r, source, clip, rate):
         block = rows[0][4]
         total = len(rows)*block
         assert start <= rows[0][2] < start+.045 and rows[-1][2] > start+1.2
-        for i, row in enumerate(rows):
-            # Presentation callbacks are batched and arrive with some prefetch.
-            assert -.10 < row[2]-start-i*block/rate < .045
         previous, following = ("initial","paused") if start == 0 else ("held","stopped")
         assert observed[previous][-1][1] < rows[0][1] < observed[label][0][1]
         assert observed[label][-1][1] <= rows[-1][1]+60 < observed[following][0][1]
@@ -180,14 +177,15 @@ def validate(base, r, source, clip, rate):
             found = playback(rows,pcm.tobytes(),rate,start*rate+offset,valid=valid)
             audio[name][kind] = found
             assert all(c["source"] == start*rate+offset for c in found["channels"])
-        errors = audio[name]["frameOffsetsMs"] = {}
+        audio[name]["timing"] = track_clock(rows, start)
+        edges = audio[name]["frameTiming"] = {}
         for shot in live["captures"]:
             case = shot["case"]
             if shot["paused"] or (case == "playing") != (start == 0):
                 continue
             index = shot["index"]
             lo, hi = [(w.PTS[i]-w.PTS[0])/60000 for i in (index,index+1)]
-            errors[case] = frame_link(rows, shots[case], start, lo, hi)
+            edges[case] = frame_link(rows, shots[case], start, lo, hi)
             if case == "tail":
                 assert shots[case][1] > 6.45 and shots[case][3] < start + total/rate
             else:

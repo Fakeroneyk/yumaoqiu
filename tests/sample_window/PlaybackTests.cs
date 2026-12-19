@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 
 sealed class PlaybackTests : SynchronizationContext
@@ -157,7 +158,8 @@ sealed class PlaybackTests : SynchronizationContext
     }
 
     bool Seen(string text) { return messages.Exists(m => m.Contains(text)); }
-    void Begin(string error = null)
+    void Begin(string error = null, Func<SampleRequest,SampleReply> exchange = null,
+        Func<long> clock = null, Func<bool> active = null)
     {
         done = reads = failures = 0;
         now = 1;
@@ -165,8 +167,8 @@ sealed class PlaybackTests : SynchronizationContext
         gate.Reset();
         started.Reset();
         messages.Clear();
-        play = new SamplePlayback(SampleAction.Parse("library.sample:5:4:1001"), status, fp, 1, Pipe,
-            Clock, () => true,
+        play = new SamplePlayback(SampleAction.Parse("library.sample:5:4:1001"), status, fp, 1,
+            exchange ?? Pipe, clock ?? Clock, active ?? (() => true),
             m => {
                 Check(ui == Thread.CurrentThread.ManagedThreadId, "thread");
                 if (throwOn != null && m.Contains(throwOn)) throw new InvalidOperationException();
@@ -230,7 +232,104 @@ sealed class PlaybackTests : SynchronizationContext
         gate.Set();
         Wait(() => done == 1);
         Check(reads == 1 && callbacks == 2 && failures == 0, "late response");
+        var retained = new List<string>();
+        foreach (string mode in new[] { "normal", "15999", "cancel", "page", "16000", "clock" })
+            Transfer(mode, retained);
+        Check(retained.Count == 0, "uncleared reply bytes " + String.Join(", ", retained));
         Console.WriteLine("revoke");
+    }
+
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    const int Block = 262144, Length = 2 * Block + 3;
+
+    static byte[] Content(SampleResource stream)
+    {
+        return (byte[])typeof(SampleResource).GetField("content", Private).GetValue(stream);
+    }
+
+    static bool Matches(byte[] bytes)
+    {
+        if (bytes.Length != Length) return false;
+        for (int i = 0; i < Length; i++)
+            if (bytes[i] != 1 + i % 255) return false;
+        return true;
+    }
+
+    void Transfer(string mode, List<string> retained)
+    {
+        bool success = mode == "normal" || mode == "15999", assembled = false;
+        int clockFault = 0, first = 0, queued = 0;
+        var blocks = new List<byte[]>();
+        SampleResource body = null, tail = null, held = null;
+        SampleRange full = null, part = null;
+        byte[] raw = null;
+        Begin(exchange: q => {
+            var reply = Pipe(q);
+            if (q.Command == "poll") return new SampleReply(q, Length, 300, 1, 60000, 660000, 60000);
+            if (q.Command == "read")
+            {
+                // Every reply byte is nonzero, including the last byte of each block.
+                for (int i = 0; i < reply.Data.Length; i++) reply.Data[i]++;
+                blocks.Add(reply.Data);
+                if (reads == 2)
+                {
+                    started.Set();
+                    Check(gate.Wait(3500), "release second block");
+                }
+            }
+            return reply;
+        }, clock: () => {
+            if (Thread.CurrentThread.ManagedThreadId != ui && Interlocked.Exchange(ref clockFault, 0) != 0)
+                throw new IOException();
+            return Clock();
+        }, active: () => {
+            if (mode != "page" || held != null) return true;
+            var streams = (List<SampleResource>)typeof(SamplePlayback).GetField("streams", Private).GetValue(play);
+            if (streams.Count == 0) return true;
+            // Fail after assembly but before delivery. Retain the original array across revocation.
+            held = streams[0];
+            raw = Content(held);
+            assembled = Matches(raw);
+            throw new InvalidOperationException();
+        });
+        play.Request(new string[0], (r,s) => { first++; full = r; body = s; });
+        Wait(() => started.IsSet);
+        Check(blocks.Count == 2 && blocks[0].Length == Block && Array.TrueForAll(blocks[0], b => b == 0) &&
+              blocks[1].Length == Block && Array.TrueForAll(blocks[1], b => b != 0), mode + " first cleared");
+        play.Request(new[] { "bytes=1-1" }, (r,s) => { queued++; part = r; tail = s; });
+        Check(first == 0 && queued == 0, mode + " pending");
+        if (mode == "cancel")
+        {
+            play.Cancel(null);
+            Check(first == 1 && queued == 1, "second block cancellation");
+        }
+        if (mode == "15999") Interlocked.Add(ref now, 15999);
+        if (mode == "16000") Interlocked.Add(ref now, 16000);
+        if (mode == "clock") Interlocked.Exchange(ref clockFault, 1);
+        gate.Set();
+        if (success)
+        {
+            Wait(() => queued != 0 || failures + done != 0);
+            Check(first == 1 && queued == 1 && full.Status == 200 && part.Status == 206, mode + " replies");
+            held = body;
+            raw = Content(held);
+            var copy = new byte[Length];
+            assembled = Matches(raw) && body.Read(copy, 0, Length) == Length && Matches(copy);
+            Check(tail.ReadByte() == 2 && tail.ReadByte() == -1, mode + " range");
+            play.Cancel(null);
+        }
+        Wait(() => failures + done != 0);
+        Check(first == 1 && queued == 1 && (success || (full == null && body == null && part == null && tail == null)),
+              mode + " both completed once");
+        Check(inCall == 0 && clockFault == 0 && play.Uri == null && done + failures == 1 &&
+              done == (success || mode == "cancel" ? 1 : 0), mode + " terminal");
+        Check(reads == blocks.Count && reads == (success ? 4 : mode == "page" ? 3 : 2), mode + " reads");
+        if (success || mode == "page")
+            Check(assembled && !held.CanRead && Array.TrueForAll(raw, b => b == 0), mode + " revoked body");
+        int nonzero = 0;
+        foreach (var data in blocks)
+            foreach (byte value in data) if (value != 0) nonzero++;
+        if (nonzero != 0) retained.Add(mode + "=" + nonzero);
     }
 
     void Limits()

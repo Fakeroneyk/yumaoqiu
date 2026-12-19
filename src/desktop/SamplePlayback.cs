@@ -202,12 +202,21 @@ internal sealed class SamplePlayback
     {
         long until = clock() + 16000;
         Interlocked.Exchange(ref busyUntil, until);
+        SampleReply reply = null;
         try
         {
-            var reply = exchange(request);
+            reply = exchange(request);
             if (clock() >= until) throw new IOException();
             if (!reply.Ok) throw new Rejected(reply.Hint);
             return reply;
+        }
+        catch
+        {
+            // Load takes ownership only when the fetch completes. A late
+            // response can already contain a full block at this point.
+            if (reply != null && reply.Data != null)
+                Array.Clear(reply.Data, 0, reply.Data.Length);
+            throw;
         }
         finally { Interlocked.Exchange(ref busyUntil, 0); }
     }
