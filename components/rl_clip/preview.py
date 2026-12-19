@@ -98,6 +98,12 @@ def _interval(index, first, last):
 
 
 def _arguments(window, end, frames, size):
+    media._require(type(window) is Window and hasattr(window, "sample"))
+    if window.sample is not None:
+        sound._verify_sample(window)
+        span = window.sample
+        media._require(window.source.time_base == _SOURCE_TB and type(end) is int and end == span.end_pts
+                       and type(frames) is int and frames == span.frames)
     video = window.source
     width, height = size
     timescale = 120000
@@ -176,7 +182,8 @@ def _render(stack, source, original, expected, audio, end, frames, size, scratch
               _open_video(output, key, check, tools))
     preview = stack.enter_context(reader)
     media._require(_profile(output, preview.index, check, output=True, tools=tools) == size)
-    mapping = PreviewMap(audio.source, preview.index, audio.first, audio.last, key, stats)
+    mapping = PreviewMap(audio.source, preview.index, audio.first, audio.last, key, stats,
+                         sample=audio.sample)
     if tools is None:
         sound.verify(output, key, audio, check)
     else:

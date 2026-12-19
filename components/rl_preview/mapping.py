@@ -3,8 +3,12 @@ from dataclasses import dataclass
 from fractions import Fraction
 from io import BytesIO
 import re
+from typing import TYPE_CHECKING
 
 from rl_timeline.index import FrameKey, Timeline
+
+if TYPE_CHECKING:
+    from rl_sample import SampleSpan
 
 
 _LIMIT = 65_536
@@ -64,17 +68,28 @@ class PreviewMap:
     _start: int
 
     def __init__(self, source: Timeline, preview: Timeline, first: FrameKey, last: FrameKey,
-                 preview_id: str, stats: bytes):
+                 preview_id: str, stats: bytes, *, sample: "SampleSpan | None" = None):
         if type(source) is not Timeline or type(preview) is not Timeline:
             raise ValueError("timeline")
         if (type(preview_id) is not str or preview_id != preview.fingerprint
                 or preview_id == source.fingerprint or preview.stream != 0):
             raise ValueError("preview identity")
+        if sample is not None:
+            from rl_sample import SampleSpan
+
+            if type(sample) is not SampleSpan:
+                raise ValueError("sample")
+            sample.validate(source, first, last)
         start = source.ordinal(first)
         stop = source.ordinal(last) + 1
         if not 1 <= stop - start <= _LIMIT or stop - start != len(preview):
             raise ValueError("window length")
         end = source.duration if stop == len(source) else source.elapsed(source.key_at(stop))
+        if sample is not None:
+            # Only the verified camera sample can shorten the final display interval.
+            if not source.elapsed(last) < sample.stop <= end:
+                raise ValueError("sample end")
+            end = sample.stop
         if preview.duration != end - source.elapsed(first):
             raise ValueError("window duration")
         _validate(source, preview, start, stats)

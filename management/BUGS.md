@@ -698,3 +698,23 @@ tmpPcAyVf/result.json 为 405bd60d33125989a0afb0c2aa29576f11e64ca5078afe329da665
 ## 109B3a · 161–167 关闭
 
 第十四包第二轮[正式集成](../docs/06-测试与验收/M1-主视频时长集成说明.md)和[116 独立验收](../docs/08-评审记录/REVIEW-116-主视频时长独立验收.md)通过。161、164、166、167 为测试或验收脚本，162、163、165 为产品修复。各项首轮及复测记录保留。累计 167 项，关闭 166 项。BUG-101 的 4K 预览首次交付仍超标。
+
+## 109B3b · d08.1–6 动态样片开发与代码评审
+
+以下目录均在本机 .local 下，限定合成片、隔离档案及进程内构造数据。复测完成前保持候选状态。
+
+|编号|级别|复现和原因|修订与证据|
+|---|---|---|---|
+|BUG-168|P3|空 SampleSpan 读取缺失字段泄出 AttributeError|校验类型和完整性后按时间表重算。109b3b 的 initial-span.py、span-fields.log、span-second.log 和 keys-span.log，开发 6 项通过|
+|BUG-169|P3|测试的会话替身少 checking 标志，未触达待测路径|补齐替身，109b3b 的 before169.py、route-first.log、route-second.log 及 keys-first.log。只改测试|
+|BUG-170|P2|改写冻结音窗后，浮点数量触发 TypeError，布尔偏移或同样本数异源轨可能被接受|编码和回读分别核对采样交集、来源和字段类型。109b3b-audio 的 before-types、type-red.log、type-green.log|
+|BUG-171|P2|118 复核发现伪造音轨类型、空轨、缺字段及无交集的错误偏移可漏检。实际读回空对象还会泄出字段异常|逐项核对轨道、采样边界、空交集及解码轨。109b3b-harden 的 before、red.log、red-readback.log 和 audio-final.log。118-sample/empty.py 另直调核对旧入口，排除首轮测试在调用前访问 status 的干扰|
+|BUG-172|P2|帧键内部 pts 用浮点、stream 用布尔时数值相等，空帧键比较泄出 AttributeError|先校验内部字段类型再比对重建帧，先校验再索引。109b3b 的 172 系列、keys-red.log 6 失败 7 错误，keys-first、keys-map、keys-span 合计 20 项通过|
+|BUG-173|P1|读取后复查时另一窗口提交。重放开头枚举的列表已过时，可能仍交付旧版数据|在回调、来源核对后再次检查回执和提交序号。109b3b 的 173-capture.py、stale-red2.log 1 项失败、stale-green.log 11 项通过，含短读立即撤销。首次只在隔离档案的受控时序复现|
+|BUG-174|P3|173 的故障注入测试未转发 verify_copy 等命名参数，先报 TypeError|原样转发后准确复现 173。109b3b 的 174-test_capture.py、stale-red.log、stale-red2.log 和 stale-green.log。仅为测试修正|
+|BUG-175|P2|跳过上层校验直接调用 Window.trim，数量为 True 或 1.0、缺失属性或变更终点时可能误收或异常|118-sample/trim.py 发现。裁切前重建含帧键的音窗并严格核对字段。109b3b-harden 的 before-175、175-red-all.log、175-review-script.log 和 175-audio.log，开发复测正常和五个异常样本通过|
+|BUG-176|P3|初审测试的空窗口在调用声音核验前读取 status，无法区分错误来源|118-sample 的 original-identity.py 与 first.log 留存。identity.py 改为直接传入，empty.py 分别调用修订前后代码，独立确认 171 的实际错误出处|
+|BUG-177|P3|开发总控首轮检查旧映射证据时，只允许 result.json，误拒 017D 有意保留的三片及三份记录|109b3b/177-run.py 和 dev-01.log、109b3b-runs/tmpa76mlh1j 失败留存。仅该组精确核对 a、vfr 和 hevc 的片及编码记录六件摘要，其余子报告仍拒绝多余文件。已回核 preview-tests/tmpy2c3cb39|
+|BUG-178|P2|复核时写者能在最后回调中原位改写同名提交或回执，名称核对无法发现|使用只读重放，直到最后一次回调、来源及序号核对结束仍持有历史文件保护，保留档案身份和条数校验。119-sample/tmpkkkxj669，109b3b 的 178-capture.py、pins-red.log 和 pins-green.log。实际 NTFS 拒绝两次改写|
+|BUG-179|P2|取消已发生时先拒绝错误位置或空范围，取消复位后旧借用仍能读取|先查撤销再拒绝坏参数。健康借用在参数错误后不移动游标，已取消借用直接释放。119-sample/tmpw32ih1xy 和 109b3b 的 179-capture.py、revoke-red.log、revoke-green.log|
+|BUG-180|P3|进程内绕过冻结约束改写返回的 info 可污染后续时长及字节数判定|交付独立快照。与 179 同组证据，3 个子场景失败后复测 14 项通过|

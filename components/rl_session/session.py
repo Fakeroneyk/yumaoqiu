@@ -175,18 +175,32 @@ class _Session:
         with self._borrow(), self._source.operation():
             return self._video.read(key)
 
-    @contextmanager
     def preview(self, first, last, scratch):
+        return self._show(scratch, keys=(first, last))
+
+    def sample(self, position, scratch):
+        """Display a camera-check sample starting on the frame visible at position."""
+        return self._show(scratch, position=position)
+
+    @contextmanager
+    def _show(self, scratch, *, keys=None, position=None):
         with self._borrow(), ExitStack() as output:
             with self._source.operation(staging=True):
                 source = self._source
                 media._stop(source.check)
                 if not isinstance(scratch, Path):
                     raise media.IngestError("DENIED", "denied")
-                media._require(type(first) is FrameKey and type(last) is FrameKey)
                 index = self._video.index
-                frames, end = preview._interval(index, first, last)
-                audio = plan(index, first, last, self._track)
+                if keys is not None:
+                    first, last = keys
+                    media._require(type(first) is FrameKey and type(last) is FrameKey)
+                    frames, end = preview._interval(index, first, last)
+                    audio = plan(index, first, last, self._track)
+                else:
+                    from rl_sample import SampleSpan
+                    span = SampleSpan(index, position)
+                    frames, end = span.frames, span.end_pts
+                    audio = plan(index, span.first, span.last, self._track, sample=span)
                 clip, reader = preview._render(
                     output, source.stream, source.identity, index.fingerprint, audio,
                     end, frames, self._size, scratch, source.check, self._tools)

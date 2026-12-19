@@ -1,4 +1,7 @@
 """AAC validation for the caller's fingerprint-checked, locked video handles."""
+from dataclasses import fields
+from fractions import Fraction
+from math import floor
 import re
 
 import rl_ingest as ingest
@@ -103,16 +106,64 @@ def verify(preview, fingerprint: str, window: Window, cancelled) -> None:
     return _verify(preview, fingerprint, window, cancelled, media._run)
 
 
+def _verify_window(window: Window) -> None:
+    media._require(type(window) is Window and all(hasattr(window, f.name) for f in fields(Window))
+                   and type(window.status) is str)
+    try:
+        window.validate_sample()
+        window.validate_track()
+    except (AttributeError, ValueError, TypeError, OverflowError):
+        raise media.IngestError("INVALID", "format") from None
+    values = window.start, window.stop, window.skip, window.offset, window.count
+    if window.track is None:
+        media._require(window.status == "absent" and all(v is None for v in values))
+    else:
+        media._require(all(type(v) is int and -(2**63) < v < 2**63 for v in values)
+                       and window.status == ("present" if window.count else "empty"))
+
+
+def _verify_sample(window: Window) -> None:
+    _verify_window(window)
+    media._require(window.sample is not None)
+    track = window.track
+    if track is None:
+        return
+    # Check the intersection independently, including early audio ends. Round
+    # both absolute times, never the length or the uncropped last frame.
+    begin = window.first.pts * window.source.time_base
+    end = begin + window.sample.duration
+    start = floor(begin * track.rate + Fraction(1, 2))
+    stop = floor(end * track.rate + Fraction(1, 2))
+    first = max(start, track.start)
+    count = max(0, min(stop, track.start + track.samples) - first)
+    # At a disjoint boundary the earlier interval is exhausted in full.
+    skip = min(first - track.start, track.samples)
+    offset = min(first - start, stop - start)
+    media._require(window.start == start and window.stop == stop and window.count == count
+                   and window.skip == skip and window.offset == offset)
+
+
 def _verify(preview, fingerprint, window, cancelled, run):
     with ingest._translate():
-        media._require(type(window) is Window)
+        media._require(type(window) is Window and hasattr(window, "sample"))
+        if window.sample is None:
+            _verify_window(window)
+            limit = 8
+        else:
+            _verify_sample(window)
+            limit = 10
         track = _probe(preview, fingerprint, cancelled, run)
         if window.status != "present":
             media._require(track is None)
         else:
-            media._require(window.offset == 0 and track is not None and track.stream == 1
+            media._require(window.offset == 0 and type(track) is Track)
+            try:
+                track.validate()
+            except ValueError:
+                raise media.IngestError("INVALID", "format") from None
+            media._require(track.stream == 1
                            and track.rate == window.track.rate and track.channels == window.track.channels
-                           and track.samples == window.count and track.samples <= 8 * track.rate)
+                           and track.samples == window.count and track.samples <= limit * track.rate)
             rows = run("ffprobe.exe", _ROWS, preview, lambda out: _frames(out, track, True), cancelled)
             size = len(rows) * _BLOCK * track.channels * 2
             pcm = run("ffmpeg.exe", _PCM, preview, lambda out: _pcm(out, size), cancelled)
