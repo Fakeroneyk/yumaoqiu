@@ -1,4 +1,5 @@
 """M0 acceptance. All test writes use a private directory beneath .local."""
+from functools import wraps
 import hashlib
 import json
 import os
@@ -32,9 +33,33 @@ def build_dir():
     return APP/key
 
 
+def fault_bundle(test):
+    """Check out one private copy for a serial negative test, never a live build."""
+    @wraps(test)
+    def run(self):
+        cls = type(self)
+        copy, cls.idle_copy = cls.idle_copy, None
+        if copy is None:
+            # This is the only shared location. Work, logs and diagnostics
+            # remain per test. Do not use a previous process's directory.
+            home = Path(tempfile.mkdtemp(prefix="故障副本-", dir=self.root.parent))
+            copy = home / "羽迹 离线" / self.bundle.name
+            shutil.copytree(self.bundle, copy)
+        self.copy = copy
+        verify_bundle(copy, self.meta)
+        test(self)
+        # No finally: leave the evidence alone and retire this copy from
+        # the pool if the test, restoration or verification raises.
+        verify_bundle(copy, self.meta)
+        cls.idle_copy = copy
+
+    return run
+
+
 class Bundle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.idle_copy = None
         cls.bundle = build_dir()
         cls.meta = verify_bundle(cls.bundle)
 
@@ -89,10 +114,10 @@ class Bundle(unittest.TestCase):
         self.assertEqual(self.meta['files'].get('core/media/ffprobe.exe'),
                          '758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb')
 
+    @fault_bundle
     def test_01_reject_extra_before_start(self):
         from unittest.mock import patch
-        folder = self.root/self.bundle.name
-        shutil.copytree(self.bundle,folder)
+        folder = self.copy
         (folder/'core'/'unlisted.txt').write_bytes(b'extra')
         class Untrusted(Bundle):
             pass
@@ -100,6 +125,7 @@ class Bundle(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'membership'):
                 Untrusted.setUpClass()
             calls.assert_not_called()
+        (folder/'core/unlisted.txt').rename(self.root/'unlisted.txt')
 
     def test_02_isolated_core(self):
         work = self.root/'工作区'
@@ -131,17 +157,20 @@ class Bundle(unittest.TestCase):
         self.assertEqual(first['archiveDigest'],again['archiveDigest'])
 
     @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    @fault_bundle
     def test_04_incomplete_distribution(self):
-        shutil.copytree(self.bundle,self.copy)
         for rel, code in [('WebView2Loader.dll','RUNTIME'),('core/RallyCore.exe','CORE')]:
             p = self.copy/rel
             p.rename(self.root/p.name)
             self.boot(self.copy,code)
             (self.root/p.name).rename(p)
-        with (self.copy/'core/RallyCore.exe').open('ab') as out:
+        core = self.copy/'core/RallyCore.exe'
+        with core.open('ab') as out:
             out.write(b'altered')
         self.boot(self.copy,'RESOURCE')
         self.assertFalse((self.tmp/DIAG/'work'/'archive').exists())
+        core.rename(self.root/'altered-core.exe')
+        shutil.copyfile(self.bundle/'core/RallyCore.exe',core)
 
 
     @unittest.skipUnless(GUI,'explicit Windows desktop test required')
@@ -181,19 +210,20 @@ class Bundle(unittest.TestCase):
         self.assertEqual(before,{p:digest(p) for p in folder.rglob('*') if p.is_file()})
 
     @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    @fault_bundle
     def test_06_extra_components_and_environment_overrides(self):
-        shutil.copytree(self.bundle,self.copy)
         self.env['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = str(self.root/'absent')
         self.env['WEBVIEW2_USER_DATA_FOLDER'] = str(self.root/'redirect')
         self.boot(self.copy,'OK')
         self.assertFalse((self.root/'redirect').exists())
         (self.copy/'core'/'extra.dll').write_bytes(b'unexpected')
         self.boot(self.copy,'RESOURCE')
+        (self.copy/'core/extra.dll').rename(self.root/'extra.dll')
 
 
     @unittest.skipUnless(GUI,'explicit Windows desktop test required')
+    @fault_bundle
     def test_07_runtime_notices_and_asset_names(self):
-        shutil.copytree(self.bundle,self.copy)
         for rel in ('licenses/unlisted.txt', '@app.js'):
             extra = self.copy/rel
             extra.write_bytes(b'not part of the build')
@@ -212,6 +242,8 @@ class Bundle(unittest.TestCase):
         license_path.write_bytes(b'damaged')
         self.boot(self.copy,'RESOURCE')
         self.assertFalse((self.tmp/DIAG/'work').exists())
+        license_path.rename(self.root/'damaged-notice.txt')
+        (self.root/license_path.name).rename(license_path)
 
 
     @unittest.skipUnless(GUI,'explicit Windows desktop test required')

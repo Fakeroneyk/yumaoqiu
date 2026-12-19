@@ -1,0 +1,50 @@
+{
+  "inputs": {
+    "tests/launch/test_bundle.py": "86b334657096002033ff92efcefd5e79424cf8178c67a8ec3429c0d37d56cc25",
+    "tests/launch/PrivacyWindow.cs": "3d5d05f6959f4ade827d7333394eeee46746d937bfa3025d0acbaf588cee5794",
+    "tests/maintenance/test_launch_reuse.py": "fe650d037836b0b2238466c30415cbb03dd9af5580ac3d6bc719c31b79be58cd",
+    "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5"
+  },
+  "build": "91cc62e41e82",
+  "manifest": "690ccfbeb3a7a79a3c443f7d2139754c81eae8f3fd39c94dd2bdb91639862676",
+  "passed": true,
+  "old": {
+    "bytes": 1883169571,
+    "media_tool_count": 8,
+    "media_tool_bytes": 1791770624
+  },
+  "unit": {
+    "cases": [
+      "test_bad_restore",
+      "test_change_between_cases",
+      "test_failed_mutation_stays_quarantined",
+      "test_forward_reverse_fresh_round"
+    ],
+    "sha256": "80c98b59f25fe5c89b344e83235210666e901e119ba858fe71837722b0e6627a",
+    "exit": 0
+  },
+  "launch": {
+    "cases": [
+      "test_01_bundle",
+      "test_01_reject_extra_before_start",
+      "test_02_isolated_core",
+      "test_03_desktop",
+      "test_04_incomplete_distribution",
+      "test_05_against_live_writer_and_corrupt_archive",
+      "test_06_extra_components_and_environment_overrides",
+      "test_07_runtime_notices_and_asset_names",
+      "test_08_bad_privacy_record_preserves_archive",
+      "test_09_native_confirmation_and_second_window"
+    ],
+    "sha256": "5c09674f3121d02fc7f7e1934cbcc9d7db718d4672510470b64225ec41e27d74",
+    "exit": 0
+  },
+  "new": {
+    "bytes": 476338634,
+    "media_tool_count": 2,
+    "media_tool_bytes": 447942656
+  },
+  "saved": 1406830937,
+  "report": "de276fec1b291ff2ea9fc6ee4a337bbd466fec19b8f63904d9a8a4c57f7dfbee",
+  "scope": "four negative cases, logical bytes of regular files"
+}
