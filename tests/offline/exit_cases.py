@@ -1,5 +1,7 @@
 """BUG-059 regressions. Only the disposable observer and its private job are controlled."""
+from contextlib import ExitStack
 import ctypes as c
+import errno
 import json
 from pathlib import Path
 import subprocess
@@ -68,6 +70,48 @@ def drained(job):
     return accounting(job).active
 
 
+def wait_for_marker(marker, process):
+    # A renamed marker can be visible before its handle becomes readable.
+    deadline = time.monotonic() + 10
+    exited = False
+    while True:
+        try:
+            value = marker.read_bytes()
+        except FileNotFoundError:
+            require(not exited, "missing fault")
+        except PermissionError as exc:
+            if exc.errno != errno.EACCES and getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+        else:
+            require(time.monotonic() < deadline, "observer timeout")
+            require(value == b"1", "missing fault")
+            return
+        require(time.monotonic() < deadline, "observer timeout")
+        if exited:
+            time.sleep(.01)
+        else:
+            exited = win.WaitForSingleObject(process, 10) == win.WAIT_OBJECT_0
+
+
+def finish_process(process):
+    if win.WaitForSingleObject(process, 0) == win.WAIT_OBJECT_0:
+        return
+    try:
+        win.TerminateProcess(process, 5)
+    except PermissionError:
+        # The job may already be terminating it. Only the signalled
+        # process handle below is sufficient evidence of exit.
+        pass
+    require(win.WaitForSingleObject(process, 5000) == win.WAIT_OBJECT_0, "observer cleanup timeout")
+
+
+def close_handles(*handles):
+    with ExitStack() as cleanup:
+        for handle in handles:
+            if handle:
+                cleanup.callback(win.CloseHandle, handle)
+
+
 def run_case(folder, mode):
     outer = startup.create(None, None)
     require(outer, "outer job")
@@ -82,12 +126,7 @@ def run_case(folder, mode):
         require(startup.assign(outer, process), "outer assignment")
         require(startup.resume(thread) == 1, "observer resume")
         marker = folder / (mode + ".armed")
-        deadline = time.monotonic() + 10
-        while not marker.exists():
-            if win.WaitForSingleObject(process, 10) == win.WAIT_OBJECT_0:
-                break
-            require(time.monotonic() < deadline, "observer timeout")
-        require(marker.read_bytes() == b"1", "missing fault")
+        wait_for_marker(marker, process)
         expected = 21
         if mode.startswith("forced"):
             expected = 22
@@ -104,14 +143,11 @@ def run_case(folder, mode):
             row["post_cleanup"] = drained(outer)
             require(row["post_cleanup"] == 0, "harness residual")
         finally:
-            if process:
-                if win.WaitForSingleObject(process, 0) == win.WAIT_TIMEOUT:
-                    win.TerminateProcess(process, 5)
-                    win.WaitForSingleObject(process, 5000)
-                win.CloseHandle(process)
-            if thread:
-                win.CloseHandle(thread)
-            win.CloseHandle(outer)
+            try:
+                if process:
+                    finish_process(process)
+            finally:
+                close_handles(outer, thread, process)
     return row
 
 

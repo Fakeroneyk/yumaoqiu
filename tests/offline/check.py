@@ -55,6 +55,70 @@ class Observer(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         obs.archive(folder, 0)
 
+    def test_armed_marker_visibility(self):
+        from unittest.mock import Mock
+        marker = Mock()
+        marker.read_bytes.side_effect = [FileNotFoundError(), PermissionError(13, "sharing"), b"1"]
+        with patch.object(exit_cases.win, "WaitForSingleObject", return_value=exit_cases.win.WAIT_OBJECT_0), \
+                patch.object(exit_cases.time, "sleep"):
+            exit_cases.wait_for_marker(marker, 123)
+        self.assertEqual(marker.read_bytes.call_count, 3)
+
+    def test_marker_cannot_be_assumed(self):
+        from unittest.mock import Mock
+        marker = Mock()
+        with patch.object(exit_cases.win, "WaitForSingleObject", return_value=exit_cases.win.WAIT_OBJECT_0), \
+                patch.object(exit_cases.time, "sleep"):
+            for content in (b"", b"0", b"11", b"1\n"):
+                marker.read_bytes.return_value = content
+                with self.assertRaisesRegex(ValueError, "missing fault"):
+                    exit_cases.wait_for_marker(marker, 123)
+            marker.read_bytes.side_effect = FileNotFoundError()
+            with self.assertRaisesRegex(ValueError, "missing fault"):
+                exit_cases.wait_for_marker(marker, 123)
+            marker.read_bytes.side_effect = OSError(5, "I/O")
+            with self.assertRaises(OSError):
+                exit_cases.wait_for_marker(marker, 123)
+            marker.read_bytes.side_effect = PermissionError(13, "sharing")
+            with patch.object(exit_cases.time, "monotonic", side_effect=[0, 1, 11]), \
+                    self.assertRaisesRegex(ValueError, "observer timeout"):
+                exit_cases.wait_for_marker(marker, 123)
+
+    def test_late_marker_does_not_pass(self):
+        from unittest.mock import Mock
+        for reads, times in (([b"1"], [0, 10.01]), ([FileNotFoundError(), b"1"], [0, 9.999, 10.01])):
+            marker = Mock()
+            marker.read_bytes.side_effect = reads
+            with patch.object(exit_cases.win, "WaitForSingleObject", return_value=exit_cases.win.WAIT_TIMEOUT), \
+                    patch.object(exit_cases.time, "monotonic", side_effect=times), \
+                    self.assertRaisesRegex(ValueError, "observer timeout"):
+                exit_cases.wait_for_marker(marker, 123)
+
+    def test_all_observer_handles_get_a_close_attempt(self):
+        with patch.object(exit_cases.win, "CloseHandle", side_effect=[OSError(), None, None]) as close:
+            with self.assertRaises(OSError):
+                exit_cases.close_handles(1, 2, 3)
+        self.assertEqual([c.args for c in close.call_args_list], [(3,), (2,), (1,)])
+
+    def test_cleanup_requires_confirmed_exit(self):
+        api = exit_cases.win
+        for denied in (False, True):
+            for ended in (False, True):
+                with self.subTest(denied=denied, ended=ended):
+                    final = api.WAIT_OBJECT_0 if ended else api.WAIT_TIMEOUT
+                    with patch.object(api, "WaitForSingleObject", side_effect=[api.WAIT_TIMEOUT, final]), \
+                            patch.object(api, "TerminateProcess", side_effect=PermissionError() if denied else None) as end:
+                        if ended:
+                            exit_cases.finish_process(123)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "observer cleanup timeout"):
+                                exit_cases.finish_process(123)
+                        end.assert_called_once_with(123, 5)
+        with patch.object(api, "WaitForSingleObject", return_value=api.WAIT_OBJECT_0), \
+                patch.object(api, "TerminateProcess") as end:
+            exit_cases.finish_process(123)
+            end.assert_not_called()
+
     def test_observer_loss(self):
         folder = obs.workspace()
         print("exit evidence", folder.relative_to(obs.ROOT), flush=True)
