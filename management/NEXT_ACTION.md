@@ -7,7 +7,7 @@
 3. D1、D2、D3 分别签署于 REVIEW-014、021、025。v1.0、v1.1、历史资料及六段原片保持只读。仅在缺失正式 v1.1 时可由 ./verify-baseline.ps1 -Publish 恢复。历史发布或构建脚本禁止执行。仅使用当前工程的 ./build.ps1、./test.ps1 等入口。用户真实档案不做测试。
 4. M0 通过，提交 7d64443。[启动](../docs/08-评审记录/REVIEW-030-M0启动汇总.md)、[106A](../docs/08-评审记录/REVIEW-034-M0隐私汇总.md) 和 [106B](../docs/08-评审记录/REVIEW-039-M0发送汇总.md) 均有独立签署。原包 b6445462f718 的两次桌面运行 tmpry72yrr_ 与 tmpesfeeagn 各 16/16。L06 的真实服务适配器与系统级出站留待 106C，M1 至 M5 禁止增加实际外发入口。
 
-## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，017L 至 l05、018A–D 按各自范围通过 · 17:16
+## 第七包 a01–a11、017H 至 017K、115A 各自范围已签署，017L 至 l05、018A–E 按各自范围通过 · 17:34
 
 第七包手动导入通过 a01–a11。仅 a12 实片独立复验仍待用户明确确认，自动审批拒绝的经过和后续条件见末节。禁止重发同一请求、访问原片和实片记录。旧包均只作对照，不执行历史构建。新任务只使用合成录像。
 
@@ -34,8 +34,9 @@
 - 018C [技术方案](../docs/03-技术设计/核前场景分报.md)与[测试用例](../docs/06-测试与验收/TEST-018C-核前场景分报.md) 已列。scenes_tests_c 只写 test_scene.py，负责人写 scene.py 和 check_scene.py，执行单测及 .local/018c/tmpan0ahdf0 开发复跑，11+23+35 均过，压力已退出，[087](../docs/08-评审记录/REVIEW-087-核前场景分报代码.md) 独立审查通过，[集成](../docs/06-测试与验收/018C-核前场景分报集成.json) tmp0wlztc2_ 复跑通过，[088](../docs/08-评审记录/REVIEW-088-核前场景分报验收.md) 的 tmpxk2yyigj 已退出 69/69，独立签署 adb6fd8。trace_group_018d 只读追溯 TEST-803 完成。
 - 017L l05 组合在 experiments/exp020 开发。parallel_gate 仅写 gate、test_gate，combined_worker 写 chain 和可选 verify。负责人负责 run、candidate、投影与生命周期测试。保持原组件及其签署证据不动。BUG-126 启动配置漏写原件在 .local/exp020/before126。修订后功能 tmp9tbff226、计时 tmp4rh903pn 均退出，16/16 和四窗、130 张、九次首开已核对，主试验首次交付 1806.127 毫秒。audit_session_089 与 audit_meter_089a 分别独立审查会话和计时。089 首审发现 BUG-127、128，旧版分别在 .local/exp020/before127、before128。修订后 .local/exp015/tmpuqlbh2u7 19/19，tmpknofoog0 主试验 1834.028 毫秒，均已退出复核。两项复审均已通过。6f02bd6 [正式集成](../docs/07-算法实验/EXP-020.md) tmp70yvcigw 19/19 和 tmpfs9gqjnh 首次 1789.825 毫秒，已退出。qa_combined_090 已结束两命令，tmpdog9kn35 和 tmp041zdlin 各已核验 19 项和首次 1848.7985 毫秒，时段已释放。[090](../docs/08-评审记录/REVIEW-090-组合预览验收.md) 独立签署，126–128 在 EXP-020 关闭。未改正式实现。
 - [018D](../docs/03-技术设计/核前定点训练分报.md) drill_tests 写 test_drill.py，负责人实现 drill.py 和 check_drill.py。开发 .local/018d/tmpibv77lh_ 10+69 和压力通过且已退出。[091 独立审查](../docs/08-评审记录/REVIEW-091-核前定点训练分报代码.md)通过。e3a8dc8 [串行集成](../docs/06-测试与验收/018D-核前定点训练分报集成.json) tmpmroqcurx 79/79，已退出。qa_drill_092 复跑 tmpohovn5uq 79/79 已退出并释放时段，[092](../docs/08-评审记录/REVIEW-092-核前定点训练分报验收.md)已签。
-- [018E 进阶触球](../docs/03-技术设计/核前击球时刻分报.md) 依赖已通过的 018A 和 018C。contact_tests 只写 test_contact.py，负责人负责 contact.py 与 check_contact.py，预检 98 组边界通过。e03 因按下标选人报错，原件在 .local/018e/before129，登记 129。修订后 tmp8z5kalmo 10+79 通过，已退出，交 093 独立代码审查。
-- [017L l06](../docs/06-测试与验收/TEST-017L-预览准备开销.md) 前置 090 通过，片长方案及验收用例已列。duration_source 写 experiments/exp021/source.py 和 test_source.py，duration_meter 写 meter.py 和可选 test_meter.py，其余由负责人实施。只允许全新合成资产。与压力测试及其他媒体串行。
+- [018E 进阶触球](../docs/03-技术设计/核前击球时刻分报.md) 依赖已通过的 018A 和 018C。contact_tests 只写 test_contact.py，负责人负责 contact.py 与 check_contact.py，预检 98 组边界通过。e03 因按下标选人报错，原件在 .local/018e/before129，登记 129。修订后 tmp8z5kalmo 10+79 通过，已退出。[093](../docs/08-评审记录/REVIEW-093-核前击球时刻分报代码.md)通过，8a5eb74 [集成](../docs/06-测试与验收/018E-核前击球时刻分报集成.json) tmp5vrszxon 及 qa_contact_094 复跑 tmpave99q83 均已退出 89/89，[094](../docs/08-评审记录/REVIEW-094-核前击球时刻分报验收.md)已签，129 在用例范围关闭。
+- [017L l06](../docs/06-测试与验收/TEST-017L-预览准备开销.md) 前置 090 通过，片长方案及验收用例已列。duration_source 写 experiments/exp021/source.py 和 test_source.py，duration_meter 写 meter.py 和可选 test_meter.py，其余由负责人实施。只允许全新合成资产。与压力测试及其他媒体串行。discover.py 采样完成 .local/exp015/tmpgr96463p、tmp4gmu39vc、tmpvod1cc9l，100 个不同索引图像参照已核验。130 旧测试保留 .local/exp021/before130，开发复测 9+4。17:25:29 启动开发 experiments/exp021/run.py，系列 tmpnndcjx_p 及作业 tmpyekq00v6、tmpo47h7hi2、tmpitq3n8n8 全部已退出，117 个输入与完整记录、三轮共 1170 次定位及 54 个反例复算通过。九次首开超 2 秒。独占时段已释放。待 095 独立审查。
+- [112A](../docs/03-技术设计/离线逐分本.md) 工具独立于桌面、评分、影片。ledger_logic 写 components/rl_scorebook/ledger.js，ledger_tests 写 tests/scorebook/ledger.cjs，ledger_build 写 tools/build_scorebook.py 与 tests/scorebook/test_build.py。负责人写 index.html、book.css、page.js 和浏览器测试。其余依赖不动。
 
 ## 独立媒体组件
 
