@@ -22,6 +22,8 @@
 
 ## 独立媒体组件
 
+- 017I 独立复跑 tmp57icj9x8 由 qa_068 负责，待另种帧率、偏移和回源 QA。正式集成和源码提交 dd1f57f。通过后按 [017J](../docs/07-算法实验/EXP-015.md) 实施 4K 合成片后端计时。保持第七包和正式产品输入不动，另建 .local/exp015。未确认授权时始终不接触实片和实片记录。
+
 - 当前 [017I](../docs/03-技术设计/双路源帧对齐.md) 预备两个源锚点的精确帧匹配，[用例](../docs/06-测试与验收/TEST-017I-双路源帧对齐.md) 已列。017H 已通过。负责人实现 components/rl_compare 和基本单测，compare_media 实现 tests/compare/test_media.py，独立测试工程负责 tests/compare/test_oracle.py。开发自测 9/9、2/2、2/2 和静态通过。[067](../docs/08-评审记录/REVIEW-067-M1双路源帧对齐代码.md) 已通过，.local/017i/integrate_v2.py 摘要 5128139097cdc497f29fba28be32fb78be57cd383b70ab5300b2113a225abee9，正式集成 tmpvdy1qm3s 八组 65 项均通过，结果 3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5。已交 qa_068 单独复验，禁止并发重跑。首版 integrate.py 只作排练，合并日志的行首会有测试名，原样保留。不改已签组件或客户端。
 
 - 已通过的 [017H](../docs/03-技术设计/受控预览.md) 按 [h01–07](../docs/06-测试与验收/TEST-017H-受控预览.md) 正式实施。media_017d 负责临时文件和编码进程，av_design 负责音轨，负责人负责总入口、视频和实测。只写 components/rl_clip 和 tests/clip 内各自文件，受测第七包不动。自测与静态通过后才可由非作者独立审查和正式集成。
