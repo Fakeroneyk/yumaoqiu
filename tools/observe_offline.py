@@ -41,7 +41,7 @@ NEW_PROCESS = 6
 ROLES = ("host", "core", "webview", "other")
 ENDPOINTS = ("listen", "bound", "loop", "remote", "unknown", "udp")
 HITS = tuple("hits_" + role for role in ROLES)
-COUNTERS = ("seen", "missed", "gone", "stale") + ROLES + HITS + ENDPOINTS
+COUNTERS = ("seen", "missed", "gone", "stale", "retries") + ROLES + HITS + ENDPOINTS
 terminate_group = startup.bind("TerminateJobObject", w.BOOL, w.HANDLE, w.UINT)
 associate = startup.bind("SetInformationJobObject", w.BOOL, w.HANDLE, c.c_int, w.LPVOID, w.DWORD)
 create_port = startup.bind("CreateIoCompletionPort", w.HANDLE, w.HANDLE, w.HANDLE, c.c_size_t, w.DWORD)
@@ -248,6 +248,7 @@ def decode(line):
     counts = json.loads(line, object_pairs_hook=unique)
     require(isinstance(counts, dict) and counts.keys() == set(COUNTERS), "unexpected fields")
     require(all(type(n) is int and 0 <= n <= 2**31 - 1 for n in counts.values()), "invalid counts")
+    require(counts["retries"] <= 2, "job retry count")
     require(sum(counts[key] for key in ROLES) == counts["seen"], "coverage mismatch")
     require(sum(counts[key] for key in HITS) == sum(counts[key] for key in ENDPOINTS), "hit mismatch")
     return counts
@@ -320,14 +321,27 @@ def suspended(job, commands, cwd, temp, guard):
         yield created
 
 
+def snapshot(job):
+    # Windows can return fewer IDs than assigned during an exit. Discard
+    # the whole partial list. Only a fresh, complete sample can be used.
+    for retries in range(3):
+        members = startup.Members()
+        require(startup.query(job, startup.JOB_PID_LIST, c.byref(members), c.sizeof(members), None),
+                "job query")
+        require(members.count <= members.assigned <= len(members.pids), "job list invalid")
+        pids = members.pids[:members.count]
+        require(all(0 < pid <= 0xffffffff for pid in pids) and len(set(pids)) == len(pids),
+                "job list invalid")
+        if members.count == members.assigned:
+            return pids, retries
+    raise ValueError("job list incomplete")
+
+
 def tree(job, observed, priority=None):
-    members = startup.Members()
-    require(startup.query(job, startup.JOB_PID_LIST, c.byref(members), c.sizeof(members), None)
-            and members.count == members.assigned, "job query")
-    counters = dict(active=members.count, missed=0, host=0, core=0, webview=0, other=0)
+    pids, retries = snapshot(job)
+    counters = dict(active=len(pids), retries=retries, missed=0, host=0, core=0, webview=0, other=0)
     # The notification is only a scheduling hint. Never open an ID from an
     # event unless the independent, current job membership list includes it.
-    pids = members.pids[:members.count]
     if priority in pids:
         pids.remove(priority)
         pids.insert(0, priority)
@@ -389,8 +403,9 @@ def observe(row, job, port, roots, workers, markers):
             row[peak] = max(row.get(peak, 0), values[key])
         if end is None and all(win.WaitForSingleObject(p, 0) == win.WAIT_OBJECT_0 for p, _ in roots):
             end = ms()
+            last = tree(job, observed)
             row.update(exit=[win.GetExitCodeProcess(p) for p, _ in roots], wall_ms=end,
-                       at_exit=tree(job, observed)["active"])
+                       at_exit=last["active"], at_exit_retries=last["retries"])
         stop = end is not None and (not values["active"] or ms() - end >= 5000)
         for index, (sent, future) in list(pending.items()):
             require(ms() - sent < QUERY_TIMEOUT * 1000, "probe timeout")
@@ -460,6 +475,18 @@ def archive(base, previous):
     return digest(manifest)
 
 
+def failure_code(exc):
+    # Only emit fixed diagnostics. Provider and path details stay private.
+    allowed = {"job query", "job list incomplete", "job list invalid", "job accounting",
+               "job retry count", "program failed", "insufficient coverage", "job not drained",
+               "missed process lifetime", "unverified notification", "notification read",
+               "invalid member notification", "probe timeout", "probe exit", "program timeout",
+               "drain timeout", "no samples", "unexpected notification key"}
+    if type(exc) is ValueError and str(exc) in allowed:
+        return str(exc)
+    return "unspecified"
+
+
 def measure(argv):
     build, pin = arguments(argv)
     require(sys.platform == "win32" and c.sizeof(w.HANDLE) == 8, "requires Windows x64")
@@ -522,7 +549,7 @@ def measure(argv):
         report["status"] = "investigate" if any(row["hits"] for row in report["runs"]) else "sampled"
         return 3 if report["status"] == "investigate" else 0
     except BaseException as exc:
-        report.update(status="incomplete", error=type(exc).__name__)
+        report.update(status="incomplete", error=type(exc).__name__, reason=failure_code(exc))
         raise
     finally:
         save()

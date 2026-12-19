@@ -21,8 +21,36 @@ internal static class ProbeCases
         throw new Exception("unexpected success");
     }
 
+    static bool Fill(byte[] data, int assigned, params ulong[] ids)
+    {
+        BitConverter.GetBytes(assigned).CopyTo(data, 0);
+        BitConverter.GetBytes(ids.Length).CopyTo(data, 4);
+        for (int i = 0; i < ids.Length; i++) BitConverter.GetBytes(ids[i]).CopyTo(data, 8 + 8 * i);
+        return true;
+    }
+
+    static void CheckSnapshots()
+    {
+        int retries, calls = 0;
+        var ids = Probe.Snapshot(data => ++calls < 3 ? Fill(data, 2, 77) : Fill(data, 1, 41), out retries);
+        Check(calls == 3 && retries == 2 && ids.Length == 1 && ids[0] == 41);
+        calls = 0;
+        Reject(() => Probe.Snapshot(data => { calls++; return Fill(data, 2, 3); }, out retries));
+        Check(calls == 3);
+        foreach (var invalid in new Func<byte[], bool>[] {
+            data => false, data => Fill(data, 1, 0), data => Fill(data, 0, 4),
+            data => Fill(data, 2, 5, 5), data => Fill(data, 1, 4294967296),
+            data => Fill(data, 129, 5), data => Fill(data, -1) })
+        {
+            calls = 0;
+            Reject(() => Probe.Snapshot(data => { calls++; return invalid(data); }, out retries));
+            Check(calls == 1);
+        }
+    }
+
     public static int Main()
     {
+        CheckSnapshots();
         Check(Probe.Tcp(2, "0.0.0.0") == "listen");
         Check(Probe.Tcp(100, "::") == "bound");
         Check(Probe.Tcp(5, "127.31.22.1") == "loop");

@@ -177,6 +177,69 @@ class Observer(unittest.TestCase):
                 obs.tree(None, set())
             opener.assert_not_called()
 
+    def test_partial_snapshot_uses_only_fresh_ids(self):
+        def exiting(job, kind, raw, length, written):
+            current = raw._obj
+            if not samples:
+                current.assigned, current.count, current.pids[0] = 2, 1, 777
+            else:
+                current.assigned, current.count, current.pids[0] = 1, 1, 112
+            samples.append(current)
+            return True
+        samples = []
+        seen = set()
+        with patch.object(obs.startup, "query", side_effect=exiting), \
+                patch.object(obs.startup, "open_pid", return_value=0) as opener:
+            row = obs.tree(None, seen, 777)
+        self.assertEqual(len(samples), 2)
+        self.assertIsNot(samples[0], samples[1])
+        opener.assert_called_once_with(obs.startup.QUERY_LIMITED, False, 112)
+        self.assertEqual((row["active"], row["missed"], row["retries"]), (1, 1, 1))
+        self.assertFalse(seen)
+
+    def test_only_bounded_truncation_is_retried(self):
+        for ok, assigned, ids, attempts in ((False, 2, [1], 1), (True, 2, [1], 3),
+                                            (True, 129, [1], 1), (True, 0, [1], 1),
+                                            (True, 1, [0], 1), (True, 1, [2**32], 1),
+                                            (True, 2, [8, 8], 1)):
+            def invalid(job, kind, raw, length, written):
+                raw._obj.assigned, raw._obj.count = assigned, len(ids)
+                raw._obj.pids[:len(ids)] = ids
+                return ok
+            with self.subTest(ok=ok, assigned=assigned, ids=ids), \
+                    patch.object(obs.startup, "query", side_effect=invalid) as query, \
+                    patch.object(obs.startup, "open_pid") as opener:
+                with self.assertRaises(ValueError):
+                    obs.tree(None, set())
+                self.assertEqual(query.call_count, attempts)
+                opener.assert_not_called()
+
+    def test_two_partial_snapshots_then_empty_still_requires_coverage(self):
+        counts = iter([1, 1, 0])
+
+        def leaving(job, kind, raw, length, written):
+            raw._obj.assigned = next(counts)
+            return True
+
+        seen = set()
+        with patch.object(obs.startup, "query", side_effect=leaving):
+            self.assertEqual(obs.tree(None, seen)["retries"], 2)
+        row = report()
+        obs.coverage(row, 1, seen, [7])
+        with self.assertRaises(ValueError):
+            obs.complete(row)
+
+    def test_retry_counts_and_failure_codes(self):
+        row = dict.fromkeys(obs.COUNTERS, 0)
+        for n in (0, 1, 2):
+            self.assertEqual(obs.decode(json.dumps(dict(row, retries=n)))["retries"], n)
+        for invalid in (3, -1, True):
+            with self.assertRaises(ValueError):
+                obs.decode(json.dumps(dict(row, retries=invalid)))
+        self.assertEqual(obs.failure_code(ValueError("job list incomplete")), "job list incomplete")
+        self.assertEqual(obs.failure_code(ValueError("sensitive file name")), "unspecified")
+        self.assertEqual(obs.failure_code(OSError("job query")), "unspecified")
+
     def test_bad_counters_cannot_report_a_quiet_sample(self):
         row = dict.fromkeys(obs.COUNTERS, 0)
         valid = dict(row, seen=1, host=1)

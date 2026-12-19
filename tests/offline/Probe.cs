@@ -106,24 +106,45 @@ internal static class Probe
         return rows;
     }
 
+    // A member can exit during a successful enumeration. Never combine two
+    // responses, use a partial ID list, or retry an actual API failure.
+    internal static uint[] Snapshot(Func<byte[], bool> fill, out int retries)
+    {
+        for (retries = 0; retries <= 2; retries++)
+        {
+            var data = new byte[8 + Limit * 8];
+            if (!fill(data)) throw new InvalidOperationException();
+            int assigned = BitConverter.ToInt32(data, 0), count = BitConverter.ToInt32(data, 4);
+            if (count < 0 || assigned < count || assigned > Limit) throw new InvalidOperationException();
+            var ids = new uint[count];
+            var distinct = new HashSet<uint>();
+            for (int i = 0; i < count; i++)
+            {
+                ulong value = BitConverter.ToUInt64(data, 8 + i * 8);
+                if (value == 0 || value > uint.MaxValue || !distinct.Add((uint)value))
+                    throw new InvalidOperationException();
+                ids[i] = (uint)value;
+            }
+            if (count == assigned) return ids;
+        }
+        throw new InvalidOperationException();
+    }
+
     internal static Dictionary<string, int> Measure(IntPtr job)
     {
         var totals = ("seen missed gone stale host core webview other " +
                       "hits_host hits_core hits_webview hits_other listen bound loop remote unknown udp")
                       .Split(' ').ToDictionary(name => name, name => 0);
-        var data = new byte[8 + Limit * 8];
-        if (IntPtr.Size != 8 || job == IntPtr.Zero ||
-            !QueryInformationJobObject(job, ProcessIdList, data, data.Length, IntPtr.Zero))
-            throw new InvalidOperationException();
-        int count = BitConverter.ToInt32(data, 4);
-        if (count != BitConverter.ToInt32(data, 0) || count > Limit || count < 0)
-            throw new InvalidOperationException();
+        if (IntPtr.Size != 8 || job == IntPtr.Zero) throw new InvalidOperationException();
+        int retries;
+        var members = Snapshot(data => QueryInformationJobObject(
+            job, ProcessIdList, data, data.Length, IntPtr.Zero), out retries);
+        totals["retries"] = retries;
         var held = new Dictionary<uint, IntPtr>();
         try
         {
-            for (int i = 0; i < count; i++)
+            foreach (uint pid in members)
             {
-                uint pid = checked((uint)BitConverter.ToUInt64(data, 8 + i * 8));
                 var handle = OpenMember(job, pid);
                 if (handle == IntPtr.Zero) totals["missed"]++;
                 else held.Add(pid, handle);
