@@ -23,6 +23,21 @@ def report():
 
 
 class Observer(unittest.TestCase):
+    def test_distinct_reader_requests(self):
+        self.assertEqual(obs.sample_command(0), b"sample\n")
+        self.assertEqual(obs.sample_command(1), b"sample-leaf\n")
+        for bad in (-1, 2, True, "1", 0.0):
+            with self.assertRaises(ValueError):
+                obs.sample_command(bad)
+
+    def test_missing_role_even_after_fast_reader(self):
+        for missing in ("core", "webview"):
+            row = report()
+            row["probe_" + missing] = 0
+            row["probes"] = 1000
+            with self.assertRaises(ValueError):
+                obs.complete(row)
+
     def test_archive_count_requires_integer_zero(self):
         folder = obs.workspace()
         key = "d" * 32

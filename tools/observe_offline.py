@@ -278,8 +278,13 @@ def pipe(reader_owner, writer_owner):
             writer_owner.enter_context(os.fdopen(write, "wb")))
 
 
+def sample_command(index):
+    require(type(index) is int and index in (0, 1), "invalid reader")
+    return (b"sample\n", b"sample-leaf\n")[index]
+
+
 @contextmanager
-def start_probe(binary, job, guard):
+def start_probe(binary, job, guard, index):
     # Terminate a stalled reader before joining its blocked response thread.
     with ExitStack() as resources:
         with ExitStack() as transfer:
@@ -298,7 +303,7 @@ def start_probe(binary, job, guard):
         require(startup.resume(thread) == 1, "probe resume")
 
         def sample():
-            send.write(b"sample\n")
+            send.write(sample_command(index))
             send.flush()
             return decode(receive_stream.readline(2048))
 
@@ -413,7 +418,7 @@ def observe(row, job, port, roots, workers, markers):
                 result = future.result(timeout=max(0, QUERY_TIMEOUT - (ms() - sent) / 1000))
                 del pending[index]
                 record(row, result)
-                row["network"].append(dict(start_ms=sent, end_ms=ms(), **result))
+                row["network"].append(dict(start_ms=sent, end_ms=ms(), reader=index, **result))
         if stop:
             info = Accounting()
             require(startup.query(job, 1, c.byref(info), c.sizeof(info), None), "job accounting")
@@ -451,7 +456,7 @@ def run(row, probe, commands, cwd, temp, markers=()):
     try:
         with (lifetime_job() as guard, notification_port(job) as port,
               suspended(job, commands, cwd, temp, guard) as roots, ExitStack() as stack):
-            workers = [stack.enter_context(start_probe(probe, job, guard)) for _ in range(2)]
+            workers = [stack.enter_context(start_probe(probe, job, guard, i)) for i in range(2)]
             observe(row, job, port, roots, workers, markers)
     except BaseException:
         terminate_group(job, 5)

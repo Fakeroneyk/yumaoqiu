@@ -48,9 +48,35 @@ internal static class ProbeCases
         }
     }
 
+    static void CheckReaders()
+    {
+        int lookups = 0;
+        Func<bool, bool> leaf = tcp => { lookups++; return tcp; };
+        Reject(() => Probe.Search(new uint[0], true, true, leaf));
+        Reject(() => Probe.Search(new uint[] { 0 }, false, true, leaf));
+        Reject(() => Probe.Search(new uint[129], true, true, leaf));
+        Check(lookups == 0);
+        foreach (bool tcp in new[] { true, false })
+        {
+            var ids = new uint[] { 41, 73 };
+            using (var normal = Probe.Search(ids, tcp, false, leaf))
+            using (var fast = Probe.Search(ids, tcp, true, leaf))
+            {
+                Check(!normal.Options.DirectRead && fast.Options.DirectRead == tcp);
+                Check(normal.Query.QueryString == fast.Query.QueryString);
+                Check(normal.Query.QueryString.EndsWith(Probe.Filter(ids), StringComparison.Ordinal));
+                Check(fast.Options.Timeout == TimeSpan.FromSeconds(4) && !fast.Options.Rewindable);
+            }
+        }
+        Check(lookups == 2);
+        Reject(() => Probe.Search(new uint[] { 17 }, true, true,
+                                  value => { throw new InvalidOperationException(); }));
+    }
+
     public static int Main()
     {
         CheckSnapshots();
+        CheckReaders();
         Check(Probe.Tcp(2, "0.0.0.0") == "listen");
         Check(Probe.Tcp(100, "::") == "bound");
         Check(Probe.Tcp(5, "127.31.22.1") == "loop");

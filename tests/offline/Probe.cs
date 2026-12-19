@@ -84,15 +84,46 @@ internal static class Probe
         rows[owner].Add(category);
     }
 
-    static Dictionary<uint, List<string>> Query(uint[] ids, bool tcp)
+    const string Scope = @"root\StandardCimv2";
+    const string TcpClass = "MSFT_NetTCPConnection", UdpClass = "MSFT_NetUDPEndpoint";
+
+    // DirectRead excludes subclasses. Only use it on a leaf. Check the schema
+    // once per reader lifetime, never enumerate unfiltered endpoint instances.
+    static bool IsLeaf(string name)
+    {
+        using (var type = new ManagementClass(Scope, name, null))
+        using (var children = type.GetSubclasses(new EnumerationOptions {
+            Timeout = TimeSpan.FromSeconds(4), Rewindable = false
+        }))
+        {
+            foreach (ManagementBaseObject child in children)
+            using (child) return false;
+        }
+        return true;
+    }
+
+    static readonly Lazy<bool> TcpLeaf = new Lazy<bool>(() => IsLeaf(TcpClass));
+    static readonly Lazy<bool> UdpLeaf = new Lazy<bool>(() => IsLeaf(UdpClass));
+
+    internal static ManagementObjectSearcher Search(uint[] ids, bool tcp, bool preferDirect,
+                                                    Func<bool, bool> leaf)
+    {
+        string select = tcp ? "SELECT OwningProcess, State, RemoteAddress FROM " + TcpClass
+                            : "SELECT OwningProcess FROM " + UdpClass;
+        string query = select + Filter(ids);
+        bool direct = preferDirect && leaf(tcp);
+        var search = new ManagementObjectSearcher(Scope, query);
+        search.Options.Timeout = TimeSpan.FromSeconds(4);
+        search.Options.Rewindable = false;
+        search.Options.DirectRead = direct;
+        return search;
+    }
+
+    static Dictionary<uint, List<string>> Query(uint[] ids, bool tcp, bool preferDirect)
     {
         var rows = ids.ToDictionary(id => id, id => new List<string>());
-        string select = tcp ? "SELECT OwningProcess, State, RemoteAddress FROM MSFT_NetTCPConnection"
-                            : "SELECT OwningProcess FROM MSFT_NetUDPEndpoint";
-        using (var search = new ManagementObjectSearcher(@"root\StandardCimv2", select + Filter(ids)))
+        using (var search = Search(ids, tcp, preferDirect, t => (t ? TcpLeaf : UdpLeaf).Value))
         {
-            search.Options.Timeout = TimeSpan.FromSeconds(4);
-            search.Options.Rewindable = false;
             using (var result = search.Get())
             foreach (ManagementBaseObject row in result)
             using (row)
@@ -130,7 +161,7 @@ internal static class Probe
         throw new InvalidOperationException();
     }
 
-    internal static Dictionary<string, int> Measure(IntPtr job)
+    internal static Dictionary<string, int> Measure(IntPtr job, bool preferDirect = false)
     {
         var totals = ("seen missed gone stale host core webview other " +
                       "hits_host hits_core hits_webview hits_other listen bound loop remote unknown udp")
@@ -151,8 +182,8 @@ internal static class Probe
             }
             if (held.Count == 0) return totals; // No unscoped fallback, even on process exit.
             var ids = held.Keys.ToArray();
-            var tcp = Task.Run(() => Query(ids, true));
-            var udp = Task.Run(() => Query(ids, false));
+            var tcp = Task.Run(() => Query(ids, true, preferDirect));
+            var udp = Task.Run(() => Query(ids, false, preferDirect));
             Task.WaitAll(tcp, udp); // Keep process handles alive until both providers have completed.
             foreach (var pair in tcp.Result)
             {
@@ -182,8 +213,12 @@ internal static class Probe
         {
             var job = new IntPtr(long.Parse(args[0], CultureInfo.InvariantCulture));
             var serializer = new JavaScriptSerializer();
-            while (Console.ReadLine() == "sample")
-                Console.WriteLine(serializer.Serialize(Measure(job)));
+            string command;
+            while ((command = Console.ReadLine()) != null)
+            {
+                if (command != "sample" && command != "sample-leaf") return 2;
+                Console.WriteLine(serializer.Serialize(Measure(job, command == "sample-leaf")));
+            }
             CloseHandle(job);
             return 0;
         }
