@@ -1,0 +1,389 @@
+{
+  "digest": "3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5",
+  "folder": "tmpvdy1qm3s",
+  "integration": {
+    "build": "3899847a1add",
+    "inputs": {
+      ".local/017i/integrate_v2.py": "5128139097cdc497f29fba28be32fb78be57cd383b70ab5300b2113a225abee9",
+      "components/rl_audio/__init__.py": "254fa561ffddb2a8999f99037b309d870475ac594211e4601a8082e483f20483",
+      "components/rl_audio/window.py": "dbfadb822f723b2c4767b9c99bdc952d6b67ef266762ee7c13cb3283938dc47e",
+      "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+      "components/rl_clip/preview.py": "57188cecd952af03909b0e67a8eb8d4446dbfc36688c7abdd23001fece6adf60",
+      "components/rl_clip/sound.py": "10657b08f0ee40d2c41b970ad1948a2597cd14f4671effbde1634bedb54b117b",
+      "components/rl_clip/writer.py": "f7b1f51102ea3ecb227e39d7addc62bf0cc6e2f2c9054d21eaad834f32f2b527",
+      "components/rl_compare/__init__.py": "34ee02d2557c64d2fe1b3e5629510d57569d52d70a835f59581f792e2eeedcda",
+      "components/rl_compare/alignment.py": "52a5426fd633ea9375decf0141f2e939024c2008022868ff1fe88c8f6406b3cd",
+      "components/rl_preview/__init__.py": "95a8d87df5ee381a7f7df3e61db6c9fcf3d9bee5661e69234009d5d27cc5fb10",
+      "components/rl_preview/mapping.py": "5ee1cbf5a2ec57857c857679c64ef008007d0e660ece48d452f534a3f5a9f956",
+      "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+      "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+      "components/rl_timeline/reader.py": "7e88fb53f0652a8d7dadd6c9242f1a8dbdc7bfbeed8a44c9993164892ada50d4",
+      "docs/06-测试与验收/M1-受控预览集成.json": "1b00566954fd73a74c86b9f85e3a343258624fa9229b66beebce5bdb9fa33444",
+      "experiments/exp012/run.py": "f20bdfb8e92837ad8c3c7c4c823cc5778b6d03a2cd6bf25606b4178caa1d8940",
+      "experiments/exp012/test_handles.py": "d3dc0fd91296765e1b296f5451753c04c4110f2d24d31da535cd30aac01a8eb6",
+      "experiments/exp013/run.py": "2727b38d9a3d6bc1560e4e4c38e796340fc9f548fed9d8bd473777b6d6087dde",
+      "experiments/exp014/run.py": "6304a83c2af573cff42d40b972a65b86820d16deac2369cfae6428cbccdb83d3",
+      "experiments/exp014/sound.py": "c467dfdfaa997e8a3ec4a69ae87f122a6d2776ec6139afa2fcd417a94ac80033",
+      "experiments/exp014/sources.py": "bd02c61ea40fce4392b55daac9ef179f9d2cd6b8005deb473339d430eadac1c1",
+      "src/core/main.py": "180b70236f21e9c2d6dfe53b63bea9462f97eaf363793fe24b37ba7863bec3a0",
+      "src/core/rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "src/core/rl_imports.py": "5fd648e9646cf81dddb9b5173fc87cb351deedbb78a9d17d99bd3688c0917502",
+      "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+      "src/core/rl_library.py": "c2a182c558c3a5c1d64c6ac16b4b5d3b5bc56c623f92c69a8fedf98933433521",
+      "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+      "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+      "tests/audio/test_window.py": "ebdf2c99efad474b8d4de4d950d2f35d0ff34a39551038444192347f0ae0471f",
+      "tests/clip/test_clip.py": "eacad2a43170cf48ea3a943a3eafb468bec2a431208a425999979fe647e935b0",
+      "tests/clip/test_sound.py": "9efdc64bd7d85c421fbce12ec58b86c5b547d63b60dad5ff44bf07fe2e57d1be",
+      "tests/clip/test_writer.py": "dac249e17ce5aa277126a28757e8a5ea6185d5379d3a769e13bc0aa627f5e4df",
+      "tests/compare/test_alignment.py": "df853820390afd939148d7558b5cf6240573d366878759799fbd9ba945680771",
+      "tests/compare/test_media.py": "887dec10d339e1b062954fc7a8b589abba39fef59fdc03f71bf580380ff18930",
+      "tests/compare/test_oracle.py": "694b650b7ccdafe63d2645c7db308e0781d88093f95d745132f378309878ffbc",
+      "tests/preview/run.py": "317d58046d92e621d3b0d91b1ae5406ea0716c8a5b18e2086158d67a96141c2d",
+      "tests/preview/test_mapping.py": "859dc2e276f1d076fd56da89aaa094653bafdff8927c664809f72fa8ad89255b",
+      "tests/preview/test_media.py": "35ecd98c63da1dbf6ac254327d0436e023ed73d6e1d592ded027024910b4f13a",
+      "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+      "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+      "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+      "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+      "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+      "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f",
+      "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5",
+      "tools/test_m0.py": "d335fb59b0a9b5ba020df4e54c1fdd1cbecae83d280e61779cd88b9020d2201a"
+    },
+    "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+    "records": [
+      {
+        "exit": 0,
+        "log": "d818d670ce51f5f7e1693f1f1ea86f1238c03ffe329c81d65967ec0459fca93a",
+        "script": "tests/compare/test_alignment.py",
+        "tests": 9
+      },
+      {
+        "exit": 0,
+        "log": "4b77a7847e5a0353b3cd29987ea2c488c6fdb1b54981642d78cc477aff57d3f8",
+        "oracle": [
+          "i05 seed=94469 cases=2048 inputs_sha256=ffb536efd0885e9c22a38e90f4a24a9fee28683a5e2169faf8b6b033a111ff99",
+          "i05 aligned=1330 early=578 eligible=3640 empty=235 late=508 limit=149 negative=769 no_a=214 no_b=269 outside=20049 paired=2554 positive=986 tie=89 zero=293",
+          "i05 rows_per_side=1000000 requests=512 peak_extra_bytes=2746"
+        ],
+        "script": "tests/compare/test_oracle.py",
+        "tests": 2
+      },
+      {
+        "digest": "63329f37fcd42e1bf153f4f8c72d4f807eef384a72c5db5501b4e8d1e426a4dd",
+        "exit": 0,
+        "log": "9817e8f2ff3559ea5eedb097fe29f5ead480ce8f3b2ec7703b6176a66b78b4ac",
+        "run": "tmpnvnsj8x0",
+        "script": "tests/compare/test_media.py",
+        "tests": 2
+      },
+      {
+        "digest": "d7dcfb43a1ade2640abc6da5aac9775afa14fff9079543c7ba2efdc78fc39269",
+        "exit": 0,
+        "log": "3ef57d0842458bab4f57d00670e0fab4169c9b379991efb7b8ee6c778d38dc76",
+        "run": "tmpxkc06_v4",
+        "script": "tests/timeline/check.py",
+        "tests": 17
+      },
+      {
+        "digest": "f53eb0243728618d7c1b94971d3795dcfc2d8ff843dd1490965b54c95408c00c",
+        "exit": 0,
+        "log": "e9379467706501c4336226589d5e06c39c9fc350d6da68afd61804d6df55dd52",
+        "run": "tmp7efu8f6b",
+        "script": "tests/preview/run.py",
+        "tests": 9
+      },
+      {
+        "digest": "eef4b3e67596ebf3abdccf6ed1f017292b8d0050673f58177ae10503f9f56ecc",
+        "exit": 0,
+        "log": "c6e2a1b062dc43cb187df30369bf9c5de37164edab00f2a954b2cdc9a98c7d38",
+        "run": "tmpyl1czjh6",
+        "script": "tests/clip/test_writer.py",
+        "tests": 12
+      },
+      {
+        "digest": "01ff23ac8bd041220243db7fee5f1408fe3153e10b9055db768e9e339fc80c87",
+        "exit": 0,
+        "log": "c40d11349fc80d05856868d412df9fd680cee40a0cda6a0398f7d7dc2949fe6b",
+        "run": "tmp3v5e2v0w",
+        "script": "tests/clip/test_sound.py",
+        "tests": 6
+      },
+      {
+        "digest": "c559d4ae1d9c45d7a7ca782424f68558781558a4a20a7f239496ecb1aa05e537",
+        "exit": 0,
+        "log": "d54572e3bce5b7c03ce0446b754ba3ed37035e9d6b551930d7cea70ba514c820",
+        "run": "tmpkfo_3ebv",
+        "script": "tests/clip/test_clip.py",
+        "tests": 8
+      }
+    ],
+    "stable": true
+  },
+  "media": {
+    "i06": {
+      "no_overlap_10s": true,
+      "offsets_ticks": {
+        "0": {
+          "bounds_ticks": [
+            -76076,
+            132000
+          ],
+          "candidates": 104,
+          "matched": 103,
+          "max_abs_skew_ticks": 928,
+          "pairs_sha256": "b06024fc423ee349236d8b3ef5241899e50b123ba100bdf93b57fd66d0d65bb8",
+          "refused_ordinal_skew_ticks": [
+            [
+              0,
+              1676
+            ]
+          ],
+          "selected": [
+            [
+              1,
+              22
+            ],
+            [
+              52,
+              90
+            ],
+            [
+              103,
+              158
+            ]
+          ]
+        },
+        "1200": {
+          "bounds_ticks": [
+            -76076,
+            130800
+          ],
+          "candidates": 104,
+          "matched": 104,
+          "max_abs_skew_ticks": 530,
+          "pairs_sha256": "dbb1447c9adb1ff5dd2d7d86ecb323c8eb56df8e21ff2363b3eea4191f3197e8",
+          "refused_ordinal_skew_ticks": [],
+          "selected": [
+            [
+              0,
+              22
+            ],
+            [
+              52,
+              91
+            ],
+            [
+              103,
+              159
+            ]
+          ]
+        }
+      },
+      "sources": {
+        "A": {
+          "anchor": 76076,
+          "count": 120,
+          "end_ticks": 240240,
+          "sha256": "1d60859bb080d649591a0c6d6d718dbbe78e4ad22a12630dd85f4c316a709f2d"
+        },
+        "B": {
+          "anchor": 108000,
+          "count": 160,
+          "end_ticks": 240000,
+          "sha256": "ce99e794e2c4cc1b7de695e40d984f7bc830b0e1354b53a6e44c7d95cad0a961"
+        }
+      },
+      "tick": "1/60000"
+    },
+    "i07": {
+      "clean_success_and_rejection": true,
+      "images": {
+        "A": {
+          "ordinals": [
+            1,
+            52,
+            103,
+            0,
+            52,
+            103
+          ],
+          "rgb_sha256": [
+            "f2f8e3c6cf83f21fc7bfeacbb1413a9be786687425c8d20833c8c361fb9e0fce",
+            "d193437d9ee00f9fc8c00711ac1d1dc4568442713574719a3fb7884cb1ff4aed",
+            "f34dd1f35451451688fb73891bd331f3c1b4c5e4d458d0d65989a08298163447",
+            "816c40f2dd29e56172dedf358a4756a2fb25e6197f3c6ca44c6c22ef4233d23c",
+            "d193437d9ee00f9fc8c00711ac1d1dc4568442713574719a3fb7884cb1ff4aed",
+            "f34dd1f35451451688fb73891bd331f3c1b4c5e4d458d0d65989a08298163447"
+          ],
+          "sequential_frames": 120,
+          "sha256": "1d60859bb080d649591a0c6d6d718dbbe78e4ad22a12630dd85f4c316a709f2d"
+        },
+        "A_preview": {
+          "ordinals": [
+            1,
+            52,
+            103,
+            0,
+            52,
+            103
+          ],
+          "rgb_sha256": [
+            "8f1ddf088f976157f6c7981956989bc1234fcf64ae8dbee571a1064b5c51041a",
+            "e3487e5b9f7d5dd897908be9c76dc33e887a42fb7e27d4d012629115f40abe49",
+            "84bbaed8d4ea02be22620592389fe8428a2d50f49338f5c3aeacf13d604923df",
+            "2acfb2851b1975a1f5c0ff1e09b41e6de56d40675c25c422316185db3526ead8",
+            "e3487e5b9f7d5dd897908be9c76dc33e887a42fb7e27d4d012629115f40abe49",
+            "84bbaed8d4ea02be22620592389fe8428a2d50f49338f5c3aeacf13d604923df"
+          ],
+          "sequential_frames": 120,
+          "sha256": "630bf7178ed22798714ba8cae76307b01cc33137c3278c912910a638d48c12b8"
+        },
+        "B": {
+          "ordinals": [
+            22,
+            90,
+            158,
+            22,
+            91,
+            159
+          ],
+          "rgb_sha256": [
+            "5589cdb0d15f9996bb4a8cb6027c55959c9ed6f5bb24480e765a850122f3305e",
+            "73899465ee0a451b61646619037b6543b366047c6bef4e3b95e0fa03876e9909",
+            "ef71a23fd18f20eb70fc1cf25af22624baa96cc730b44abc9e68b74323f2eac0",
+            "5589cdb0d15f9996bb4a8cb6027c55959c9ed6f5bb24480e765a850122f3305e",
+            "eb2dfcbc8135a38085eefeac39fae5cc903659fb963536cf9ea7091b7c6b4269",
+            "00ed7408f195bd3860e6a897b06d9bed0d0e901835d4a5316b6ca1cd260890fd"
+          ],
+          "sequential_frames": 160,
+          "sha256": "ce99e794e2c4cc1b7de695e40d984f7bc830b0e1354b53a6e44c7d95cad0a961"
+        },
+        "B_preview": {
+          "ordinals": [
+            22,
+            90,
+            158,
+            22,
+            91,
+            159
+          ],
+          "rgb_sha256": [
+            "4d52766bf3ba5b6386af4c8ffef3fd7c0509899ba265e9f3c61cb10b572c87ae",
+            "de52bcca18f2f35b5001e523c828d0c4e7ceffdd999f2f4e9d6f0bb017875a0a",
+            "675b36cb058d0fe005377c4c50125695f91408b35c86bb95e2b25ae51e126aea",
+            "4d52766bf3ba5b6386af4c8ffef3fd7c0509899ba265e9f3c61cb10b572c87ae",
+            "d8a2cbd31ab6308ccd4c550061aa2ee90953c688262ba6fb8245f5992b8ecaad",
+            "1c1c58c1a610bcdabfce58c3b1239d3a0ec7b546446b9db62e70dcfbe7b2c505"
+          ],
+          "sequential_frames": 160,
+          "sha256": "8eba747a2215c4f335837953d0e6f38daa19be6b0f09b7e8b1387841626a7285"
+        }
+      },
+      "mapped_frames": 280,
+      "pair_roundtrips": 207,
+      "reads": 24
+    }
+  },
+  "negative": {
+    "inputs": {
+      ".local/017i/mutate.py": "85d028664ffeea7d795064220647e8206e08d2a1c24eff84d47244e0563e2c80",
+      "components/rl_compare/alignment.py": "52a5426fd633ea9375decf0141f2e939024c2008022868ff1fe88c8f6406b3cd",
+      "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+      "tests/compare/test_alignment.py": "df853820390afd939148d7558b5cf6240573d366878759799fbd9ba945680771"
+    },
+    "results": {
+      "accept 21 ms": {
+        "rejected": [
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit"
+        ],
+        "tests": 9
+      },
+      "anchor outside": {
+        "rejected": [
+          "boundary.TestAlignment.test_identity_and_bad_arguments"
+        ],
+        "tests": 9
+      },
+      "drop last frame": {
+        "rejected": [
+          "boundary.TestAlignment.test_empty_touching_and_unpopulated_intervals",
+          "boundary.TestAlignment.test_immutable_inputs_and_outputs",
+          "boundary.TestAlignment.test_ineligible_neighbors_and_exclusive_end",
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit",
+          "boundary.TestAlignment.test_nonzero_origin_mixed_clocks_and_final_duration",
+          "boundary.TestAlignment.test_rate_pair_reference_and_micro_adjustment"
+        ],
+        "tests": 9
+      },
+      "empty sliver": {
+        "rejected": [
+          "boundary.TestAlignment.test_empty_touching_and_unpopulated_intervals (ms=-9)",
+          "boundary.TestAlignment.test_empty_touching_and_unpopulated_intervals (ms=9)"
+        ],
+        "tests": 9
+      },
+      "ignore changed keyframes": {
+        "rejected": [
+          "boundary.TestAlignment.test_separate_indices_must_agree_for_same_source_and_track (change={'sync': (0, 2)})"
+        ],
+        "tests": 9
+      },
+      "later tie": {
+        "rejected": [
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit"
+        ],
+        "tests": 9
+      },
+      "outside nearest": {
+        "rejected": [
+          "boundary.TestAlignment.test_ineligible_neighbors_and_exclusive_end",
+          "boundary.TestAlignment.test_rate_pair_reference_and_micro_adjustment"
+        ],
+        "tests": 9
+      },
+      "reject exact 20 ms": {
+        "rejected": [
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit"
+        ],
+        "tests": 9
+      },
+      "reverse adjustment": {
+        "rejected": [
+          "boundary.TestAlignment.test_immutable_inputs_and_outputs",
+          "boundary.TestAlignment.test_ineligible_neighbors_and_exclusive_end",
+          "boundary.TestAlignment.test_rate_pair_reference_and_micro_adjustment"
+        ],
+        "tests": 9
+      },
+      "round to milliseconds": {
+        "rejected": [
+          "boundary.TestAlignment.test_nonzero_origin_mixed_clocks_and_final_duration",
+          "boundary.TestAlignment.test_rate_pair_reference_and_micro_adjustment",
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit",
+          "boundary.TestAlignment.test_same_recording_two_submillisecond_spans"
+        ],
+        "tests": 9
+      },
+      "unmodified": {
+        "rejected": [],
+        "tests": 9
+      },
+      "unsigned skew": {
+        "rejected": [
+          "boundary.TestAlignment.test_reuse_equal_distances_and_signed_limit"
+        ],
+        "tests": 9
+      },
+      "upper endpoint accepted": {
+        "rejected": [
+          "boundary.TestAlignment.test_ineligible_neighbors_and_exclusive_end",
+          "boundary.TestAlignment.test_same_recording_two_submillisecond_spans"
+        ],
+        "tests": 9
+      }
+    }
+  }
+}

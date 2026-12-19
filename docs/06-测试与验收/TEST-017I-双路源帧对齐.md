@@ -24,3 +24,23 @@
 |−20 毫秒|[−19019/15000, 111/50)|[0,105)|[21,160)|105|437/30000|(0,21)、(52,90)、(104,159)|
 
 零微调时第一帧最近的合格范围内 B 帧位于其后 419/15000 秒，单独记录超限。自动播放遇此情况须停止同步判读。表内的后续枚举仅供离线核查。
+
+## 开发核验
+
+在项目根用 Windows x64 Python 3.12.14 和固定工具包 3899847a1add。每条独立运行，媒体用例会自建临时目录，结束后只保留摘要。
+
+```powershell
+python -I -B -X utf8 -W error tests/compare/test_alignment.py
+python -I -B -X utf8 -W error tests/compare/test_oracle.py
+python -I -B -X utf8 -W error tests/compare/test_media.py
+```
+
+- 基本 9 项通过。.local/017i/mutate.py 仅对内存副本分别改动等距、阈值、符号、偏移方向、范围外候选、毫秒截断、空交集、关键帧一致性、锚点、右端和末帧逻辑，12 个错误版本均被识别。tmpanh6pyqv/mutations.json 的摘要为 05337405350d0ea2df2819ea297435b0ec32b8324af696f59479bae0b90c9bff。
+- i05 两项通过。固定种子 94469，2,048 个样本的输入摘要为 ffb536efd0885e9c22a38e90f4a24a9fee28683a5e2169faf8b6b033a111ff99。无交集 235 组，交集缺 A 帧 214 组，缺 B 帧 269 组。其余 1,330 组共 3,640 个候选，成功 2,554，过早 578，过晚 508。含等距 89 次，阈值相等 149 次，另拒绝交集外请求 20,049 次。百万帧表建立后，512 次查询的 Python 附加分配峰值 2,746 字节，不含整机或全部进程内存。
+- i06、i07 两项通过。.local/compare-media/tmpr5gk4yi2/result.json 摘要为 63329f37fcd42e1bf153f4f8c72d4f807eef384a72c5db5501b4e8d1e426a4dd。两片全窗共 280 帧，配对通过的 207 对均可在各自预览往返。四份视频顺序解码 560 帧，24 次原片或预览单帧取图各自按字节对照。退出后预览关闭，目录无残留。
+
+## 正式集成
+
+[067 独立代码审查](../08-评审记录/REVIEW-067-M1双路源帧对齐代码.md)另枚举 15,600 组后通过。正式集成在 3899847a1add 的媒体工具上先运行上面三项，再按同样命令行依次运行 tests/timeline/check.py、tests/preview/run.py、tests/clip/test_writer.py、tests/clip/test_sound.py 和 tests/clip/test_clip.py。脚本必须全部退出 0 且无跳过。核对版本、包清单、脚本与部件前后摘要。时间轴与回源对照保留每次变化的测时，按解码值和映射比对。三个短窗检查结果与 017H 的摘要逐项一致。
+
+[归档](M1-双路源帧对齐集成.json) SHA-256 为 661c91758af9e44ba292aca9e9b32639bcda0b48b6014ae42ba41135afaad299，含实际取图对照和 12 个负例。自动组合脚本只留在本机，`python -I -B -X utf8 -W error .local/017i/integrate_v2.py`。集成目录 .local/017i/tmpvdy1qm3s，原始 result.json 摘要为 3bed4adc5e353f1b48eef4072c60f5cd8558d19f323ed5aa5d8611a0c98741f5。八组分别为 9、2、2、17、9、12、6、8 项，共 65 项通过。47 份输入不变。首版组合脚本排练发现日志中首个数值对照可能与测试名合行，v2 同时识别分行和合行，仍须三项数值与计数完全吻合。
