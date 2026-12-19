@@ -113,11 +113,14 @@ def _arguments(window, end, frames, size):
     if window.status == "present":
         media._require(window.offset == 0)
         track = window.track
+        # A second lossy encode can erase short stereo transients. Reserve the
+        # higher rate only for the bounded, ten-second inspection clip.
+        stereo_rate = "480k" if window.sample is not None else "224k"
         timescale = math.lcm(timescale, track.rate)
         # Decode from the start; crop in samples after the source priming edit.
         args += ["-map", f"0:{track.stream}", "-af",
                  f"atrim=start_sample={window.skip}:end_sample={window.skip + window.count},asetpts=PTS-STARTPTS",
-                 "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k" if track.channels == 1 else "224k"]
+                 "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k" if track.channels == 1 else stereo_rate]
     else:
         args += ["-an"]
     tail = end - window.last.pts

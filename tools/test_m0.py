@@ -148,8 +148,14 @@ def main():
     for name in ('host','resource'):
         checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/'+name+'.py'],{}))
     checks.append(('playback-ui', ['node','tests/sample_window/ui/browser.cjs'],{}))
+    for name in ('encoding','markers','sound'):
+        checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/test_'+name+'.py'],{}))
     if flags.desktop:
         checks.append(('playback-window', [*ISOLATED,'-W','error','tests/sample_window/window.py'],{}))
+        # Each window gets its own deadline and receipt.
+        for mode in ('silent','44100','48000'):
+            checks.append(('playback-audio-'+mode,
+                           [*ISOLATED,'-W','error','tests/sample_window/sound.py',mode],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

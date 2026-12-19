@@ -13,7 +13,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal static class PlaybackWindow
+internal static partial class PlaybackWindow
 {
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     const string Origin = "https://studio.invalid/";
@@ -422,8 +422,12 @@ internal static class PlaybackWindow
                     try
                     {
                         await Expect("ready-window", "enabled('importPick') && enabled('findVideos')");
+#if SOUND_TEST
+                        await Sound(studio, args[1]);
+#else
                         await Basic();
                         if (calibration.Length == 2) await More(studio);
+#endif
                         Check(failedCode == 0);
                         passed = true;
                     }

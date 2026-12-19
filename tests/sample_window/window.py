@@ -39,7 +39,7 @@ def inputs():
     return {p.relative_to(ROOT).as_posix(): sha(p) for p in files}
 
 
-def generate(ff, probe, folder, alternate):
+def generate(ff, probe, folder, alternate, *, audio=None):
     target = folder / ("second.mp4" if alternate else "first.mp4")
     markers = ["0xdf381c", "0x38dd26", "0x3539dd", "0xf4d840"]
     if alternate:
@@ -52,12 +52,23 @@ def generate(ff, probe, folder, alternate):
              for n, level in enumerate(values)]
     boxes += [f"drawbox={x-32}:{y-18}:64:36:{rgb}:t=fill" for (x, y), rgb in zip(MARKS[1:], markers, strict=True)]
     filters = ["trim=end_frame=8", *boxes, "settb=1/60000", f"setpts='{expr}'"]
-    _encode(ff, folder, "-f", "lavfi", "-i", "color=black:size=320x180:rate=2", "-vf", ",".join(filters),
+    options = []
+    if audio is not None:
+        rate, pcm = audio
+        with (folder / "markers.raw").open("xb") as raw:
+            raw.write(pcm)
+        options = ["-f", "s16le", "-ar", str(rate), "-ac", "2", "-i", "markers.raw",
+                   "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "224k"]
+    _encode(ff, folder, "-f", "lavfi", "-i", "color=black:size=320x180:rate=2", *options, "-vf", ",".join(filters),
             "-enc_time_base:v", "1/60000", "-fps_mode", "passthrough", "-c:v", "libx264", "-threads:v", "2",
-            "-bf", "0", "-movie_timescale", "60000", "-video_track_timescale", "60000", target)
+            "-bf", "0", "-movie_timescale", "17640000" if audio else "60000", "-video_track_timescale", "60000", target)
     with target.open("rb") as stream:
         clip = decode(ff, probe, stream)
-    assert clip.fingerprint == sha(target) and clip.audio is None and not clip.covers
+    assert clip.fingerprint == sha(target) and not clip.covers
+    if audio is None:
+        assert clip.audio is None
+    else:
+        assert int(clip.audio["sample_rate"]) == rate and clip.audio["channels"] == 2 and clip.blocks[0]["pts"] == 0
     assert clip.video["time_base"] == "1/60000" and clip.video["start_pts"] == PTS[0]
     assert [f["pts"] for f in clip.frames] == PTS and clip.frames[-1]["duration"] == 30000
     rows = []
@@ -77,7 +88,7 @@ def snap(work):
             if p.is_file() and p != work / "archive/writer.lock"}
 
 
-def compile_test(base, package, meta):
+def compile_test(base, package, meta, *, sound=False):
     assert sha(CSC) == meta["compiler"]
     target = base / "Playback.exe"
     command = [CSC, "/nologo", "/platform:x64", "/utf8output", "/codepage:65001", "/warnaserror",
@@ -88,6 +99,8 @@ def compile_test(base, package, meta):
         assert sha(base / name) == meta["files"][name]
         if name != "WebView2Loader.dll":
             command.append("/r:" + name)
+    if sound:
+        command.extend(["/define:SOUND_TEST", TEST.with_name("AudioWindow.cs")])
     result = subprocess.run([*command, TEST], cwd=base, capture_output=True, timeout=30,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode or result.stdout or result.stderr:
@@ -96,7 +109,8 @@ def compile_test(base, package, meta):
     return target
 
 
-def check_archive(work, before, clips, report):
+def check_archive(work, before, clips, report, *, edited=False):
+    edited = edited or len(clips) == 2
     archive = json.loads((work / "archive/manifest.json").read_bytes(), object_pairs_hook=unique)["archive"]
     payload = ("RLP1" + archive).encode("ascii") + b"\x01" + bytes(32)
     name = "privacy/" + archive + ".rlp"
@@ -105,7 +119,7 @@ def check_archive(work, before, clips, report):
     assert not before.keys() & privacy.keys()
     rev = len(clips)
     after = snap(work)
-    if len(clips) == 2:
+    if edited:
         rev += 1
         changes = {f"archive/{part}/{rev:012}.json" for part in ("commits", "receipts")}
         # The one intentional edit writes a content-addressed item alongside
@@ -128,7 +142,7 @@ def check_archive(work, before, clips, report):
     with chdir(work), closing(Archive()) as db:
         current, status = db.status()
         assert not status["readOnly"] and current == rev and status["recordings"] == len(clips)
-        if len(clips) == 2:
+        if edited:
             row, = db.library_search(archive, rev, 0, dict(session="", opponent="", goal="步法"))["rows"]
             assert row["version"] == rev and row["fingerprint"] == report["sources"][0]
             assert row["labels"] == dict(session="", opponent="", goal="步法练习")
@@ -166,23 +180,8 @@ def run(base, report):
         for i, clip in enumerate(clips):
             writer.add(clip, "managed" if i else "reference", "added")
     before = snap(work)
-    env = {k: os.environ[k] for k in ("WINDIR", "SystemRoot")}
-    env.update(TEMP=str(base), TMP=str(base), PATH=str(Path(env["WINDIR"]) / "System32"))
-    proc = subprocess.run([exe, package / "RallyLens.exe"], input=calibration, cwd=base, env=env,
-                          capture_output=True, timeout=135, creationflags=subprocess.CREATE_NO_WINDOW)
-    report.update(exit=proc.returncode)
-    if proc.returncode or proc.stderr:
-        (base / "diagnostic.log").write_bytes(proc.stdout + proc.stderr)
-        raise ValueError("desktop checks")
-    report["live"] = data = json.loads(proc.stdout, object_pairs_hook=unique)
-    assert data["passed"] and not data["failures"]
-    assert all(code in (200, 206) for code in data["responses"]) and data["responses"]
-    assert data["requests"] and all(r["get"] and r["source"] == 1 and r["context"] == 4 for r in data["requests"])
-    assert all(code == (206 if r["range"] else 200)
-               for r, code in zip(data["requests"], data["responses"], strict=True))
-    assert len(data["residual"]) == len(data["cleared"])
-    assert all(len(row) == 5 and 0 <= row[0] < 9 and all(0 <= n <= 1 for n in row[1:])
-               for row in data["residual"])
+    desktop(base, package, exe, calibration, report)
+    data = report["live"]
     expected = [("first", 0, 0), ("playing", 0, 1), ("paused", 0, 1), ("seek", 0, 3)]
     if report["smoke"]:
         assert data["cleared"] == ["closed"] and data["revisionMs"] == 0
@@ -205,6 +204,26 @@ def run(base, report):
     verify_bundle(package, meta)
     assert sources() == meta["sources"] and inputs() == report["inputs"]
     assert marker.read_text(encoding="ascii").strip() == key and sha(package / "bundle.json") == report["manifest"]
+
+
+def desktop(base, package, exe, calibration, report, *args):
+    env = {k: os.environ[k] for k in ("WINDIR", "SystemRoot")}
+    env.update(TEMP=str(base), TMP=str(base), PATH=str(Path(env["WINDIR"]) / "System32"))
+    proc = subprocess.run([exe, package / "RallyLens.exe", *args], input=calibration, cwd=base, env=env,
+                          capture_output=True, timeout=135, creationflags=subprocess.CREATE_NO_WINDOW)
+    report.update(exit=proc.returncode)
+    if proc.returncode or proc.stderr:
+        (base / "diagnostic.log").write_bytes(proc.stdout + proc.stderr)
+        raise ValueError("desktop checks")
+    report["live"] = data = json.loads(proc.stdout, object_pairs_hook=unique)
+    assert data["passed"] and not data["failures"]
+    assert all(code in (200, 206) for code in data["responses"]) and data["responses"]
+    assert data["requests"] and all(r["get"] and r["source"] == 1 and r["context"] == 4 for r in data["requests"])
+    assert all(code == (206 if r["range"] else 200)
+               for r, code in zip(data["requests"], data["responses"], strict=True))
+    assert len(data["residual"]) == len(data["cleared"])
+    assert all(len(row) == 5 and 0 <= row[0] < 9 and all(0 <= n <= 1 for n in row[1:])
+               for row in data["residual"])
 
 
 def main():
