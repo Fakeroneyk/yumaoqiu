@@ -76,7 +76,7 @@
     // untyped archive envelope may settle that request.
     if (data && typeof data === 'object' && Object.hasOwn(data,'type')) {
       if (ready) {
-        if (data.type === 'library' || data.type === 'import') imports.receive(data)
+        if (['library','import','catalog'].includes(data.type)) imports.receive(data)
         else privacy.receive(data)
       }
       return
@@ -168,6 +168,7 @@
     let target = 0
     let outcome = ''
     let listTimer
+    let search
     const validMode = value => value === 'managed' || value === 'reference'
     const modeText = value => value === 'managed' ? '托管副本' : '仅引用'
     const validName = name => typeof name === 'string' && name.trim().length > 0 && name.length <= 255
@@ -187,9 +188,10 @@
       stage = value
       pick.disabled = stage !== 'idle' || previous.readOnly
       prev.disabled = stage !== 'idle' || offset === 0
-      next.disabled = stage !== 'idle' || offset + pageSize >= previous.recordings
+      next.disabled = stage !== 'idle' || offset + pageSize >= (search?.matchesCount() ?? previous.recordings)
       button.disabled = busy()
-      records.setAttribute('aria-busy',String(stage === 'paging'))
+      records.setAttribute('aria-busy',String(stage === 'paging' || stage === 'finding'))
+      search?.lock(stage)
       cancel.hidden = !['starting','running','cancelling'].includes(stage)
       cancel.disabled = stage === 'cancelling'
     }
@@ -237,6 +239,11 @@
       }
     }
 
+    function validIdentity(row) {
+      return validName(row.name) && validMode(row.mode) && nonnegative(row.size) && row.size > 0 &&
+        typeof row.fingerprint === 'string' && /^[a-f0-9]{64}$/.test(row.fingerprint)
+    }
+
     function validList(data) {
       if (!matches(data,['type','rev','offset','recordings','rows']) ||
           !nonnegative(data.rev) || !nonnegative(data.recordings) || data.recordings > 2147483647 ||
@@ -249,9 +256,7 @@
           (stage !== 'sync' && data.rev !== previous.rev)) return false
       const seen = new Set()
       for (const row of data.rows) {
-        if (!matches(row,['fingerprint','mode','name','size']) || !validName(row.name) ||
-            !validMode(row.mode) || !nonnegative(row.size) || !row.size ||
-            typeof row.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(row.fingerprint) ||
+        if (!matches(row,['fingerprint','mode','name','size']) || !validIdentity(row) ||
             seen.has(row.fingerprint)) return false
         seen.add(row.fingerprint)
       }
@@ -265,7 +270,7 @@
       return node
     }
 
-    function video(row) {
+    function video(row, index) {
       const item = document.createElement('li')
       const info = span('','file')
       const name = span(row.name,'filename')
@@ -277,6 +282,7 @@
       info.append(dialog.querySelector('.film').cloneNode(true),identity)
       item.append(info,span(modeText(row.mode),'method ' + row.mode),span(bytes(row.size),'filesize'),
         span('未分析','analysis'))
+      search.decorate(item, row, index)
       return item
     }
 
@@ -305,6 +311,8 @@
       const actionContainer = recordings ? button.parentElement : get('emptyAction')
       actionContainer.append(pick)
       button.classList.toggle('secondary',!pick.hidden)
+      if (recordings && !search) search = catalogTools()
+      search?.legacy(!paging)
       records.replaceChildren(...rows.map(video))
       get('pagination').hidden = recordings <= pageSize
       get('range').textContent = recordings ? (offset+1) + '–' + (offset+rows.length) + ' 段' : ''
@@ -321,9 +329,399 @@
 
     function turn(delta) {
       if (stage !== 'idle' || (delta < 0 ? prev : next).disabled) return
+      if (search?.matchesCount() !== undefined) {
+        search.turnTo(offset + delta)
+        return
+      }
       waitForPage('paging', offset + delta)
       notify('正在读取录像列表','请稍候…')
       send(delta < 0 ? 'library.prev' : 'library.next')
+    }
+
+    // Mount only after a verified nonempty page. Merely opening a workspace or
+    // receiving an import notification must not cause another query.
+    function catalogTools() {
+      const template = get('catalogTemplate')
+      template.replaceWith(template.content.cloneNode(true))
+      const keys = ['session','opponent','goal']
+      const titles = ['场次','对手','练习目标']
+      const inputs = prefix => ['Session','Opponent','Goal'].map(field=>get(prefix + field))
+      const filters = inputs('find')
+      const fields = inputs('edit')
+      const columns = catalog.querySelector('.columns')
+      const summary = get('searchSummary')
+      const note = get('searchNote')
+      const drafts = new Map()
+      const editor = get('infoDialog')
+      const editorBody = editor.querySelector('.panel-body')
+      const editNote = get('infoNote')
+      const check = get('infoCheck')
+      const save = get('infoSave')
+      const back = get('infoBack')
+      const changes = get('infoCompare')
+      const clear = get('clearFilters')
+      const submit = get('findVideos')
+      const maxSeq = 2147483647
+      const blank = {session:'',opponent:'',goal:''}
+      const trim = s => s.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,'')
+      const validText = s => typeof s === 'string' && s.length <= 160 && [...s].length <= 80 &&
+        !/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u.test(s)
+      const validLabels = data => matches(data,keys) && keys.every(k=>validText(data[k]) && trim(data[k]) === data[k])
+      const equal = (a,b) => keys.every(key=>a[key] === b[key])
+      const encode = labels => keys.map(key=>
+        btoa(String.fromCharCode(...new TextEncoder().encode(labels[key])))).join(':')
+      let sequence = 0
+      let view = null
+      let grant = 0
+      let inflight = null
+      let editing = null
+
+      function announce(target, text, error = false) {
+        target.dataset.error = String(error)
+        target.textContent = text
+      }
+
+      function setInputs(boxes, labels) {
+        boxes.forEach((box,i)=>{ box.value = labels[keys[i]] })
+      }
+
+      function readInputs(boxes, target) {
+        const invalid = boxes.findIndex(box=>!validText(box.value))
+        if (invalid !== -1) {
+          announce(target, titles[invalid] + '最多 80 个字符，不能含换行或控制字符。', true)
+          boxes[invalid].focus()
+          return null
+        }
+        return Object.fromEntries(keys.map((key,i)=>[key,trim(boxes[i].value)]))
+      }
+
+      function draftHint() {
+        const hint = get('draftHint')
+        hint.hidden = !drafts.size
+        hint.textContent = drafts.size ? '本窗口暂存 ' + drafts.size + ' 条未确认的资料。' +
+          (previous.readOnly ? '回到可写状态后可核对草稿。' : '请在对应录像上核对草稿。') : ''
+      }
+
+      function lock(state) {
+        if (state === 'picking') grant = 0
+        const blocked = state !== 'idle'
+        for (const el of [...filters, submit, clear, ...records.querySelectorAll('.infoButton')]) {
+          el.disabled = blocked
+        }
+      }
+
+      function action(button, row) {
+        const draft = !previous.readOnly && drafts.has(row.fingerprint)
+        button.dataset.draft = String(draft)
+        button.textContent = draft ? '核对草稿' : '录像资料'
+        button.setAttribute('aria-label',button.textContent + ' · ' + row.name)
+      }
+
+      function decorate(item, row, index) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'infoButton secondary'
+        button.setAttribute('aria-haspopup','dialog')
+        action(button,row)
+        button.addEventListener('click',()=>{
+          if (stage !== 'idle' || !records.contains(button)) return
+          if (grant) openEditor(row,index,button)
+          else find(view?.filters ?? blank,offset,{row,index})
+        })
+        item.append(button)
+        if (!row.labels) return
+        const labels = span('','record-labels')
+        keys.forEach((key,i)=>{
+          if (!row.labels[key]) return
+          const field = span('','record-field')
+          field.append(span(titles[i],'record-key'), span(row.labels[key],'record-value'))
+          labels.append(field)
+        })
+        if (labels.childElementCount) item.append(labels)
+      }
+
+      function legacy(resetFilters) {
+        if (resetFilters) setInputs(filters,blank)
+        view = null
+        grant = 0
+        columns.hidden = false
+        get('noMatches').hidden = true
+        summary.dataset.active = 'false'
+        summary.textContent = '按手填资料查找，多个条件需同时满足。'
+        announce(note,'')
+        draftHint()
+      }
+
+      function validFound(data, wanted) {
+        if (!matches(data,['type','seq','state','rev','recordings','matched','offset','rows']) ||
+            data.rev !== previous.rev || data.recordings !== previous.recordings ||
+            !nonnegative(data.matched) || data.matched > data.recordings ||
+            (equal(wanted.filters,blank) && data.matched !== data.recordings) ||
+            data.offset !== wanted.offset || !Array.isArray(data.rows) ||
+            data.rows.length !== Math.min(pageSize,Math.max(0,data.matched - data.offset))) return false
+        const seen = new Set()
+        for (const row of data.rows) {
+          if (!matches(row,['fingerprint','name','size','mode','version','labels','prior']) ||
+              !validIdentity(row) || seen.has(row.fingerprint) || !nonnegative(row.version) ||
+              row.version >= 1e12 || row.version > data.rev || !validLabels(row.labels) ||
+              (row.version === 0 ? row.prior !== null || !equal(row.labels,blank) : !validLabels(row.prior))) return false
+          seen.add(row.fingerprint)
+        }
+        if (wanted.open) {
+          const {row,index} = wanted.open
+          const current = data.rows[index]
+          if (!current || ['fingerprint','mode','size','name'].some(key=>current[key] !== row[key])) return false
+        }
+        return true
+      }
+
+      function present(data, wanted) {
+        if (data.offset && !data.rows.length) {
+          find(wanted.filters,0,null,wanted.saved)
+          return
+        }
+        grant = data.seq
+        view = {filters:wanted.filters, matched:data.matched}
+        offset = data.offset
+        records.replaceChildren(...data.rows.map(video))
+        columns.hidden = !data.matched
+        get('noMatches').hidden = Boolean(data.matched)
+        get('pagination').hidden = data.matched <= pageSize
+        get('range').textContent = data.matched ? (offset+1) + '–' + (offset+data.rows.length) + ' 段' : ''
+        checked.textContent = '最近读取 ' + new Date().toLocaleTimeString('zh-CN',{hour12:false})
+        summary.dataset.active = 'true'
+        summary.textContent = '匹配 ' + data.matched + ' 段，共 ' + data.recordings + ' 段'
+        announce(note,wanted.saved ? '录像资料已保存。' : '')
+        if (!wanted.open) setInputs(filters,wanted.filters)
+        controls('idle')
+        if (wanted.open) {
+          const index = wanted.open.index
+          openEditor(data.rows[index],index,records.children[index].querySelector('.infoButton'))
+        } else if (wanted.saved && data.rows.some(row=>row.fingerprint === wanted.saved)) {
+          const index = data.rows.findIndex(row=>row.fingerprint === wanted.saved)
+          reveal(records.children[index].querySelector('.infoButton'))
+        } else {
+          reveal(summary)
+        }
+      }
+
+      function failed(task, hint) {
+        grant = 0
+        const messages = {
+          denied:'没有写入权限或此档案暂不支持修改资料。只有新建的可写档案能保存。',
+          stale:'档案已有更新，请刷新后核对。', conflict:'资料冲突，请刷新后核对。',
+          timeout:'等待超时，请刷新后核对结果。', space:'空间不足，请先腾出磁盘空间。',
+          busy:'档案正忙，请稍后重试。', invalid:'资料或回复格式无效，请刷新后核对。'
+        }
+        const detail = hint === 'denied' && !task.write ? '没有读取权限，请刷新后重试。'
+          : messages[hint] || '本机档案暂不可用，请刷新后重试。'
+        if (task.write) {
+          controls('editing')
+          editing.retry = true
+          showFields('未确认保存。' + detail + ' 返回列表会在本窗口保留草稿。',true)
+          reveal(editNote)
+        } else {
+          controls('idle')
+          announce(note,(task.saved ? '已保存，但列表尚未更新。' : '未更新列表。') + detail,true)
+          reveal(note)
+        }
+      }
+
+      function transmit(command, task) {
+        clearTimeout(listTimer)
+        inflight = task
+        const stop = hint => {
+          if (inflight !== task) return
+          clearTimeout(listTimer)
+          inflight = null
+          failed(task,hint)
+        }
+        if (sequence > maxSeq) { stop('invalid'); return }
+        listTimer = setTimeout(()=>stop('timeout'),16000)
+        try { bridge.postMessage(command) }
+        catch { stop('archive') }
+      }
+
+      function find(labels, page, open = null, saved = '') {
+        grant = 0
+        controls('finding')
+        panel.hidden = true
+        announce(note,saved ? '已保存，正在更新列表…' : '正在查找…')
+        transmit('library.find:' + (++sequence) + ':' + page + ':' + encode(labels),
+          {filters:labels,offset:page,open,saved})
+      }
+
+      function receive(data) {
+        if (!inflight || data.seq !== sequence) return
+        const task = inflight
+        inflight = null
+        clearTimeout(listTimer)
+        if (data.state === 'failed' && matches(data,['type','seq','state','hint']) &&
+            typeof data.hint === 'string' && Object.hasOwn(hints,data.hint)) {
+          failed(task,data.hint)
+        } else if (!task.write && data.state === 'found' && validFound(data,task)) {
+          present(data,task)
+        } else if (task.write && data.state === 'saved' &&
+            matches(data,['type','seq','state','rev','recordings','fingerprint','version']) &&
+            data.fingerprint === editing.row.fingerprint && data.recordings === previous.recordings &&
+            nonnegative(data.rev) && data.rev === previous.rev + 1 && data.version === data.rev && data.version < 1e12) {
+          previous = {...previous,rev:data.rev}
+          drafts.delete(data.fingerprint)
+          draftHint()
+          editor.close()
+          editing = null
+          find(view.filters,offset,null,data.fingerprint)
+        } else failed(task,'invalid')
+      }
+
+      function showFields(message = '', error = false) {
+        changes.hidden = save.hidden = true
+        get('infoFields').hidden = false
+        get('infoOptions').hidden = check.hidden = previous.readOnly || editing.retry
+        fields.forEach(box=>{ box.readOnly = previous.readOnly || editing.retry })
+        get('infoRestore').disabled = !editing.row.prior
+        back.disabled = false
+        back.textContent = editing.retry ? '返回并保留草稿' : previous.readOnly ? '关闭' :
+          drafts.has(editing.row.fingerprint) ? '放弃草稿' : '取消'
+        editing.proposed = null
+        announce(editNote,message,error)
+      }
+
+      function openEditor(row,index,button) {
+        const draft = !previous.readOnly ? drafts.get(row.fingerprint) : undefined
+        controls('editing')
+        editing = {row,index,button,retry:false}
+        get('infoFile').open = false
+        get('infoName').textContent = row.name
+        get('infoDigest').textContent = 'SHA-256  ' + row.fingerprint.slice(0,6) + '…' + row.fingerprint.slice(-6)
+        get('infoRevision').textContent = previous.readOnly ? '只读' : row.version ? '修订 ' + row.version : '尚未填写'
+        setInputs(fields,draft ?? row.labels)
+        showFields(draft ? '已带回本窗口的草稿，请与当前资料核对。' : '')
+        if (draft) compare(draft)
+        editor.showModal()
+        editorBody.scrollTop = 0
+      }
+
+      function closeEditor() {
+        if (stage !== 'editing') return
+        if (editing.proposed) {
+          showFields()
+          fields[0].focus()
+          return
+        }
+        const {button,row} = editing
+        if (editing.retry) {
+          const draft = readInputs(fields,editNote)
+          if (!draft) return
+          drafts.set(row.fingerprint,draft)
+        } else if (!previous.readOnly) {
+          drafts.delete(row.fingerprint)
+        }
+        draftHint()
+        action(button,row)
+        editor.close()
+        editing = null
+        controls('idle')
+        reveal(button)
+      }
+
+      function line(label, value, proposed) {
+        const result = span('',proposed ? 'comparison new' : 'comparison')
+        result.append(span(label,'record-key'),span(value || '未填写',value ? 'record-value' : 'unset'))
+        return result
+      }
+
+      function compare(labels) {
+        const current = editing.row.labels
+        if (equal(current,labels)) {
+          announce(editNote,'内容与已存资料相同，无需保存。')
+          return
+        }
+        changes.replaceChildren()
+        keys.forEach((key,i)=>{
+          if (labels[key] === current[key]) return
+          const change = document.createElement('div')
+          const heading = document.createElement('strong')
+          heading.textContent = titles[i]
+          change.className = 'change'
+          change.append(heading,line('已存',current[key],false),line('改为',labels[key],true))
+          changes.append(change)
+        })
+        check.hidden = get('infoFields').hidden = get('infoOptions').hidden = true
+        changes.hidden = save.hidden = save.disabled = false
+        back.textContent = '返回编辑'
+        editing.proposed = labels
+        announce(editNote,'仅更新这段录像的资料。旧版本仍会保留。')
+        get('infoFile').open = false
+        editorBody.scrollTop = 0
+        editorBody.focus()
+      }
+
+      function review() {
+        if (stage !== 'editing' || previous.readOnly || editing.retry || editing.proposed) return
+        const value = readInputs(fields,editNote)
+        if (value) compare(value)
+      }
+
+      function capture() {
+        if (stage !== 'idle') return
+        const value = readInputs(filters,note)
+        if (value) find(value,0)
+      }
+
+      for (const box of [...filters,...fields]) {
+        const query = filters.includes(box)
+        box.addEventListener('keydown',event=>{
+          if (event.key !== 'Enter' || event.isComposing || event.repeat) return
+          event.preventDefault()
+          if (query) capture()
+          else review()
+        })
+        box.addEventListener('paste',event=>{
+          if (!event.clipboardData || validText(event.clipboardData.getData('text/plain'))) return
+          event.preventDefault()
+          announce(query ? note : editNote,'请粘贴 80 个字符以内的单行文字，不含控制字符。',true)
+        })
+      }
+      submit.addEventListener('click',capture)
+      clear.addEventListener('click',()=>{
+        if (stage === 'idle') find(blank,0)
+      })
+      editor.addEventListener('cancel',event=>{ event.preventDefault(); closeEditor() })
+      back.addEventListener('click',closeEditor)
+      check.addEventListener('click',review)
+      get('infoClear').addEventListener('click',()=>{
+        setInputs(fields,blank)
+        announce(editNote,'已清空输入，确认保存后才会更新。')
+        fields[0].focus()
+      })
+      get('infoRestore').addEventListener('click',()=>{
+        if (!editing?.row.prior) return
+        setInputs(fields,editing.row.prior)
+        announce(editNote,'已填入上一版，确认保存后才会更新。')
+        fields[0].focus()
+      })
+      save.addEventListener('click',()=>{
+        if (stage !== 'editing' || previous.readOnly || !grant || !editing.proposed) return
+        controls('saving')
+        save.disabled = back.disabled = true
+        announce(editNote,'正在保存…')
+        const {index,row,proposed} = editing
+        transmit('library.annotate:' + (++sequence) + ':' + grant + ':' + index + ':' +
+          row.version + ':' + encode(proposed), {write:true})
+      })
+      return {
+        legacy, decorate, lock, receive,
+        matchesCount: ()=>view?.matched,
+        turnTo: page=>find(view.filters,page),
+        reset() {
+          inflight = editing = view = null
+          grant = 0
+          if (editor.open) editor.close()
+          setInputs(fields,blank)
+          setInputs(filters,blank)
+        }
+      }
     }
 
     function storageInfo() {
@@ -479,6 +877,7 @@
       busy,
       reset() {
         clearTimeout(listTimer)
+        search?.reset()
         stage = 'closed'
         selection = null
         button.disabled = false
@@ -493,8 +892,9 @@
       },
       receive(data) {
         if (pending || stage === 'closed') return
-        if (data.type === 'library') showList(data)
-        else update(data)
+        if (data.type === 'catalog') search?.receive(data)
+        else if (data.type === 'library') showList(data)
+        else if (!['finding','editing','saving'].includes(stage)) update(data)
       }
     }
   }

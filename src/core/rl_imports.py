@@ -14,6 +14,7 @@ from threading import Event, Lock, Thread
 import time
 
 from rl_wire import decode, error
+import rl_labels
 
 
 _ID = re.compile(r"[0-9a-f]{32}")
@@ -27,6 +28,7 @@ _FIELDS = {
     "library.prepare": {"path"},
     "library.import": {"selection", "mode", "player"},
     "library.query": {"offset"},
+    "library.annotate": {"fingerprint", "version", "labels"},
     "library.progress": {"operation"},
     "library.cancel": {"operation"},
 }
@@ -52,7 +54,8 @@ def parse(raw):
     _require(type(obj["v"]) is int and obj["v"] == 1 and _identifier(obj["id"])
              and _identifier(obj["archive"]) and _number(obj["rev"]))
     _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
-             and body.keys() == _FIELDS[op])
+             and (body.keys() == _FIELDS[op] or
+                  (op == "library.query" and body.keys() == {"offset", "filters"})))
     if op == "library.prepare":
         value = body["path"]
         _require(isinstance(value, str) and value.isascii() and 0 < len(value) <= 43700)
@@ -64,7 +67,13 @@ def parse(raw):
         _require(_identifier(body["selection"]) and body["selection"] != obj["id"]
                  and body["mode"] in _MODES and body["player"] is None)
     elif op == "library.query":
-        _require(_number(body["offset"]) and body["offset"] % 20 == 0)
+        _require(_number(body["offset"]) and body["offset"] <= 2147483647 and body["offset"] % 20 == 0)
+        if "filters" in body:
+            body["filters"] = rl_labels.from_wire(body["filters"])
+    elif op == "library.annotate":
+        _require(type(body["fingerprint"]) is str and re.fullmatch("[a-f0-9]{64}", body["fingerprint"])
+                 and _number(body["version"]) and body["version"] < 10**12)
+        body["labels"] = rl_labels.from_wire(body["labels"])
     else:
         _require(_identifier(body["operation"]))
     return obj
@@ -237,8 +246,17 @@ class ImportSession:
             answer = self.last if self.busy else self.terminal
             return dict(answer, id=key)
 
-    def _query(self, key, rev, status, offset):
-        rows = self.archive.library_rows(status["archive"], rev, offset, 20)
+    def _query(self, key, rev, status, offset, filters=None):
+        if filters is None:
+            rows = self.archive.library_rows(status["archive"], rev, offset, 20)
+        else:
+            result = self.archive.library_search(status["archive"], rev, offset, filters)
+            rows = result["rows"]
+            _require(result.keys() == {"offset", "recordings", "matched", "rows"}
+                     and type(result["offset"]) is int and result["offset"] == offset
+                     and _number(result["recordings"]) and result["recordings"] == status["recordings"]
+                     and _number(result["matched"]) and result["matched"] <= result["recordings"]
+                     and len(rows) == min(20, max(0, result["matched"] - offset)))
         _require(isinstance(rows, list) and len(rows) <= 20)
         page = []
         for row in rows:
@@ -246,7 +264,44 @@ class ImportSession:
                      and re.fullmatch("[a-f0-9]{64}", row["fingerprint"]))
             page.append(dict(name=_name(row["name"]), mode=row["mode"], size=row["size"],
                              fingerprint=row["fingerprint"]))
-        return _ok(key, rev, dict(recordings=status["recordings"], offset=offset, rows=page))
+            if filters is not None:
+                version, prior = row["version"], row["prior"]
+                _require(row.keys() == {"name", "mode", "size", "fingerprint", "labels", "version", "prior"}
+                         and _number(version) and version <= rev and (prior is None) == (version == 0)
+                         and (version or not any(row["labels"].values())))
+                page[-1].update(version=version, labels=rl_labels.to_wire(row["labels"]),
+                                prior=None if prior is None else rl_labels.to_wire(prior))
+        _require(len({t["fingerprint"] for t in page}) == len(page))
+        reply = dict(recordings=status["recordings"], offset=offset, rows=page)
+        if filters is not None:
+            reply["matched"] = result["matched"]
+        return _ok(key, rev, reply)
+
+    def _annotate(self, key, archive, revision, body):
+        from rl_library import annotation_hash
+        if self.grant is not None:
+            return error(key, "BUSY")
+        if key in self.issued:
+            # A used grant cannot authorize a new write. A durable commit,
+            # however, still owns its operation ID and its replay result.
+            saved = self.archive.library_find(archive, key, annotation_hash(archive, body))
+            if saved is None:
+                return error(key, "DENIED")
+        else:
+            try:
+                saved = self.archive.library_annotate(archive, revision, key, body)
+            except Exception:
+                # A receipt can fail after the atomic commit. Recover by the same
+                # operation and payload, never issue a second write on uncertainty.
+                saved = self.archive.library_find(archive, key, annotation_hash(archive, body))
+                if saved is None:
+                    raise
+        rev, item = saved
+        _require(item.keys() == {"fingerprint", "version", "recordings"}
+                 and item["fingerprint"] == body["fingerprint"]
+                 and _number(item["version"]) and item["version"] == rev and rev > body["version"]
+                 and _number(item["recordings"]) and item["recordings"] > 0)
+        return _ok(key, rev, item)
 
     def handle(self, req):
         key, op, body = req["id"], req["op"], req["body"]
@@ -263,6 +318,8 @@ class ImportSession:
             if req["archive"] != status["archive"] or (status["readOnly"] and op != "library.query"):
                 self.grant = None
                 return error(key, "DENIED")
+            if op == "library.annotate":
+                return self._annotate(key, req["archive"], req["rev"], body)
             if op == "library.import":
                 request_hash = _payload(body)
                 found = self.archive.library_find(req["archive"], key, request_hash)
@@ -272,7 +329,7 @@ class ImportSession:
                 self.grant = None
                 return _failure(key, "STALE", "stale")
             if op == "library.query":
-                return self._query(key, rev, status, body["offset"])
+                return self._query(key, rev, status, body["offset"], body.get("filters"))
             if op == "library.prepare":
                 if key in self.issued:
                     return error(key, "DENIED")

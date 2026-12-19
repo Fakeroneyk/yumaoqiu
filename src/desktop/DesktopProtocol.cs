@@ -47,8 +47,8 @@ internal sealed class PrivacySnapshot
     }
 }
 
-// The only values a page can send are command names. The archive never sees
-// arbitrary JSON, a renderer-supplied ID, URL or path.
+// The page sends fixed commands and bounded catalog fields. The host owns
+// operation IDs, archive identity, file selection and recording fingerprints.
 internal static partial class DesktopProtocol
 {
     internal const string Origin = "https://studio.invalid/";

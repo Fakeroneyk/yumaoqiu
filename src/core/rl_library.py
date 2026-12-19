@@ -14,6 +14,7 @@ import stat
 from uuid import uuid4
 
 import rl_files as files
+import rl_labels as labels
 from rl_wire import decode
 
 LIMIT = 1048576
@@ -282,13 +283,19 @@ def _hold_video(stack, work, folder, row, staged, previous, cancelled):
     require(_intact(held, row, cancelled))
 
 
-class Catalog:
-    """Replay import deltas, one immutable metadata reference per revision."""
+def annotation_hash(archive, item):
+    return digest(encode(dict(op="library.annotate", archive=archive, body=item)))
 
-    def __init__(self, root):
+
+class Catalog:
+    """Replay imports and manual changes without reordering edited recordings."""
+
+    def __init__(self, root, *, editable_labels=False):
         self.root = root
         self.operations = {}
         self.rows = {}
+        self.editable_labels = editable_labels
+        self.labels = labels.Labels()
 
     def apply(self, state, verify_copy, protect):
         require(state.keys() == {"archive", "format", "rev", "parent", "operation",
@@ -315,6 +322,39 @@ class Catalog:
         result = dict(fingerprint=fp, mode=row["mode"], duplicate=previous is not None,
                       recordings=len(self.rows))
         self.operations[op] = (request, state["rev"], result)
+
+    def apply_annotation(self, state, protect):
+        require(self.editable_labels and state.keys() == {
+            "archive", "format", "rev", "parent", "operation", "request", "fingerprint", "annotation"})
+        op, request = state["operation"], state["request"]
+        fp, record = state["fingerprint"], state["annotation"]
+        require(valid_id(op) and op not in self.operations and valid_hash(request)
+                and valid_hash(fp) and fp in self.rows and valid_hash(record))
+        videos = protect(self.root / "videos", directory=True)
+        folder = protect(videos / fp, directory=True)
+        items = protect(folder / "items", directory=True)
+        body, actual = read_json(protect(items / (record + ".json")))
+        require(actual == record and body.keys() == {"fingerprint", "version", "labels"}
+                and body["fingerprint"] == fp and request == annotation_hash(state["archive"], body))
+        self.labels.apply(fp, body["version"], body["labels"], state["rev"])
+        result = dict(fingerprint=fp, version=state["rev"], recordings=len(self.rows))
+        self.operations[op] = (request, state["rev"], result)
+
+    def prepare_annotation(self, stack, state, body):
+        if not self.editable_labels:
+            raise LibraryError("DENIED", "denied")
+        fp = body["fingerprint"]
+        if fp not in self.rows:
+            raise LibraryError("MISSING", "missing")
+        version, current, _ = self.labels.current(fp)
+        if version != body["version"]:
+            raise LibraryError("STALE", "stale")
+        argument(body["labels"] != current)
+        target = _folder(stack, self.root, "videos", fp, "items")
+        data = encode(body)
+        state.update(fingerprint=fp, annotation=digest(data))
+        _store(stack, target / (state["annotation"] + ".json"), data)
+        return dict(fingerprint=fp, version=state["rev"], recordings=len(self.rows))
 
     def find(self, op, request_hash):
         argument(valid_id(op) and valid_hash(request_hash))

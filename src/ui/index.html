@@ -113,8 +113,64 @@
         </div>
       </div>
       <section id="catalog" aria-label="本机录像" hidden>
+        <template id="catalogTemplate">
+          <div id="catalogSearch" role="search" aria-label="查找录像">
+            <label>场次<input id="findSession" type="text" autocomplete="off" spellcheck="false" placeholder="如周六晚双打"></label>
+            <label>对手<input id="findOpponent" type="text" autocomplete="off" spellcheck="false" placeholder="姓名或昵称"></label>
+            <label>练习目标<input id="findGoal" type="text" autocomplete="off" spellcheck="false" placeholder="如接杀后回中"></label>
+            <div class="search-actions">
+              <button type="button" id="findVideos">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                </svg>
+                查找
+              </button>
+              <button type="button" id="clearFilters" class="secondary">清空条件</button>
+            </div>
+          </div>
+          <div class="search-line">
+            <span id="searchSummary" role="status" tabindex="-1"></span>
+            <span id="searchNote" role="status" tabindex="-1"></span>
+            <span id="draftHint" hidden></span>
+          </div>
+          <div id="noMatches" hidden>
+            <strong>没有匹配的录像</strong>
+            <p>可少填一个条件，或清空条件查看全部录像。</p>
+          </div>
+          <dialog id="infoDialog" aria-labelledby="infoTitle">
+            <div class="panel-head">
+              <h2 id="infoTitle">录像资料</h2>
+              <span id="infoRevision"></span>
+            </div>
+            <div class="panel-body" role="region" aria-label="资料内容" tabindex="0" autofocus>
+              <div class="info-identity">
+                  <details id="infoFile">
+                    <summary title="展开或收起录像名称"><strong id="infoName"></strong></summary>
+                  </details>
+                <span class="digest" id="infoDigest"></span>
+              </div>
+              <p id="infoPurpose">这些文字只用于查找录像，不会关联球员或合并场次。每项最多 80 个字符。</p>
+              <div id="infoFields">
+                <label>场次<input id="editSession" type="text" autocomplete="off" spellcheck="false"></label>
+                <label>对手<input id="editOpponent" type="text" autocomplete="off" spellcheck="false"></label>
+                <label>练习目标<input id="editGoal" type="text" autocomplete="off" spellcheck="false"></label>
+              </div>
+              <div id="infoOptions">
+                <button type="button" id="infoRestore" class="secondary">填入上一版</button>
+                <button type="button" id="infoClear" class="secondary">清空三项</button>
+              </div>
+              <div id="infoCompare" hidden></div>
+              <p id="infoNote" role="status" tabindex="-1"></p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="infoBack" class="secondary">取消</button>
+              <button type="button" id="infoCheck">核对修改</button>
+              <button type="button" id="infoSave" hidden>确认保存</button>
+            </div>
+          </dialog>
+        </template>
         <div class="columns" aria-hidden="true">
-          <span>录像名称</span><span>保管方式</span><span>文件大小</span><span>状态</span>
+          <span>录像名称</span><span>保管方式</span><span>文件大小</span><span>状态</span><span>操作</span>
         </div>
         <ul id="recordings" tabindex="-1" aria-label="录像列表"></ul>
         <nav id="pagination" aria-label="录像翻页" hidden>

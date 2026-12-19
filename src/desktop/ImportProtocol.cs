@@ -8,20 +8,51 @@ using System.Text.RegularExpressions;
 internal class LibraryRow
 {
     internal string Name = "", Mode = "", Fingerprint = "";
-    internal long Size;
+    internal long Size, Version;
+    internal CatalogLabels Labels, Prior;
 }
 
 internal sealed class LibraryReply : LibraryRow
 {
     internal string Hint = "", State = "", Phase = "";
     internal long Free, CopyBytes, Done, Total, Revision;
-    internal int Count, Offset;
+    internal int Count, Offset, Matched;
     internal readonly List<LibraryRow> Rows = new List<LibraryRow>();
+}
+
+internal sealed class CatalogLabels
+{
+    internal string Session, Opponent, Goal;
+
+    internal bool Same(CatalogLabels other)
+    {
+        return Session == other.Session && Opponent == other.Opponent && Goal == other.Goal;
+    }
+
+    internal bool Empty { get { return Session == "" && Opponent == "" && Goal == ""; } }
+
+    internal string Json(bool forCore)
+    {
+        Func<string, string> quote = DesktopProtocol.FilenameJson;
+        if (forCore)
+            quote = text => "\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) + "\"";
+        return "{\"session\":" + quote(Session) + ",\"opponent\":" + quote(Opponent) +
+               ",\"goal\":" + quote(Goal) + "}";
+    }
+}
+
+internal sealed class CatalogCommand
+{
+    internal int Sequence, FindSequence, Offset, Index;
+    internal long Version;
+    internal CatalogLabels Labels;
+    internal bool Write { get { return FindSequence != 0; } }
 }
 
 internal static partial class DesktopProtocol
 {
     const long MaxSafe = 9007199254740991L;
+    const long MaxRevision = 999999999999L;
     static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
     internal static bool LibraryAction(string message)
@@ -31,8 +62,73 @@ internal static partial class DesktopProtocol
             case "library.pick": case "library.cancel":
             case "library.import:managed": case "library.import:reference":
             case "library.prev": case "library.next": return true;
-            default: return false;
+            default: return CatalogAction(message) != null;
         }
+    }
+
+    // The Unicode scalar limit precedes trimming. StrictUtf8 rejects lone
+    // surrogates and invalid byte sequences. Never normalize stored names.
+    static string CatalogText(string encoded, bool input)
+    {
+        if (encoded.Length > 428) throw new InvalidDataException();
+        try
+        {
+            var bytes = Convert.FromBase64String(encoded);
+            if (Convert.ToBase64String(bytes) != encoded) throw new InvalidDataException();
+            string text = StrictUtf8.GetString(bytes);
+            int count = 0;
+            foreach (char c in text)
+            {
+                if (Char.IsLowSurrogate(c)) continue;
+                if (++count > 80 || Char.IsControl(c) || c == '\u061c' || c == '\u200e' || c == '\u200f' ||
+                    (c >= '\u2028' && c <= '\u202e') || (c >= '\u2066' && c <= '\u2069'))
+                    throw new InvalidDataException();
+            }
+            string value = text.Trim();
+            if (!input && value != text) throw new InvalidDataException();
+            return value;
+        }
+        catch (FormatException) { throw new InvalidDataException(); }
+        catch (DecoderFallbackException) { throw new InvalidDataException(); }
+    }
+
+    static long CatalogNumber(string token, long min, long max)
+    {
+        long value;
+        if (token.Length > 16 || !Int64.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out value) ||
+            value < min || value > max || Integer(value) != token)
+            throw new InvalidDataException();
+        return value;
+    }
+
+    internal static CatalogCommand CatalogAction(string message)
+    {
+        if (message == null || message.Length > 1400) return null;
+        string[] parts = message.Split(':');
+        bool write = parts[0] == "library.annotate";
+        if (write ? parts.Length != 8 : parts[0] != "library.find" || parts.Length != 6) return null;
+        try
+        {
+            var command = new CatalogCommand { Sequence = (int)CatalogNumber(parts[1], 1, Int32.MaxValue) };
+            if (write)
+            {
+                command.FindSequence = (int)CatalogNumber(parts[2], 1, command.Sequence - 1);
+                command.Index = (int)CatalogNumber(parts[3], 0, 19);
+                command.Version = CatalogNumber(parts[4], 0, MaxRevision);
+            }
+            else
+            {
+                command.Offset = (int)CatalogNumber(parts[2], 0, Int32.MaxValue);
+                if (command.Offset % 20 != 0) return null;
+            }
+            int start = parts.Length - 3;
+            command.Labels = new CatalogLabels {
+                Session = CatalogText(parts[start], true), Opponent = CatalogText(parts[start + 1], true),
+                Goal = CatalogText(parts[start + 2], true)
+            };
+            return command;
+        }
+        catch (InvalidDataException) { return null; }
     }
 
     internal static string Integer(long n)
@@ -44,9 +140,12 @@ internal static partial class DesktopProtocol
     // Only the native controller can supply the request body. Never relay page text.
     internal static byte[] LibraryRequest(string op, string id, StatusReply status, string body)
     {
+        // Keep the original four-column response strict. The internal find
+        // selector chooses the richer decoder, but uses library.query on wire.
+        if (op == "find") op = "query";
         if (!status.Ok || !Regex.IsMatch(status.ArchiveId, @"\A[0-9a-f]{32}\z") ||
             !Regex.IsMatch(id, @"\A[0-9a-f]{32}\z") ||
-            !Regex.IsMatch(op, @"\A(prepare|query|import|progress|cancel)\z") ||
+            !Regex.IsMatch(op, @"\A(prepare|query|annotate|import|progress|cancel)\z") ||
             !Regex.IsMatch(body, @"\A\{[\x20-\x7e]*\}\z"))
             throw new InvalidDataException();
         string text = "{\"v\":1,\"op\":\"library." + op + "\",\"id\":\"" + id +
@@ -141,7 +240,39 @@ internal static partial class DesktopProtocol
             }
         }
 
-        void Rows(LibraryReply reply)
+        CatalogLabels Labels()
+        {
+            var labels = new CatalogLabels();
+            var fields = Fields(delegate(string key)
+            {
+                string text = CatalogText(Token(428), false);
+                switch (key)
+                {
+                    case "session": labels.Session = text; break;
+                    case "opponent": labels.Opponent = text; break;
+                    case "goal": labels.Goal = text; break;
+                    default: throw new InvalidDataException();
+                }
+            });
+            if (fields.Count != 3) throw new InvalidDataException();
+            return labels;
+        }
+
+        void CatalogField(LibraryRow row, string key)
+        {
+            switch (key)
+            {
+                case "version": row.Version = Number(MaxRevision); break;
+                case "labels": row.Labels = Labels(); break;
+                case "prior":
+                    if (Take('n')) NeedLiteral("ull");
+                    else row.Prior = Labels();
+                    break;
+                default: RowField(row, key); break;
+            }
+        }
+
+        void Rows(LibraryReply reply, bool catalog)
         {
             var seen = new HashSet<string>();
             Need('[');
@@ -149,8 +280,16 @@ internal static partial class DesktopProtocol
             do
             {
                 var row = new LibraryRow();
-                if (reply.Rows.Count >= 20 || Fields(k => RowField(row, k)).Count != 4 ||
-                    !seen.Add(row.Fingerprint)) throw new InvalidDataException();
+                if (reply.Rows.Count >= 20) throw new InvalidDataException();
+                if (catalog)
+                {
+                    if (Fields(k => CatalogField(row, k)).Count != 7 ||
+                        (row.Prior == null) != (row.Version == 0) ||
+                        (row.Prior == null ? !row.Labels.Empty : row.Labels.Same(row.Prior)))
+                        throw new InvalidDataException();
+                }
+                else if (Fields(k => RowField(row, k)).Count != 4) throw new InvalidDataException();
+                if (!seen.Add(row.Fingerprint)) throw new InvalidDataException();
                 reply.Rows.Add(row);
             } while (Take(','));
             Need(']');
@@ -172,7 +311,9 @@ internal static partial class DesktopProtocol
                     case "total": reply.Total = Number(MaxSafe); break;
                     case "recordings": reply.Count = (int)Number(Int32.MaxValue); break;
                     case "offset": reply.Offset = (int)Number(Int32.MaxValue); break;
-                    case "rows": Rows(reply); break;
+                    case "rows": Rows(reply, op == "find"); break;
+                    case "matched": reply.Matched = (int)Number(Int32.MaxValue); break;
+                    case "version": reply.Version = Number(MaxRevision); break;
                     default: RowField(reply, key); break;
                 }
             });
@@ -184,6 +325,13 @@ internal static partial class DesktopProtocol
                 valid = keys.SetEquals(new[] { "rows", "recordings", "offset" }) &&
                     reply.Offset % 20 == 0 &&
                     reply.Rows.Count == Math.Min(20, Math.Max(0, reply.Count-reply.Offset));
+            else if (op == "find")
+                valid = keys.SetEquals(new[] { "rows", "recordings", "matched", "offset" }) &&
+                    reply.Matched <= reply.Count && reply.Offset % 20 == 0 &&
+                    reply.Rows.Count == Math.Min(20, Math.Max(0, reply.Matched-reply.Offset));
+            else if (op == "annotate")
+                valid = keys.SetEquals(new[] { "recordings", "fingerprint", "version" }) &&
+                    reply.Count > 0 && reply.Version > 0;
             else if (reply.State == "running")
                 valid = keys.SetEquals(new[] { "state", "phase", "done", "total" }) && reply.Done <= reply.Total;
             else if (reply.State == "cancelled")
@@ -223,6 +371,9 @@ internal static partial class DesktopProtocol
             if (ok)
             {
                 if (!top.SetEquals(new[] { "id","ok","rev","result" })) throw new InvalidDataException();
+                if (op == "annotate" && reply.Version != reply.Revision) throw new InvalidDataException();
+                if (op == "find" && (reply.Revision > MaxRevision || reply.Rows.Exists(row => row.Version > reply.Revision)))
+                    throw new InvalidDataException();
             }
             else
             {

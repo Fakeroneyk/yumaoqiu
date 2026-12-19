@@ -13,6 +13,8 @@ from rl_library import (
     publishing, require as _require, valid_id, write_new as _write_new,
 )
 from rl_wire import TOKEN
+from rl_library import annotation_hash, valid_hash
+from rl_labels import clean
 
 
 _NAME = re.compile(r"[0-9]{12}\.json")
@@ -31,7 +33,7 @@ def _initialize(root):
     files.native(stage).mkdir()
     with files.pin(stage):
         archive = uuid4().hex
-        manifest = _encode({"archive": archive, "format": 1})
+        manifest = _encode({"archive": archive, "format": 1, "features": ["recordingLabels"]})
         _write_new(stage / "manifest.json", manifest)
         _write_new(stage / "writer.lock", b"\x00")
         state = {"archive": archive, "format": 1, "rev": 0, "parent": _digest(manifest),
@@ -88,9 +90,12 @@ def _check_revision(envelope, archive, rev, parent, catalog, previous_count, ver
     _require(_digest(_encode(state)) == envelope["sha256"] and state["parent"] == parent)
     _require(type(state["rev"]) is int and state["rev"] == rev and state["archive"] == archive)
     _require(type(state["format"]) is int)
-    if state["format"] == 2:
+    if state["format"] in (2, 3):
         _require(rev > 0 and previous_count == len(catalog.rows))
-        catalog.apply(state, verify_copy, protect)
+        if state["format"] == 3:
+            catalog.apply_annotation(state, protect)
+        else:
+            catalog.apply(state, verify_copy, protect)
         return len(catalog.rows)
     _require(state["format"] == 1 and not catalog.operations)
     _require(state.keys() == {"format", "archive", "rev", "operation", "recordings", "parent"})
@@ -157,7 +162,8 @@ class Archive:
         if "videos" in layout:
             protect(root / "videos", directory=True)
         meta, parent = _read_json(protect(root / "manifest.json"))
-        _require(meta.keys() == {"archive", "format"})
+        editable = meta.keys() == {"archive", "format", "features"} and meta["features"] == ["recordingLabels"]
+        _require(editable or meta.keys() == {"archive", "format"})
         _require(type(meta["format"]) is int and meta["format"] == 1)
         archive = meta["archive"]
         _require(isinstance(archive, str) and _ID.fullmatch(archive))
@@ -170,7 +176,7 @@ class Archive:
         if self._last:
             old_rev, _ = self._last
             _require(len(commits) > old_rev)
-        catalog = Catalog(root)
+        catalog = Catalog(root, editable_labels=editable)
         count = 0
         for rev, name in enumerate(commits):
             row, digest = _read_json(protect(root / "commits" / name))
@@ -216,7 +222,32 @@ class Archive:
         return catalog.page(offset, limit)
 
     @checked
+    def library_search(self, archive, rev, offset, filters):
+        argument(type(rev) is int and 0 <= rev < 10**12)
+        current, catalog = self._current(archive)
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        try:
+            return catalog.labels.page(catalog.rows, offset, filters)
+        except ValueError:
+            raise LibraryError("INVALID", "invalid") from None
+
+    @checked
+    def library_annotate(self, archive, rev, op, item):
+        argument(type(item) is dict and item.keys() == {"fingerprint", "version", "labels"}
+                 and valid_hash(item["fingerprint"]) and type(item["version"]) is int
+                 and 0 <= item["version"] < 10**12)
+        try:
+            body = dict(item, labels=clean(item["labels"]))
+        except ValueError:
+            raise LibraryError("INVALID", "invalid") from None
+        return self._commit(archive, rev, op, annotation_hash(archive, body), body, lambda: False, annotation=True)
+
+    @checked
     def library_commit(self, archive, rev, op, request_hash, item, cancelled):
+        return self._commit(archive, rev, op, request_hash, item, cancelled, annotation=False)
+
+    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, annotation):
         argument(type(rev) is int and 0 <= rev < 10 ** 12 and callable(cancelled))
         current, catalog = self._current(archive)
         if not self._writer:
@@ -228,10 +259,13 @@ class Archive:
             raise LibraryError("STALE", "stale")
         next_rev = rev + 1
         _require(next_rev < 10 ** 12)
-        state = dict(archive=archive, rev=next_rev, format=2, parent=self._last[1],
+        state = dict(archive=archive, rev=next_rev, format=3 if annotation else 2, parent=self._last[1],
                      operation=op, request=request_hash)
         with ExitStack() as pins:
-            result = catalog.prepare(pins, state, item, cancelled)
+            if annotation:
+                result = catalog.prepare_annotation(pins, state, item)
+            else:
+                result = catalog.prepare(pins, state, item, cancelled)
             data = _encode(dict(state=state, sha256=_digest(_encode(state))))
             digest = _digest(data)
             name = f"{next_rev:012}.json"

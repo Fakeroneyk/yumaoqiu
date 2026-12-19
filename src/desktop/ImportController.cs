@@ -14,10 +14,12 @@ internal sealed class ImportController
     readonly Action<bool> deadline;
     readonly Action channelFailed;
     StatusReply archive;
-    bool transferring, cancel, listed;
+    bool transferring, cancel, listed, pagePending, catalogPending;
     long seq;
     int offset;
     string ticket;
+    int catalogSequence, boundSequence;
+    LibraryReply boundPage;
 
     internal ImportController(Func<string, string, StatusReply, string, LibraryReply> exchange,
         Func<string> select, Func<bool> active, Action<string> send, Action<bool> deadline,
@@ -31,7 +33,7 @@ internal sealed class ImportController
         this.channelFailed = channelFailed;
     }
 
-    internal bool Listing { get; private set; }
+    internal bool Listing { get { return pagePending || catalogPending; } }
     internal bool Busy { get { return transferring || ticket != null; } }
 
     static string NewId() { return Guid.NewGuid().ToString("N"); }
@@ -65,11 +67,12 @@ internal sealed class ImportController
 
     async Task Page(int next)
     {
+        boundPage = null;
         // List delivery is recoverable. Drain the same pipe before a queued
         // refresh, keeping the archive lease and ignoring the late page.
         string body = "{\"offset\":" + N(next) + "}";
         LibraryReply r;
-        Listing = true;
+        pagePending = true;
         try
         {
             var query = Task.Run(() => exchange("query", NewId(), archive, body));
@@ -83,12 +86,19 @@ internal sealed class ImportController
             r = await query;
             if (!active()) return;
         }
-        finally { Listing = false; }
+        finally { pagePending = false; }
         if (r.State == "failed") { Notify(r); return; }
         if (r.Count != archive.RecordingCount || r.Revision != archive.Revision || next != r.Offset)
             throw new InvalidDataException();
         var page = new StringBuilder("{\"type\":\"library\",\"rev\":" + N(r.Revision) +
             ",\"offset\":" + N(next) + ",\"recordings\":" + N(r.Count) + ",\"rows\":[");
+        listed = true;
+        offset = next;
+        send(RowsJson(page, r, false));
+    }
+
+    static string RowsJson(StringBuilder page, LibraryReply r, bool catalog)
+    {
         bool first = true;
         foreach (var row in r.Rows)
         {
@@ -96,11 +106,14 @@ internal sealed class ImportController
             first = false;
             page.Append("{\"name\":").Append(DesktopProtocol.FilenameJson(row.Name))
                 .Append(",\"mode\":\"").Append(row.Mode).Append("\",\"size\":").Append(N(row.Size))
-                .Append(",\"fingerprint\":\"").Append(row.Fingerprint).Append("\"}");
+                .Append(",\"fingerprint\":\"").Append(row.Fingerprint).Append('"');
+            if (catalog)
+                page.Append(",\"version\":").Append(N(row.Version))
+                    .Append(",\"labels\":").Append(row.Labels.Json(false))
+                    .Append(",\"prior\":").Append(row.Prior == null ? "null" : row.Prior.Json(false));
+            page.Append('}');
         }
-        listed = true;
-        offset = next;
-        send(page.Append("]}").ToString());
+        return page.Append("]}").ToString();
     }
 
     internal void Open(StatusReply status)
@@ -113,10 +126,25 @@ internal sealed class ImportController
 
     internal void Handle(string action)
     {
-        if (!listed || !active() || !DesktopProtocol.LibraryAction(action)) return;
+        if (!active()) return;
+        var command = DesktopProtocol.CatalogAction(action);
+        if (command != null)
+        {
+            // Sequences are scoped to this page, not to an archive refresh.
+            if (command.Sequence <= catalogSequence) return;
+            catalogSequence = command.Sequence;
+            if (Busy || !listed) CatalogFailure(command, "busy");
+            else Dispatch(action, command);
+            return;
+        }
+        if (!listed || !DesktopProtocol.LibraryAction(action)) return;
         if (transferring)
         {
             if (action == "library.cancel") cancel = true;
+            // A catalog timeout can return the UI to the previous list before
+            // the pipe drains. Unblock its picker or paging state immediately.
+            else if (catalogPending && (action == "library.pick" || action == "library.prev" || action == "library.next"))
+                Notify(new LibraryReply { State = "failed", Hint = "busy" });
             return;
         }
         if (ticket == null)
@@ -130,13 +158,14 @@ internal sealed class ImportController
             action == "library.import:reference") Dispatch(action);
     }
 
-    async void Dispatch(string action)
+    async void Dispatch(string action, CatalogCommand command = null)
     {
         transferring = true;
         cancel = false;
         try
         {
-            if (action == "open") await Page(0);
+            if (command != null) await Catalog(command);
+            else if (action == "open") await Page(0);
             else if (action == "library.prev") await Page(offset-20);
             else if (action == "library.next") await Page(offset+20);
             else if (action == "library.pick") await Pick();
@@ -147,8 +176,88 @@ internal sealed class ImportController
         finally { transferring = false; }
     }
 
+    static string CatalogHeader(CatalogCommand command, string state)
+    {
+        return "{\"type\":\"catalog\",\"seq\":" + N(command.Sequence) + ",\"state\":\"" + state + "\"";
+    }
+
+    void CatalogFailure(CatalogCommand command, string hint)
+    {
+        if (active()) send(CatalogHeader(command, "failed") + ",\"hint\":\"" + hint + "\"}");
+    }
+
+    async Task Catalog(CatalogCommand command)
+    {
+        LibraryRow target = null;
+        string body;
+        if (command.Write)
+        {
+            if (archive.ReadOnly) { CatalogFailure(command, "denied"); return; }
+            // A version of zero is shared by every unlabelled recording.
+            // Bind to the page that the user actually saw, not just to an index.
+            if (boundPage == null || boundSequence != command.FindSequence ||
+                archive.Revision != boundPage.Revision || command.Index >= boundPage.Rows.Count ||
+                boundPage.Rows[command.Index].Version != command.Version)
+            {
+                CatalogFailure(command, "stale");
+                return;
+            }
+            target = boundPage.Rows[command.Index];
+            if (target.Labels.Same(command.Labels)) { CatalogFailure(command, "invalid"); return; }
+            body = "{\"fingerprint\":\"" + target.Fingerprint + "\",\"version\":" + N(target.Version) +
+                   ",\"labels\":" + command.Labels.Json(true) + "}";
+        }
+        else body = "{\"offset\":" + N(command.Offset) + ",\"filters\":" + command.Labels.Json(true) + "}";
+        // Consume the old page before taking a new snapshot or sending a
+        // write. Even after a failed write the user must check a fresh page.
+        boundPage = null;
+        LibraryReply r;
+        catalogPending = true;
+        try
+        {
+            var request = Task.Run(() => exchange(command.Write ? "annotate" : "find", NewId(), archive, body));
+            if (await Task.WhenAny(request, Task.Delay(14500)) != request)
+            {
+                // Only drain this operation. A timed-out edit may have committed;
+                // require a fresh page and never retry under another operation ID.
+                CatalogFailure(command, "timeout");
+                await request;
+                return;
+            }
+            r = await request;
+            if (!active()) return;
+        }
+        finally { catalogPending = false; }
+        if (r.State == "failed")
+        {
+            CatalogFailure(command, r.Hint);
+            return;
+        }
+        if (r.Count != archive.RecordingCount) throw new InvalidDataException();
+        if (command.Write)
+        {
+            if (r.Revision != archive.Revision + 1 || r.Version != r.Revision || r.Fingerprint != target.Fingerprint)
+                throw new InvalidDataException();
+            archive.Revision = r.Revision;
+            send(CatalogHeader(command, "saved") + ",\"rev\":" + N(r.Revision) + ",\"recordings\":" + N(r.Count) +
+                 ",\"fingerprint\":\"" + r.Fingerprint + "\",\"version\":" + N(r.Version) + "}");
+        }
+        else
+        {
+            if (r.Revision != archive.Revision || r.Offset != command.Offset || (command.Labels.Empty && r.Matched != r.Count))
+                throw new InvalidDataException();
+            boundPage = r;
+            boundSequence = command.Sequence;
+            var page = new StringBuilder(CatalogHeader(command, "found") + ",\"rev\":" + N(r.Revision) +
+                ",\"recordings\":" + N(r.Count) + ",\"matched\":" + N(r.Matched) +
+                ",\"offset\":" + N(r.Offset) + ",\"rows\":[");
+            send(RowsJson(page, r, true));
+        }
+    }
+
     async Task Pick()
     {
+        boundPage = null;
         // Return from WebMessageReceived before entering the native modal loop.
         await Task.Yield();
         if (!active()) return;
