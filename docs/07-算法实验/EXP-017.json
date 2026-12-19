@@ -1,0 +1,1502 @@
+{
+  "config": {
+    "build": "3899847a1add",
+    "covered_by": "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec",
+    "fixtures": {
+      "aspect": null,
+      "audio": {
+        "order": "a"
+      },
+      "av": {
+        "order": "av"
+      },
+      "cover": null,
+      "delay": {
+        "delay": 2048
+      },
+      "edit": {
+        "edit": false
+      },
+      "mono": {
+        "channels": 1,
+        "rate": 44100
+      },
+      "rate": {
+        "rate": 32000
+      },
+      "silent": {
+        "order": "v"
+      },
+      "va": {},
+      "vaa": {
+        "order": "vaa"
+      },
+      "vv": {
+        "order": "vv"
+      }
+    },
+    "inputs": {
+      "build-support/assemble.py": "2c15329df16b48d1152cffc26676cb31bcef7f4666875f201772b886efa7ea66",
+      "build-support/requirements.lock": "a1e7b0c3ba331a90560b674d7aa207ccce1ce0d28aca6fc4348a400be85b6b1e",
+      "build-support/restore.ps1": "96023bde8f78a41781db2f9b66ca12fa1a10d0a8cf4678582d873730d5831924",
+      "build-support/toolchain.py": "693c5ae0aca63660d34243a04fe38438005d4bc1fabcb0d40612364bfb963744",
+      "components/rl_audio/__init__.py": "254fa561ffddb2a8999f99037b309d870475ac594211e4601a8082e483f20483",
+      "components/rl_audio/window.py": "dbfadb822f723b2c4767b9c99bdc952d6b67ef266762ee7c13cb3283938dc47e",
+      "components/rl_clip/__init__.py": "6b7fe2982779ccbf0655469bb2b30c6e972ff6e921916f238608a28b176b77f9",
+      "components/rl_clip/preview.py": "f53367154092efbcb875505ca78fbb3710be11f6950b18ae3ea521e01214e987",
+      "components/rl_clip/sound.py": "2b9984d2a1ba875585534374c9f90caf46fd836f519cdb89f00f7ffe64b7e632",
+      "components/rl_clip/writer.py": "71b15f9b8584e6ac2600fa592ddf5e66ed3ed4d25b134e0c07e0426b5b2c3fbb",
+      "components/rl_compare/__init__.py": "34ee02d2557c64d2fe1b3e5629510d57569d52d70a835f59581f792e2eeedcda",
+      "components/rl_compare/alignment.py": "52a5426fd633ea9375decf0141f2e939024c2008022868ff1fe88c8f6406b3cd",
+      "components/rl_preview/__init__.py": "95a8d87df5ee381a7f7df3e61db6c9fcf3d9bee5661e69234009d5d27cc5fb10",
+      "components/rl_preview/mapping.py": "5ee1cbf5a2ec57857c857679c64ef008007d0e660ece48d452f534a3f5a9f956",
+      "components/rl_session/__init__.py": "7cb5211232868e6625c78d0c0c6d86af9f70fc3c6db99709b91b8f2266721f87",
+      "components/rl_session/session.py": "dfaee20af81effca9946086ae4706e34bece59e5e1890fad80cb8c856a697c3f",
+      "components/rl_session/tools.py": "6fa4a42b17576e8dd58bdc0dae2abacf7b86fb8e9b9ea2440df0cd89979f1f14",
+      "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+      "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+      "components/rl_timeline/reader.py": "f2cdeddc4f00f20b5fda40ff592db1f2b28ea8e858704630961e7bb44fac6496",
+      "docs/06-测试与验收/M1-受控预览集成.json": "1b00566954fd73a74c86b9f85e3a343258624fa9229b66beebce5bdb9fa33444",
+      "docs/06-测试与验收/M1-预览会话集成.json": "eecc82877bdbb102f4449c34b8256d298d0b202ca37c62e22e5575f64516f29d",
+      "docs/06-测试与验收/M1-预览性能集成.json": "0d2acf01767f35b1e39f2ee052aba185641ddce594c552f150749e4278d50c11",
+      "docs/07-算法实验/EXP-014.json": "2006cb03655de8aefa3793ab5147a7199e788522f8435070169cbfc237efc15d",
+      "experiments/exp012/run.py": "f20bdfb8e92837ad8c3c7c4c823cc5778b6d03a2cd6bf25606b4178caa1d8940",
+      "experiments/exp013/run.py": "2727b38d9a3d6bc1560e4e4c38e796340fc9f548fed9d8bd473777b6d6087dde",
+      "experiments/exp014/run.py": "6304a83c2af573cff42d40b972a65b86820d16deac2369cfae6428cbccdb83d3",
+      "experiments/exp014/sound.py": "c467dfdfaa997e8a3ec4a69ae87f122a6d2776ec6139afa2fcd417a94ac80033",
+      "experiments/exp014/sources.py": "bd02c61ea40fce4392b55daac9ef179f9d2cd6b8005deb473339d430eadac1c1",
+      "experiments/exp015/fixture.py": "125b815870020a29a36c05a3964b9d53ec626377836f243619cb85dfa236451f",
+      "experiments/exp015/observe.py": "821ac124266b05a82bf205d7a643cab8732c10005a116b957ea45579c2f1128d",
+      "experiments/exp015/run.py": "d1341ee67d2f1a10d339248ffb5cf03900ca1d8e457c990f4e4151e5a337372e",
+      "experiments/exp015/test_fixture.py": "096492c24f985bb62f2a608eb33fb26da9efb6f6f39b836d75407e5783e7e4b9",
+      "experiments/exp015/test_observe.py": "2b5696202b21f006f45fd0d2c129a6f6c6c18299c7d7070c987bfea64b46ca3a",
+      "experiments/exp015/test_run.py": "0c0290bf93ee55083d5971fc1f819b4589cfdffed966dff3b79d62f5b648f0b1",
+      "experiments/exp015/worker.py": "db29331d722b2cde9fe8cad1908e77be72a542b0e67b90a0c9d3d2624eb75bd4",
+      "experiments/exp016/test_scans.py": "54f0d4b9560891dc84b9ff167d492b264b6d2ab3c65482422b4a791799b85a98",
+      "experiments/exp017/run.py": "e08c2f30e2b5f69e5c91e85730b3cec382d4bc0a130d953bc9c545ca3ab85179",
+      "experiments/exp017/test_union.py": "2d00b4543a12374ceecde0c8e497a206bfa0a40caedf1b0b712dded98daf86fa",
+      "experiments/exp017/union.py": "107329ea2de2da2950c7b15908d4f88477df6c176eb1ac8850e9d93e7980dd57",
+      "src/core/main.py": "180b70236f21e9c2d6dfe53b63bea9462f97eaf363793fe24b37ba7863bec3a0",
+      "src/core/rl_archive.py": "8116514a2f48c737336bc95402bde17471e174240bda99315e91b841148b8daf",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "src/core/rl_imports.py": "5fd648e9646cf81dddb9b5173fc87cb351deedbb78a9d17d99bd3688c0917502",
+      "src/core/rl_ingest.py": "c004c49b14b227cc03eb24109e975f2dcefe1008763ad74184a199213346c848",
+      "src/core/rl_library.py": "c2a182c558c3a5c1d64c6ac16b4b5d3b5bc56c623f92c69a8fedf98933433521",
+      "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+      "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+      "src/desktop/ApprovalBroker.cs": "98045a5a243897a2d2da0edf4d94214beb3899aa19d56362eae11deac685775f",
+      "src/desktop/ApprovalConfirmation.cs": "e38f8eb0b1e7d49bb787ff308b7b5d861454265be6da45c477066b834f8f48c1",
+      "src/desktop/ApprovalTime.cs": "7e0fdbf67013bc2a03d44ed466e348b48e7822f5a13d6e902e1d4eefd19bc428",
+      "src/desktop/CoachRequest.cs": "fdd663926beb604bc0b6ec7f6fb563a52f8a0574fc802eee951889281e5d39d5",
+      "src/desktop/CoreClient.cs": "11920f140676c1c7a44394ace812de4fdfe6759f4c1f6d0b1e2f6bea0d98063c",
+      "src/desktop/DesktopProtocol.cs": "f5e84f629aef619f29b50a730a14fd0c2b16e45fa83e0dd128a2ef9c63cb408c",
+      "src/desktop/ImportController.cs": "c75700230d6210455b6a52fedf7d22c03e10da17fd2f7a06dc1531e9bf27045f",
+      "src/desktop/ImportProtocol.cs": "58d355d60b5445a2929a86fdab33687daeb2e40a2cd09b2eef6aa517d216c597",
+      "src/desktop/NativePicker.cs": "8e0432be9e1a9a988937e0ee1f7587b7f10f56217cb7f13ba9adc74b8b2aa70a",
+      "src/desktop/PickerFiles.cs": "321b9e4c9acee5a4bb453af0f32330ca54fdf1e24c44cba26c76af2e71012c09",
+      "src/desktop/PrivacyPolicy.cs": "c3a273b6401ea91e957d5edc81ae7e00cc594de2916c86b766e8e0ff5f89b629",
+      "src/desktop/PrivacyStateLog.cs": "df304aed8298315c8026c71ffa56d8784964945f61fbcb5102d675c9a555a31f",
+      "src/desktop/SendBoundary.cs": "ca3f82c21cfe2ce699b987e6d627b1d43b0eeff86ba49f9945ebc5654e9b844f",
+      "src/desktop/SendLease.cs": "edc5120d9fa2c9e8f3674439a282492cde597976f92f5de2016f7531ac7d8464",
+      "src/desktop/SendProcess.cs": "bf3c7156f7f05c279c261d805225a3b5e68a371ed0d03cf74dff74b0482a5072",
+      "src/desktop/SendTransfer.cs": "f819b75895a496983edbbadc7aa3cc48eeaf8b43482981dd41bb80d6d27900f4",
+      "src/desktop/StudioWindow.cs": "d1dc993d7a07db71171af4112fea5f8c19c0053f0042fed94d61603f93eb87ec",
+      "src/launcher/Program.cs": "b120bd2bf722db3f34009b7f5722b87c052059f5eb8ca099d2926debf50d5800",
+      "src/launcher/app.manifest": "b9f90d589370b0dab0234d3518030419ea619f54e999827c26cb464e2612bdb8",
+      "src/ui/app.css": "5cc1faf9f0e1228a84b590fd4702664a8557fe2a8c17cf923262410f8fb663e5",
+      "src/ui/app.js": "9abe08f5eb3d4f6156151807d60f0deafbfe52b0de6a8db661973f2714e305eb",
+      "src/ui/index.html": "1a04a870de4783e41ee681cae2ab87f34131a656ea8b7753c8c0347b9d57464a",
+      "tests/clip/test_clip.py": "eacad2a43170cf48ea3a943a3eafb468bec2a431208a425999979fe647e935b0",
+      "tests/clip/test_sound.py": "9efdc64bd7d85c421fbce12ec58b86c5b547d63b60dad5ff44bf07fe2e57d1be",
+      "tests/session/measure.py": "2886dd4c6f244add6b66cf23d59d6ba4f301c68899208f675b69e7eba2d11028",
+      "tests/session/profile_open.py": "a2fcf5931446a8f8b92d839a7c7894baa484956c29a7e9575774796227a37799",
+      "tests/session/test_media.py": "3758e01006e6b343f90c6265a1d24a30512b948a9a0ec8f5fc23c2cb479de7cb",
+      "tests/session/test_session.py": "9826343663c4f82f9fbd6b03ca678ab9774e3a3e6df910f7f2699c9a9ec24ee0",
+      "tests/session/test_tools.py": "c2075d3db1221d772d74e23e7a797a59aae4aa687374e74b2bde6747a4f518ad",
+      "tests/session/worker.py": "cbd38203a767b33703e9f776f68ee1b0f4082f160bb3841356ac6778d2acdc3d",
+      "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+      "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+      "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+      "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+      "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+      "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f",
+      "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5",
+      "tools/measure_startup.py": "dd583d51fc0222bcb2e9eeae3d72aacf3854e026a399a8a713e3e70419080c36",
+      "tools/observe_offline.py": "30c10f7799b24c62469a494a2f047b64e532589790e92b75ef7ae3cac109c045",
+      "tools/test_m0.py": "d335fb59b0a9b5ba020df4e54c1fdd1cbecae83d280e61779cd88b9020d2201a"
+    },
+    "logical_cpus": 20,
+    "manifest": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+    "media_reference": "33991d69e0cba1c58ee9fa3dc4f79c5cc825f01e04985ba7af263389974cfcd4",
+    "metadata": {
+      "combined": [
+        "-show_entries",
+        "stream=index,codec_type,codec_name,profile,pix_fmt,width,height,sample_aspect_ratio,color_transfer,color_primaries,color_space,sample_rate,time_base,start_pts,duration_ts,channels,channel_layout,nb_frames:stream_disposition=attached_pic:stream_side_data=side_data_type,rotation",
+        "-of",
+        "json",
+        "-protocol_whitelist",
+        "fd",
+        "-f",
+        "mov",
+        "-max_streams",
+        "32",
+        "-enable_drefs",
+        "0",
+        "-use_absolute_path",
+        "0",
+        "-i",
+        "fd:"
+      ],
+      "profile": [
+        "-show_entries",
+        "stream=index,codec_type,codec_name,pix_fmt,width,height,sample_aspect_ratio,color_transfer,color_primaries,color_space:stream_disposition=attached_pic:stream_side_data=side_data_type,rotation",
+        "-of",
+        "json",
+        "-protocol_whitelist",
+        "fd",
+        "-f",
+        "mov",
+        "-max_streams",
+        "32",
+        "-enable_drefs",
+        "0",
+        "-use_absolute_path",
+        "0",
+        "-i",
+        "fd:"
+      ],
+      "sound": [
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=index,codec_name,profile,codec_type,sample_rate,time_base,start_pts,duration_ts,channels,channel_layout,nb_frames",
+        "-of",
+        "json=compact=1",
+        "-protocol_whitelist",
+        "fd",
+        "-f",
+        "mov",
+        "-max_streams",
+        "32",
+        "-enable_drefs",
+        "0",
+        "-use_absolute_path",
+        "0",
+        "-i",
+        "fd:"
+      ]
+    },
+    "order": [
+      89,
+      82,
+      86,
+      60,
+      25,
+      47,
+      51,
+      8,
+      29,
+      108,
+      102,
+      95,
+      64,
+      69,
+      115,
+      59,
+      119,
+      17,
+      73,
+      4,
+      55,
+      12,
+      0,
+      43,
+      78,
+      39,
+      35,
+      90,
+      30,
+      21
+    ],
+    "orders": [
+      [
+        "separate",
+        "combined"
+      ],
+      [
+        "combined",
+        "separate"
+      ],
+      [
+        "separate",
+        "combined"
+      ]
+    ],
+    "probe": [
+      "-select_streams",
+      "V",
+      "-show_entries",
+      "stream=index,codec_name,width,height,nb_frames,start_pts,time_base,duration_ts",
+      "-of",
+      "json",
+      "-protocol_whitelist",
+      "fd",
+      "-f",
+      "mov",
+      "-max_streams",
+      "32",
+      "-enable_drefs",
+      "0",
+      "-use_absolute_path",
+      "0",
+      "-i",
+      "fd:"
+    ],
+    "python": "3.12.14",
+    "python_sha": "73dbf1f40507275d6fa636b49eb80b4753e313f649f52591abba86b31f1a1bce",
+    "scan": [
+      "-select_streams",
+      "V",
+      "-show_frames",
+      "-show_entries",
+      "frame=stream_index,key_frame,pts,duration,width,height:frame_side_data=",
+      "-of",
+      "compact=p=1:nk=0",
+      "-err_detect",
+      "explode",
+      "-max_pixels",
+      "35389440",
+      "-protocol_whitelist",
+      "fd",
+      "-f",
+      "mov",
+      "-max_streams",
+      "32",
+      "-enable_drefs",
+      "0",
+      "-use_absolute_path",
+      "0",
+      "-i",
+      "fd:"
+    ],
+    "source_limit": 134217728,
+    "task": "017L-l03",
+    "tools": {
+      "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+      "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+    },
+    "windows": [
+      0,
+      60,
+      120,
+      0
+    ],
+    "windows_build": 26300
+  },
+  "controls": [
+    "missing",
+    "order",
+    "trial",
+    "call",
+    "ns",
+    "boolean",
+    "hash",
+    "projection",
+    "outcome",
+    "key",
+    "invalid",
+    "empty",
+    "absent_zero",
+    "empty_null",
+    "empty_boolean",
+    "wrong_status",
+    "present_short",
+    "index",
+    "body",
+    "swap_rate_delay",
+    "copy_rate_delay",
+    "swap_audio_vv",
+    "copy_audio_vv",
+    "swap_vaa_edit",
+    "copy_vaa_edit",
+    "swap_silent_cover",
+    "copy_silent_cover",
+    "long_rate_profile",
+    "long_rate_sound",
+    "long_delay_profile",
+    "long_delay_sound",
+    "long_audio_profile",
+    "long_audio_sound",
+    "long_vv_profile",
+    "long_vv_sound",
+    "long_vaa_profile",
+    "long_vaa_sound",
+    "long_edit_profile",
+    "long_edit_sound",
+    "long_aspect_profile",
+    "long_aspect_sound"
+  ],
+  "passed": true,
+  "process_ns": {
+    "absent": [
+      [
+        32391200,
+        32384100
+      ],
+      [
+        32512000
+      ],
+      [
+        32782200
+      ],
+      [
+        32213900,
+        32152500
+      ],
+      [
+        32309500,
+        31990500
+      ],
+      [
+        36527900
+      ]
+    ],
+    "aspect": [
+      [
+        34368700,
+        35302500
+      ],
+      [
+        34871400
+      ],
+      [
+        34763700
+      ],
+      [
+        34671300,
+        36726800
+      ],
+      [
+        35241900,
+        37605600
+      ],
+      [
+        38840000
+      ]
+    ],
+    "audio": [
+      [
+        32906400,
+        32725500
+      ],
+      [
+        32967000
+      ],
+      [
+        32570500
+      ],
+      [
+        33422600,
+        32291400
+      ],
+      [
+        32803100,
+        32009400
+      ],
+      [
+        31954300
+      ]
+    ],
+    "av": [
+      [
+        33495300,
+        33700700
+      ],
+      [
+        35541800
+      ],
+      [
+        33882000
+      ],
+      [
+        33964100,
+        33211100
+      ],
+      [
+        33789100,
+        33920500
+      ],
+      [
+        33553800
+      ]
+    ],
+    "cover": [
+      [
+        33133900,
+        32782700
+      ],
+      [
+        35255800
+      ],
+      [
+        32681900
+      ],
+      [
+        33364300,
+        31857900
+      ],
+      [
+        33530400,
+        33286400
+      ],
+      [
+        32384500
+      ]
+    ],
+    "delay": [
+      [
+        33705200,
+        34054500
+      ],
+      [
+        33364000
+      ],
+      [
+        33267100
+      ],
+      [
+        33311300,
+        32450700
+      ],
+      [
+        32878900,
+        33808600
+      ],
+      [
+        33502400
+      ]
+    ],
+    "edit": [
+      [
+        33386600,
+        34044700
+      ],
+      [
+        33848600
+      ],
+      [
+        33521800
+      ],
+      [
+        33816800,
+        33340400
+      ],
+      [
+        34402800,
+        33474200
+      ],
+      [
+        33267600
+      ]
+    ],
+    "empty": [
+      [
+        32983000,
+        31796800
+      ],
+      [
+        32860200
+      ],
+      [
+        32514300
+      ],
+      [
+        31982400,
+        32239800
+      ],
+      [
+        33181100,
+        32042000
+      ],
+      [
+        34635700
+      ]
+    ],
+    "mono": [
+      [
+        33351800,
+        33521300
+      ],
+      [
+        33503300
+      ],
+      [
+        33787200
+      ],
+      [
+        33678900,
+        33377000
+      ],
+      [
+        33675200,
+        33838700
+      ],
+      [
+        34015900
+      ]
+    ],
+    "present": [
+      [
+        33321200,
+        33753300
+      ],
+      [
+        33206100
+      ],
+      [
+        32812200
+      ],
+      [
+        33467000,
+        33638700
+      ],
+      [
+        33038200,
+        33478700
+      ],
+      [
+        33530200
+      ]
+    ],
+    "rate": [
+      [
+        34852000,
+        34270200
+      ],
+      [
+        34510700
+      ],
+      [
+        33721200
+      ],
+      [
+        33753100,
+        33128700
+      ],
+      [
+        34942300,
+        32723400
+      ],
+      [
+        33088900
+      ]
+    ],
+    "silent": [
+      [
+        32243400,
+        34029100
+      ],
+      [
+        35278000
+      ],
+      [
+        32296800
+      ],
+      [
+        32402400,
+        32474500
+      ],
+      [
+        31736900,
+        33649900
+      ],
+      [
+        35226000
+      ]
+    ],
+    "va": [
+      [
+        33192400,
+        33130700
+      ],
+      [
+        34313300
+      ],
+      [
+        34501300
+      ],
+      [
+        33337300,
+        33329200
+      ],
+      [
+        33564200,
+        33871700
+      ],
+      [
+        34249900
+      ]
+    ],
+    "vaa": [
+      [
+        34080400,
+        34009800
+      ],
+      [
+        33207500
+      ],
+      [
+        34095500
+      ],
+      [
+        33928500,
+        34270800
+      ],
+      [
+        34523300,
+        34356300
+      ],
+      [
+        35588000
+      ]
+    ],
+    "vv": [
+      [
+        33671900,
+        35081900
+      ],
+      [
+        33061900
+      ],
+      [
+        32907500
+      ],
+      [
+        33390600,
+        33001000
+      ],
+      [
+        33785400,
+        32686400
+      ],
+      [
+        33173000
+      ]
+    ]
+  },
+  "production_change": false,
+  "pure": {
+    "log_sha256": "b5777f0fa96c93bd4d948495be3b67ecefb3b9eae0a60cc46a32bed5047ad725",
+    "output_sha256": "2f75fd93b3f4e52bbeced12d81490e2d4c8e3ed67a494ee079d69e6aeeba0996",
+    "rejections": {
+      "33-streams": "split",
+      "audio-channel_layout-'mono'": "validate",
+      "audio-channels-1": "validate",
+      "audio-channels-3": "validate",
+      "audio-codec_name-'mp3'": "validate",
+      "audio-codec_type-'data'": "split",
+      "audio-disposition-{'attached_pic': 1}": "split",
+      "audio-duration_ts-0": "validate",
+      "audio-duration_ts-1024": "validate",
+      "audio-duration_ts-9223372036854775808": "validate",
+      "audio-extra-0": "split",
+      "audio-index-0": "split",
+      "audio-index-True": "split",
+      "audio-missing-channel_layout": "validate",
+      "audio-missing-channels": "validate",
+      "audio-missing-codec_name": "validate",
+      "audio-missing-codec_type": "split",
+      "audio-missing-disposition": "split",
+      "audio-missing-duration_ts": "validate",
+      "audio-missing-index": "split",
+      "audio-missing-nb_frames": "validate",
+      "audio-missing-profile": "validate",
+      "audio-missing-sample_rate": "validate",
+      "audio-missing-start_pts": "validate",
+      "audio-missing-time_base": "validate",
+      "audio-nb_frames-'2'": "validate",
+      "audio-nb_frames-3": "validate",
+      "audio-profile-'HE-AAC'": "validate",
+      "audio-sample_rate-'32000'": "validate",
+      "audio-sample_rate-48000": "validate",
+      "audio-side_data_list-[]": "split",
+      "audio-start_pts-1024": "validate",
+      "audio-start_pts-False": "validate",
+      "audio-time_base-'1/44100'": "validate",
+      "audio-width-320": "split",
+      "duplicate": "split",
+      "empty": "split",
+      "encoding": "split",
+      "groups": "split",
+      "key": "validate",
+      "mono-bool-channel": "validate",
+      "no-video": "validate",
+      "output-codec_name": "validate",
+      "output-order": "validate",
+      "output-pix_fmt": "validate",
+      "output-timescale": "validate",
+      "overflow": "split",
+      "programs": "split",
+      "raw-type": "split",
+      "row-type": "split",
+      "source-index": "validate",
+      "source-timescale": "validate",
+      "stream-type": "split",
+      "top-key": "split",
+      "top-missing": "split",
+      "truncated": "split",
+      "two-audios": "validate",
+      "two-videos": "validate",
+      "video-channels-2": "split",
+      "video-codec_name-vp9": "validate",
+      "video-codec_type-unknown": "split",
+      "video-color_primaries-bt2020": "validate",
+      "video-color_space-bt2020nc": "validate",
+      "video-color_transfer-smpte2084": "validate",
+      "video-disposition-{'attached_pic': 0, 'other': 0}": "split",
+      "video-disposition-{'attached_pic': 1}": "validate",
+      "video-disposition-{'attached_pic': 2}": "split",
+      "video-disposition-{'attached_pic': False}": "split",
+      "video-disposition-{}": "split",
+      "video-height-0": "validate",
+      "video-index-1": "split",
+      "video-index-False": "split",
+      "video-missing-codec_name": "validate",
+      "video-missing-codec_type": "split",
+      "video-missing-disposition": "split",
+      "video-missing-height": "validate",
+      "video-missing-index": "split",
+      "video-missing-pix_fmt": "validate",
+      "video-missing-sample_aspect_ratio": "validate",
+      "video-missing-width": "validate",
+      "video-pix_fmt-yuv444p": "validate",
+      "video-sample_aspect_ratio-4:3": "validate",
+      "video-side_data_list-[{'side_data_type': 'Display Matrix', 'rotation': 90}]": "validate",
+      "video-unexpected-metadata": "split",
+      "video-width-320.0": "split",
+      "video-width-8193": "validate",
+      "video-width-True": "validate",
+      "zero-streams": "split"
+    },
+    "tests": 9
+  },
+  "raw_binding": "f37d88a05bdba1fb3968f904fb428bb676a0b1f9e7bd283fdee812fa1f888eb5",
+  "residue": 0,
+  "result_sha256": "663b46de71974ca356b561871093973c865503c0444eb681362d651f0a6f5702",
+  "review_sha256": "2f99dd374511f8e421a86275f0ff1712b245346696f5759a0984f1e37e9a66df",
+  "stable": true,
+  "stage": "integration",
+  "summary": {
+    "absent": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "samples": null,
+          "size": [
+            96,
+            64
+          ],
+          "status": "absent"
+        }
+      },
+      "index": {
+        "base": "1/120000",
+        "frames": 10,
+        "stream": 0
+      },
+      "key": "1a45b9e65def377593966082e75ceada6a08bf5069397dfe08a64bbb8fb847a6",
+      "median_ns": {
+        "combined": 32782200,
+        "separate": 64366400
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": null
+        }
+      },
+      "ns": {
+        "combined": [
+          32512000,
+          32782200,
+          36527900
+        ],
+        "separate": [
+          64775300,
+          64366400,
+          64300000
+        ]
+      },
+      "response_sha256": {
+        "combined": "232010a4c14fb09cf94aaece251ef83bbdee913df5ee9b0c304c07fd563b6260",
+        "profile": "9e9524f4d6c4467196518e2c56df9d940e17ed46ce2bcaf7b4e9d12a63fe1f07",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    },
+    "aspect": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 12,
+        "stream": 0
+      },
+      "key": "82757a97bfd5721fa3d5ced5d477ed0ca95e6cbaf80ebb504475dd0d5cd9e290",
+      "median_ns": {
+        "combined": 34871400,
+        "separate": 71398100
+      },
+      "metadata": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "ns": {
+        "combined": [
+          34871400,
+          34763700,
+          38840000
+        ],
+        "separate": [
+          69671200,
+          71398100,
+          72847500
+        ]
+      },
+      "response_sha256": {
+        "combined": "e9872ca97a672aa7ac8acb34247e0fee7a4a81a5d2833cbfd93260fb65b0d0ea",
+        "profile": "741a792f173083463e75418ebac2655bcdfe7eb3bdb11f10d15381faf3fde237",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    },
+    "audio": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": null,
+      "key": "250b6ee8ebc51a0ca9266a3940a7d3acd46533436f620989087b2fcb37d7a7b1",
+      "median_ns": {
+        "combined": 32570500,
+        "separate": 65631900
+      },
+      "metadata": null,
+      "ns": {
+        "combined": [
+          32967000,
+          32570500,
+          31954300
+        ],
+        "separate": [
+          65631900,
+          65714000,
+          64812500
+        ]
+      },
+      "response_sha256": {
+        "combined": "7fe3ac775a3da661ad3db0acc2cddc953f83989f3a9cc80e84258fc262a13f22",
+        "profile": "7e60cf9a33711777c311640f6ebb613e8348766e65e4ff813924a131baafba61",
+        "sound": "1150982be8c716d3ace19537fcf0d58d7a228bae89103754fff34b94844443c0"
+      }
+    },
+    "av": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "fitted": [
+            96,
+            64
+          ],
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 2,
+            "fingerprint": "5a1b57f222c8f7c0a874562107d83842994a5a0fc590538f7e5a86ebca7631c3",
+            "rate": 48000,
+            "samples": 96096,
+            "start": 0,
+            "stream": 0
+          }
+        }
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 1
+      },
+      "key": "5a1b57f222c8f7c0a874562107d83842994a5a0fc590538f7e5a86ebca7631c3",
+      "median_ns": {
+        "combined": 33882000,
+        "separate": 67196000
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 2,
+            "fingerprint": "5a1b57f222c8f7c0a874562107d83842994a5a0fc590538f7e5a86ebca7631c3",
+            "rate": 48000,
+            "samples": 96096,
+            "start": 0,
+            "stream": 0
+          }
+        }
+      },
+      "ns": {
+        "combined": [
+          35541800,
+          33882000,
+          33553800
+        ],
+        "separate": [
+          67196000,
+          67175200,
+          67709600
+        ]
+      },
+      "response_sha256": {
+        "combined": "37917ca32891486abba0d51ea32e3197f0a6192d49626a7de68a25f8613d5c38",
+        "profile": "24a1b116b087135c29540acf1e8930bb286b7654ebe6da22dfd72919650c9705",
+        "sound": "1150982be8c716d3ace19537fcf0d58d7a228bae89103754fff34b94844443c0"
+      }
+    },
+    "cover": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "fitted": [
+            320,
+            180
+          ],
+          "size": [
+            320,
+            180
+          ],
+          "track": null
+        }
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 180,
+        "stream": 0
+      },
+      "key": "eba0ef5331e4fcf4797a3c3273b75951055635382a1be4f5b9bafb777ed7e162",
+      "median_ns": {
+        "combined": 32681900,
+        "separate": 65916600
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            320,
+            180
+          ],
+          "track": null
+        }
+      },
+      "ns": {
+        "combined": [
+          35255800,
+          32681900,
+          32384500
+        ],
+        "separate": [
+          65916600,
+          65222200,
+          66816800
+        ]
+      },
+      "response_sha256": {
+        "combined": "95aeb4118f4ca6e416a724f18104d5458f45e1ae08141427e7a063c2e547b9c7",
+        "profile": "69ac0e116be8520c3545f823e8715b6e1499f1487ae8e8238da8c660ea7f46b7",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    },
+    "delay": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "67be959eb93c730cf3b13d2779c058252379559e47024f01432965a54d071518",
+      "median_ns": {
+        "combined": 33364000,
+        "separate": 66687500
+      },
+      "metadata": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "ns": {
+        "combined": [
+          33364000,
+          33267100,
+          33502400
+        ],
+        "separate": [
+          67759700,
+          65762000,
+          66687500
+        ]
+      },
+      "response_sha256": {
+        "combined": "c8406ad0d3bd98d44381b9ff4913d4db4a234677e38df494dd72748a235172b4",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "1105888a2e98cf9806cba59cf4045efed0e43ef795901ead4d5f1b7d9bbd67c6"
+      }
+    },
+    "edit": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "afd38db1e6e4253f1c61dbe8998bde1b6ef7525537259746cdff8f845aae50b8",
+      "median_ns": {
+        "combined": 33521800,
+        "separate": 67431300
+      },
+      "metadata": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "ns": {
+        "combined": [
+          33848600,
+          33521800,
+          33267600
+        ],
+        "separate": [
+          67431300,
+          67157200,
+          67877000
+        ]
+      },
+      "response_sha256": {
+        "combined": "b7ef1da42121b8fc0cd49a0a9df7e7d20dbd4df4bccc814c1f2058744e2bd231",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "0e773650ccc5338e6975f0d19569d95a3f07362f0d28841028a097d93698d31a"
+      }
+    },
+    "empty": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "samples": 0,
+          "size": [
+            96,
+            64
+          ],
+          "status": "empty"
+        }
+      },
+      "index": {
+        "base": "1/120000",
+        "frames": 10,
+        "stream": 0
+      },
+      "key": "17f40f44ede2de5f712d82c7934ac7ca90fc1f06eb76eb68c5f257c3e9b50186",
+      "median_ns": {
+        "combined": 32860200,
+        "separate": 64779800
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": null
+        }
+      },
+      "ns": {
+        "combined": [
+          32860200,
+          32514300,
+          34635700
+        ],
+        "separate": [
+          64779800,
+          64222200,
+          65223100
+        ]
+      },
+      "response_sha256": {
+        "combined": "232010a4c14fb09cf94aaece251ef83bbdee913df5ee9b0c304c07fd563b6260",
+        "profile": "9e9524f4d6c4467196518e2c56df9d940e17ed46ce2bcaf7b4e9d12a63fe1f07",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    },
+    "mono": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "fitted": [
+            96,
+            64
+          ],
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 1,
+            "fingerprint": "271de979c6174b5267f4b979e2df8ae68ec4ee87983bedcaa50dd343ff3793eb",
+            "rate": 44100,
+            "samples": 96096,
+            "start": 0,
+            "stream": 1
+          }
+        }
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "271de979c6174b5267f4b979e2df8ae68ec4ee87983bedcaa50dd343ff3793eb",
+      "median_ns": {
+        "combined": 33787200,
+        "separate": 67055900
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 1,
+            "fingerprint": "271de979c6174b5267f4b979e2df8ae68ec4ee87983bedcaa50dd343ff3793eb",
+            "rate": 44100,
+            "samples": 96096,
+            "start": 0,
+            "stream": 1
+          }
+        }
+      },
+      "ns": {
+        "combined": [
+          33503300,
+          33787200,
+          34015900
+        ],
+        "separate": [
+          66873100,
+          67055900,
+          67513900
+        ]
+      },
+      "response_sha256": {
+        "combined": "9c9b393509a53c2de243e3a35512573215ffef5d28ea9b9d79a63818c9748791",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "d19c7c600f3124a1407c886fc64b137c72b9d554673d975041a9163191e4bc6b"
+      }
+    },
+    "present": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "samples": 96000,
+          "size": [
+            96,
+            64
+          ],
+          "status": "present"
+        }
+      },
+      "index": {
+        "base": "1/120000",
+        "frames": 10,
+        "stream": 0
+      },
+      "key": "3720ef9422e5455ed55f44464d7bcc5b87c882237c9f889c4682d1a3839983fb",
+      "median_ns": {
+        "combined": 33206100,
+        "separate": 67074500
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 2,
+            "fingerprint": "3720ef9422e5455ed55f44464d7bcc5b87c882237c9f889c4682d1a3839983fb",
+            "rate": 48000,
+            "samples": 96000,
+            "start": 0,
+            "stream": 1
+          }
+        }
+      },
+      "ns": {
+        "combined": [
+          33206100,
+          32812200,
+          33530200
+        ],
+        "separate": [
+          67074500,
+          67105700,
+          66516900
+        ]
+      },
+      "response_sha256": {
+        "combined": "a35c804c28b28ffaa0f114693196fe149aa0aca44f7ba4d7304262fdd68f366c",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "9cd5b19d0acc122ce20e99806817f08875ba27d15fe275e915df21ba28b897c5"
+      }
+    },
+    "rate": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "02d55fdabc736167f9849d0cd38711cc0fa4fb7b7b0f9cfc061146129529e497",
+      "median_ns": {
+        "combined": 33721200,
+        "separate": 67665700
+      },
+      "metadata": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "ns": {
+        "combined": [
+          34510700,
+          33721200,
+          33088900
+        ],
+        "separate": [
+          69122200,
+          66881800,
+          67665700
+        ]
+      },
+      "response_sha256": {
+        "combined": "90d652962ae406ac5106e48953669f48e28764a47fea60b83553b70d24c62c7e",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "3ef3abee0c728b31228c9e6af36216825fe3311a50d8ce2a7f9859b2b44b9def"
+      }
+    },
+    "silent": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "fitted": [
+            96,
+            64
+          ],
+          "size": [
+            96,
+            64
+          ],
+          "track": null
+        }
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "04284c38ac4295076d079a593bbba042503e471c9879c6655c90a03272afd921",
+      "median_ns": {
+        "combined": 35226000,
+        "separate": 65386800
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": null
+        }
+      },
+      "ns": {
+        "combined": [
+          35278000,
+          32296800,
+          35226000
+        ],
+        "separate": [
+          66272500,
+          64876900,
+          65386800
+        ]
+      },
+      "response_sha256": {
+        "combined": "788918fec0794586a8e0176c2921f03da977894d8d26d9362404d68e4b0a8b0c",
+        "profile": "9e9524f4d6c4467196518e2c56df9d940e17ed46ce2bcaf7b4e9d12a63fe1f07",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    },
+    "va": {
+      "complete": {
+        "code": "OK",
+        "result": {
+          "fitted": [
+            96,
+            64
+          ],
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 2,
+            "fingerprint": "800841aa210ab647e4f7a7bdb84fb7f38241659334aae4f413973b128fe2baff",
+            "rate": 48000,
+            "samples": 96096,
+            "start": 0,
+            "stream": 1
+          }
+        }
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "800841aa210ab647e4f7a7bdb84fb7f38241659334aae4f413973b128fe2baff",
+      "median_ns": {
+        "combined": 34313300,
+        "separate": 66666500
+      },
+      "metadata": {
+        "code": "OK",
+        "result": {
+          "size": [
+            96,
+            64
+          ],
+          "track": {
+            "channels": 2,
+            "fingerprint": "800841aa210ab647e4f7a7bdb84fb7f38241659334aae4f413973b128fe2baff",
+            "rate": 48000,
+            "samples": 96096,
+            "start": 0,
+            "stream": 1
+          }
+        }
+      },
+      "ns": {
+        "combined": [
+          34313300,
+          34501300,
+          34249900
+        ],
+        "separate": [
+          66323100,
+          66666500,
+          67435900
+        ]
+      },
+      "response_sha256": {
+        "combined": "df913820b6ebf4402c6f9b2fe8b5a3d13ea205132c1a0307cbd212e70463b82c",
+        "profile": "efe83a24073fa5c346b7da51eed4d42ab0b690ed92cfe8b5fd3f941686507a96",
+        "sound": "0f80aafb8a85712f6add5f7a72c0ed70d9226279783b26e145d654ecca248098"
+      }
+    },
+    "vaa": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": {
+        "base": "1/60000",
+        "frames": 50,
+        "stream": 0
+      },
+      "key": "e50b96a01b61a1a58342d1f59bdc3434ea5de3bd13e3f32ad57c484a6d2078e5",
+      "median_ns": {
+        "combined": 34095500,
+        "separate": 68199300
+      },
+      "metadata": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "ns": {
+        "combined": [
+          33207500,
+          34095500,
+          35588000
+        ],
+        "separate": [
+          68090200,
+          68199300,
+          68879600
+        ]
+      },
+      "response_sha256": {
+        "combined": "185e4cf5aac5766a223bfe84bdd9be31a65bf4af0a6fc307969cd9ed8442f9b2",
+        "profile": "19f00486a607cfaeb1de5f2e0dd4cfcf9ff0d1d7a510b9faaf670442cb223775",
+        "sound": "8f43c546cef958717832218b2dcf8f1b3f9cdfee857c7cc897a70df202f438c0"
+      }
+    },
+    "vv": {
+      "complete": {
+        "code": "INVALID",
+        "hint": "format"
+      },
+      "index": null,
+      "key": "b300cb981c39e28a3ad81afb6db33c3ee8838102cbb7fb7532c9fbe6538bf154",
+      "median_ns": {
+        "combined": 33061900,
+        "separate": 66471800
+      },
+      "metadata": null,
+      "ns": {
+        "combined": [
+          33061900,
+          32907500,
+          33173000
+        ],
+        "separate": [
+          68753800,
+          66391600,
+          66471800
+        ]
+      },
+      "response_sha256": {
+        "combined": "11b44fad707c3d46b6458ce8bea7a2ba23b3350baf4c104e2cd81f592d3fdeab",
+        "profile": "43c8e8583bae8b6b0ef876b17a82cbb11922e373fbf2bc0fde4f9e75a905b8c0",
+        "sound": "848e47b1db4f2a91654e36240a00148dbc278770dfdad195f0223c101889b77b"
+      }
+    }
+  },
+  "synthetic": true,
+  "task": "017L-l03"
+}
