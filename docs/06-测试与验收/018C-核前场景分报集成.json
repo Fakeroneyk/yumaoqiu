@@ -1,0 +1,242 @@
+{
+  "code_review": {
+    "docs/08-评审记录/REVIEW-087-核前场景分报代码.md": "f36d0214c90b0f4cddbeffd7576e2750c3ffe1f472d59aaf9b8a4b64e81c5879"
+  },
+  "result": {
+    "errors": 0,
+    "failures": 0,
+    "inputs": {
+      "docs/06-测试与验收/018A-事件配对集成.json": "e2a2b0cc38500edeec833eff6223be0a0b85fa3d5abcca9243b96751cc18c8cb",
+      "docs/06-测试与验收/018B-核前比赛分报集成.json": "8e4687376789e6acd2d62da89d0f8b598f191b434123c2cbf90d7e57c24a9a39",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "tests/evaluation/check.py": "e56171176f14c05d71f2bc6c66562fe5e8c7e5269a469af1c04371b9e851c96c",
+      "tests/evaluation/check_scene.py": "f1f99c976f8725bebfb914470a569cc18e2f54a4cd1c07cd74f5adcac0663ae6",
+      "tests/evaluation/check_score.py": "abf310583845a71c4e9fd4f974f57777f5a8e5d822f31d4a073f57506ea55ca1",
+      "tests/evaluation/test_assign.py": "262027a7ae53edbc631e6932168162abc514517de7912085caf453772938a760",
+      "tests/evaluation/test_pairing.py": "e37da732b9c4ef8a10d6478c11444d80f57a10b0fc94fa6c179b5f4026e4b5e0",
+      "tests/evaluation/test_scene.py": "806b23ab06c22310fcef71018f2bdf53568552e6492e1208c5fa7a13863b4ca5",
+      "tests/evaluation/test_score.py": "eb87c51570ac7ea7e985fde8ef17e5ace981da3ad2c57422faae30528db3793e",
+      "tests/evaluation/test_truth.py": "c43721f7cc6844483cfb0758238c25e03f0690d67489880ffaf5e7e8fb2e61c4",
+      "tools/rl_evaluation/assign.py": "a117b3f10dec191cf43983c9076cf4ef6b71e62d7bab72f187fd333704bbf9c6",
+      "tools/rl_evaluation/pairing.py": "e9419f2e81147010bad4341b20e38a4f7373b2b2108e20ec6cfeec0fd9c2573e",
+      "tools/rl_evaluation/scene.py": "280d41830df6121f16b4cf0fd272f60ffc1b1d3ac80143453f510c75ad9ae804",
+      "tools/rl_evaluation/score.py": "8f350eed84beb007960d174d7abe1e62969fffb96c7832a06f0b3d564f4187b9",
+      "tools/rl_evaluation/truth.py": "be202aee7c5ebcad65ec38eeb648ed29278e89aa5efc4f1f6cf10aa9b94feaba"
+    },
+    "log": "6b63b0ebcd23eb7a3f91e7e53bf3e996885a028a5b16d44f54453943e9e86a00",
+    "passed": true,
+    "python": "3.12.14",
+    "regression": {
+      "errors": 0,
+      "failures": 0,
+      "log": "2d2db43eaa161019322d7ecc274c9885afa26f7773b0391b7be834b1c0ad9de4",
+      "regression": {
+        "contact": [
+          {
+            "counts": {
+              "conflicts": 0,
+              "correct": 100,
+              "decided": 0,
+              "excluded": 0,
+              "matched": 100,
+              "mode": "contact",
+              "outputs": 0,
+              "predictions": 1000,
+              "truth": 100,
+              "wrong_kind": 0
+            },
+            "elapsed_ns": 1331860400,
+            "python_peak_bytes": 19233808,
+            "reverse": false
+          },
+          {
+            "counts": {
+              "conflicts": 0,
+              "correct": 100,
+              "decided": 0,
+              "excluded": 0,
+              "matched": 100,
+              "mode": "contact",
+              "outputs": 0,
+              "predictions": 1000,
+              "truth": 100,
+              "wrong_kind": 0
+            },
+            "elapsed_ns": 1356125300,
+            "python_peak_bytes": 19028596,
+            "reverse": true
+          }
+        ],
+        "errors": 0,
+        "failures": 0,
+        "log": "03423ada1f0f5cf0242a9ce4183e0902c858cbf4a60b8e354ed95a7e4fd490b9",
+        "rally": [
+          {
+            "counts": {
+              "conflicts": 0,
+              "correct": 1000,
+              "decided": 1000,
+              "excluded": 0,
+              "matched": 1000,
+              "mode": "rally",
+              "outputs": 10000,
+              "predictions": 10000,
+              "truth": 1000,
+              "wrong_kind": 0
+            },
+            "elapsed_ns": 404965000,
+            "python_peak_bytes": 4572004,
+            "reverse": false
+          },
+          {
+            "counts": {
+              "conflicts": 0,
+              "correct": 1000,
+              "decided": 1000,
+              "excluded": 0,
+              "matched": 1000,
+              "mode": "rally",
+              "outputs": 10000,
+              "predictions": 10000,
+              "truth": 1000,
+              "wrong_kind": 0
+            },
+            "elapsed_ns": 395852100,
+            "python_peak_bytes": 4196880,
+            "reverse": true
+          }
+        ],
+        "rejected_edges": 100100,
+        "run": 35,
+        "skipped": 0,
+        "tests": [
+          "test_assign.AssignTests.test_contact_traps",
+          "test_assign.AssignTests.test_crossing_rallies",
+          "test_assign.AssignTests.test_exhaustive_contacts",
+          "test_assign.AssignTests.test_exhaustive_rallies",
+          "test_assign.AssignTests.test_invalid_inputs",
+          "test_assign.AssignTests.test_rally_weight_then_order",
+          "test_assign.AssignTests.test_scale_boundaries",
+          "test_assign.AssignTests.test_seeded_small",
+          "test_assign.AssignTests.test_shared_boundaries",
+          "test_assign.AssignTests.test_source_ticks",
+          "test_assign.ScaleTests.test_dense_contacts",
+          "test_assign.ScaleTests.test_edge_limit",
+          "test_assign.ScaleTests.test_event_limit",
+          "test_assign.ScaleTests.test_thousand_rallies",
+          "test_pairing.Pairing.test_p01_nondecimal_clock_and_exclusive_stop",
+          "test_pairing.Pairing.test_p01_same_instant_and_adjacent_ticks",
+          "test_pairing.Pairing.test_p01_signed_tick_errors_before_display_rounding",
+          "test_pairing.Pairing.test_p02_empty_and_predictions_only",
+          "test_pairing.Pairing.test_p02_exact_half_and_touching_endpoints",
+          "test_pairing.Pairing.test_p02_group_isolation_exclusions_and_wrong_group_penalties",
+          "test_pairing.Pairing.test_p02_time_ties_do_not_use_labels_or_ids",
+          "test_pairing.Pairing.test_p03_review_020_retransmission_boundaries",
+          "test_pairing.Pairing.test_p04_null_wrong_and_repeated_claims",
+          "test_pairing.Pairing.test_p04_other_selected_node_cannot_veto",
+          "test_pairing.Pairing.test_p04_type_conflict_and_unknown",
+          "test_pairing.Pairing.test_p04_unmatched_candidates_can_veto_but_cannot_supply_a_decision",
+          "test_pairing.Pairing.test_p06_container_types_and_input_limits",
+          "test_pairing.Pairing.test_p06_identifiers_and_duplicate_truth",
+          "test_pairing.Pairing.test_p06_immutable_report",
+          "test_pairing.Pairing.test_p06_invalid_axis",
+          "test_pairing.Pairing.test_p06_invalid_times_and_rows",
+          "test_pairing.Pairing.test_p06_missing_slots",
+          "test_pairing.Pairing.test_p06_noncanonical_timebase",
+          "test_pairing.Pairing.test_p06_reject_without_entering_custom_protocols",
+          "test_pairing.Pairing.test_p06_same_id_different_payload"
+        ]
+      },
+      "run": 23,
+      "scale": [
+        {
+          "elapsed_ns": 3982109300,
+          "errors": 50000,
+          "extra": 50000,
+          "outputs": 50000,
+          "predictions": 50000,
+          "python_peak_bytes": 22637008,
+          "reverse": false,
+          "training": 25000,
+          "training_seconds": "25"
+        },
+        {
+          "elapsed_ns": 3967351300,
+          "errors": 50000,
+          "extra": 50000,
+          "outputs": 50000,
+          "predictions": 50000,
+          "python_peak_bytes": 22636768,
+          "reverse": true,
+          "training": 25000,
+          "training_seconds": "25"
+        }
+      ],
+      "skipped": 0,
+      "tests": [
+        "test_truth.Truth.test_b01_multiple_events_and_views_do_not_multiply_games",
+        "test_truth.Truth.test_b01_partition_leakage_and_registration_conflicts",
+        "test_truth.Truth.test_b01_tuning_or_unknown_source_and_wrong_event",
+        "test_truth.Truth.test_b02_game_must_fit_one_match_scene",
+        "test_truth.Truth.test_b02_mixed_exact_timebases_and_disputed_duration",
+        "test_truth.Truth.test_b02_scene_partition_precision_and_shape",
+        "test_truth.Truth.test_b03_deuce_caps_lets_and_both_winners",
+        "test_truth.Truth.test_b03_false_completion_and_opening_score",
+        "test_truth.Truth.test_b03_invalid_or_overlapping_rallies",
+        "test_truth.Truth.test_b03_no_duplicate_quota_across_games_sources_or_events",
+        "test_truth.Truth.test_b07_foreign_types_must_not_run_protocols",
+        "test_truth.Truth.test_b07_strict_identifiers_and_record_types",
+        "test_truth.Truth.test_b07_table_limits_and_total_event_references",
+        "test_score.Score.test_b04_exp009_totals_mask_singles_error",
+        "test_score.Score.test_b04_retransmitted_boundary_and_conflicting_claim",
+        "test_score.Score.test_b05_game_quota_and_empty_denominators",
+        "test_score.Score.test_b05_independent_thresholds_exact_and_one_short",
+        "test_score.Score.test_b05_weight_by_rows_instead_of_averaging_games",
+        "test_score.Score.test_b06_class_from_reference_key_not_clock_or_game_alone",
+        "test_score.Score.test_b06_matched_but_extending_into_training",
+        "test_score.Score.test_b06_tick_contacts_multi_span_and_transmissions",
+        "test_score.Score.test_b07_invalid_predictions_reject_the_entire_batch",
+        "test_score.Score.test_b07_read_only_reports"
+      ]
+    },
+    "run": 11,
+    "scale": [
+      {
+        "elapsed_ns": 4668003500,
+        "max_active": 50000,
+        "missed": 49999,
+        "predictions": 50000,
+        "python_peak_bytes": 50709752,
+        "reverse": false,
+        "spans": 50000
+      },
+      {
+        "elapsed_ns": 4573973700,
+        "max_active": 50000,
+        "missed": 49999,
+        "predictions": 50000,
+        "python_peak_bytes": 48986456,
+        "reverse": true,
+        "spans": 50000
+      }
+    ],
+    "skipped": 0,
+    "synthetic": true,
+    "task": "018C",
+    "tests": [
+      "test_scene.SceneCounts.test_c01_exp009_population_and_input_order",
+      "test_scene.SceneCounts.test_c02_empty_denominators_and_quotas",
+      "test_scene.SceneCounts.test_c02_exact_thresholds_and_one_ms_short",
+      "test_scene.SceneCounts.test_c03_every_tick_against_raw_rows",
+      "test_scene.SceneCounts.test_c03_mixed_clocks_rest_and_dispute",
+      "test_scene.SceneCounts.test_c04_exclude_disputed_edges_and_isolate_blocks",
+      "test_scene.SceneCounts.test_c04_pair_in_time_order_and_never_bridge_rejections",
+      "test_scene.SceneCounts.test_c05_primary_quota_and_all_view_score_errors",
+      "test_scene.SceneCounts.test_c06_reject_whole_batch_and_incomplete_records",
+      "test_scene.SceneCounts.test_c06_snapshot_and_read_only_results",
+      "test_scene.SceneCounts.test_c06_unusable_view_mapping_and_leakage"
+    ]
+  },
+  "result_sha256": "3c227a6ac8f70b2abf530d70f803afd1d33b8f0701a7ee2b512440d34085361a",
+  "scope": "TEST-018C c01-c08 / offline synthetic counts only"
+}
