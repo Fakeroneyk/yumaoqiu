@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <!--CSP-->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>逐分本 · 羽迹 RallyLens</title>
+  <!--STYLE-->
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="load" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h6l2 3h7a1 1 0 0 1 1 1v2M3 19l3-8h16l-3 9H4Z"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="page" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5ZM14 3v5h5m-10 4h6m-6 4h6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="m9 5-6 6 6 6m-6-6h11q7 0 7 8"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4-13 13-5 1ZM14 6l4 4"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="safe" viewBox="0 0 24 24"><path d="M12 2q4 3 9 3v5q0 7-9 12-9-5-9-12V5q5 0 9-3Zm-4 9 3 3 5-5"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  </svg>
+  <header>
+    <div class="rail">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#00674d"/><path d="M7 22 15 8h5l-8 14zm7 6L25 8h5L19 28z" fill="#c0f948"/><circle cx="9" cy="27" r="2.6" fill="white"/></svg>
+        <span>羽迹 <b>RallyLens</b></span><span class="product">逐分本</span>
+      </div>
+      <div class="private"><svg class="icon"><use href="#safe"/></svg>本机离线</div>
+    </div>
+  </header>
+  <main>
+    <p id="jsWarning">请在支持 JavaScript 的本机浏览器中使用逐分本。</p>
+    <section id="setup" class="setup" aria-labelledby="setupTitle">
+      <div class="poster">
+        <div class="tag">羽毛球 · 单局手录</div>
+        <h1>看一球，<br>记一球。</h1>
+        <p>改判后自动重算后续比分。<br>没看清的回合，先留给待核。</p>
+        <svg class="art" viewBox="0 0 460 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="plume" x2="80%" y2="100%"><stop stop-color="#fff"/><stop offset="1" stop-color="#c4e7d6"/></linearGradient>
+            <linearGradient id="cork"><stop stop-color="#9fcebb"/><stop offset=".58" stop-color="#f1fff5"/><stop offset="1" stop-color="#b8d6c5"/></linearGradient>
+          </defs>
+          <g stroke="#70ba98" stroke-width="1.5" opacity=".36" fill="none">
+            <path d="m-80 232 523-104 213 191-478 100Zm43 19 505-100M-4 273l490-105M3 215l216 177m-87-202 204 171m-14-207 199 171m-127-187 197 175m-370-46 258-53"/>
+          </g>
+          <g fill="none" stroke="#bafa39" stroke-width="2.5">
+            <path d="M-70 205Q108 316 290 140" stroke-dasharray="7 8" opacity=".64"/>
+            <path d="M-28 180Q100 300 257 161" opacity=".87"/>
+          </g>
+          <g transform="translate(275 161) rotate(53)">
+            <path d="M-63-134Q-21-146 62-134L21-13H-21Z" fill="#78bba3" stroke="#f5fff6" stroke-width="2"/>
+            <g fill="url(#plume)" stroke="#5f9d89" stroke-width="1.7">
+              <path d="m-21-34-45-80q-7-26 5-32 19 6 23 23Z"/>
+              <path d="m-14-37-35-87q-2-22 10-27 17 9 19 20Z"/>
+              <path d="m-8-41-23-89q0-19 13-25 14 11 15 24Z"/>
+              <path d="m22-34 44-80q7-26-5-32-19 6-23 23Z"/>
+              <path d="m14-37 35-87q2-22-10-27-17 9-19 20Z"/>
+              <path d="m8-41 23-89q0-19-13-25-14 11-15 24Z"/>
+              <path d="M0-41-14-132q3-20 14-26 13 9 14 26Z"/>
+            </g>
+            <g stroke="#f4fff9" stroke-width="3.4" fill="none">
+              <path d="m-60-129 40 116m-18-121 24 121m-5-124 12 124M0-143V-12m19-125L7-13m31-121L14-13m46-116L20-13"/>
+              <path d="M-36-62q36 13 72 0M-32-48q32 12 64 0M-26-30q26 9 52 0"/>
+            </g>
+            <path d="M-22-17v22a22 22 0 0 0 44 0v-22q-22 7-44 0Z" fill="url(#cork)"/>
+            <path d="M-23-16q23 7 46 0v10q-23 7-46 0Z" fill="#bafa39" stroke="#0c684e" stroke-width="1.5"/>
+          </g>
+        </svg>
+      </div>
+      <div class="setupBody">
+        <div class="sectionHead"><h2 id="setupTitle" tabindex="-1">新建一局</h2>
+          <button id="open" class="outline" type="button"><svg class="icon"><use href="#load"/></svg>打开工作稿</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <form id="settings" novalidate>
+          <fieldset id="configFields">
+            <label for="title">场次简称</label>
+            <input id="title" type="text" placeholder="例如，周三晚场" autocomplete="off" required>
+            <div class="pair">
+              <label>局次<select id="number"><option value="">暂不确定</option><option value="1">第一局</option><option value="2">第二局</option><option value="3">第三局 · 决胜局</option></select></label>
+              <label>对阵<select id="mode"><option value="unknown">暂不确定</option><option value="singles">单打</option><option value="doubles">双打</option></select></label>
+            </div>
+            <fieldset class="choose">
+              <legend>计分规则</legend>
+              <div class="segments">
+                <label><input type="radio" name="rule" value="21"><span>21 分制</span></label>
+                <label><input type="radio" name="rule" value="15"><span>15 分制</span></label>
+                <label><input type="radio" name="rule" value="" checked><span>暂不确定</span></label>
+              </div>
+            </fieldset>
+            <fieldset class="choose">
+              <legend>起分</legend>
+              <div class="segments">
+                <label><input type="radio" name="opening" value="zero"><span>从 0 比 0</span></label>
+                <label><input type="radio" name="opening" value="known"><span>局中起分</span></label>
+                <label><input type="radio" name="opening" value="unknown" checked><span>暂不确定</span></label>
+              </div>
+              <div id="initial" class="pair" hidden>
+                <label>甲方起分<input id="a" inputmode="numeric" type="text" autocomplete="off"></label>
+                <label>乙方起分<input id="b" inputmode="numeric" type="text" autocomplete="off"></label>
+              </div>
+            </fieldset>
+            <p class="hint" id="ruleNote"></p>
+            <p class="error" role="alert" id="configError"></p>
+            <div class="actions">
+              <button id="cancelSettings" type="button" hidden>取消</button>
+              <button class="primary grow" id="start" type="submit"><span>开始记录</span><svg class="icon"><use href="#arrow"/></svg></button>
+            </div>
+          </fieldset>
+        </form>
+        <p class="warningText">仅在当前页面暂存。离开前请下载工作稿，确认文件可用后再关闭。</p>
+      </div>
+    </section>
+    <section id="workspace" hidden aria-labelledby="heading">
+      <div class="intro">
+        <div><h1 id="heading" tabindex="-1"></h1><p id="gameInfo"></p></div>
+        <div class="actions">
+          <button id="configure"><svg class="icon"><use href="#edit"/></svg>局设置</button>
+          <button id="export"><svg class="icon"><use href="#page"/></svg>逐分表</button>
+          <button class="primary" id="download"><svg class="icon"><use href="#save"/></svg>下载工作稿</button>
+        </div>
+      </div>
+      <div class="notice"><span id="revision"></span><span>本页暂存，离开前请下载工作稿并核对文件。打开另一稿请另开空白页。</span></div>
+      <p id="status" role="status" tabindex="-1"></p>
+      <div class="cols">
+        <div class="console">
+          <section class="board" aria-label="本局比分">
+            <div class="sectionHead"><h2 id="scoreLabel">暂记比分</h2><span id="origin"></span></div>
+            <div class="score" aria-live="polite" aria-atomic="true">
+              <div><span>甲方</span><strong id="scoreA"></strong></div><b>∶</b>
+              <div><span>乙方</span><strong id="scoreB"></strong></div>
+            </div>
+            <p id="scoreNote"></p>
+          </section>
+          <section class="entry" aria-labelledby="entryHeading">
+            <div class="sectionHead"><h2 id="entryHeading" tabindex="-1">记录回合</h2><button id="cancelEdit" hidden>取消编辑</button></div>
+            <div id="quick" class="quick">
+              <button data-choice="A">甲得分</button><button data-choice="B">乙得分</button>
+              <button data-choice="pending">待核</button><button data-choice="let">重发</button>
+              <button data-choice="replay">跳过重播</button><button data-choice="training">训练</button>
+            </div>
+            <details id="detail">
+              <summary><svg class="icon"><use href="#clock"/></svg>手录时刻与备注（可选）</summary>
+              <div class="pair">
+                <label>开始时间<input id="from" placeholder="分:秒.毫秒" autocomplete="off"></label>
+                <label>结束时间<input id="to" placeholder="分:秒.毫秒" autocomplete="off"></label>
+              </div>
+              <label>备注<input id="note" type="text" placeholder="例如，网前球待看回放" autocomplete="off"></label>
+              <p class="hint">时刻须成对填写，例如 1:08.500 和 1:14。填写后点上方结果记入。</p>
+            </details>
+            <p id="feedback" role="alert" class="error" tabindex="-1"></p>
+            <p class="hint" id="entryHint"></p>
+            <button type="button" id="discard" hidden>清空未记入的内容</button>
+          </section>
+        </div>
+        <section class="log" aria-labelledby="logTitle">
+          <div class="sectionHead">
+            <h2 id="logTitle">逐分记录</h2>
+            <div class="actions">
+              <button id="undo"><svg class="icon"><use href="#back"/></svg>撤销</button>
+              <button id="redo"><svg class="icon flip"><use href="#back"/></svg>重做</button>
+            </div>
+          </div>
+          <p id="counts"></p>
+          <div id="empty"><svg class="icon"><use href="#page"/></svg><h3>还没有回合</h3><p>点选本回合结果，逐分记录会按顺序出现在这里。</p></div>
+          <ol id="rows" aria-label="按局内顺序排列"></ol>
+        </section>
+      </div>
+    </section>
+    <footer>手录时刻仅供回看参考。本工具不读取录像，不自动判分。</footer>
+  </main>
+  <dialog id="confirm" aria-labelledby="question" aria-describedby="impact">
+    <h2 id="question"></h2>
+    <div id="impact">
+      <p id="scoreImpact" hidden></p>
+      <p id="impactText"></p>
+      <p class="hint" id="scrollHint" hidden>可滚动查看全部内容</p>
+    </div>
+    <div class="actions"><button id="no" autofocus>取消</button><button class="primary" id="yes">确认</button></div>
+  </dialog>
+  <!--LEDGER-->
+  <!--PAGE-->
+</body>
+</html>

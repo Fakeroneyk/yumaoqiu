@@ -1,0 +1,898 @@
+{
+  "browser_test": {
+    "build": {
+      "build": "d64d10ef7497",
+      "html": "羽迹-逐分本.html",
+      "inputs": {
+        "components/rl_scorebook/book.css": "52971f829422e68bb566ac8228942f310aa97cfdf1229d9d3605fd299e1ecc0e",
+        "components/rl_scorebook/index.html": "2deb0009bf421a20ca74f034b677c1c7df3f6d894b2c6c7a7f6752c51964a09d",
+        "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+        "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+        "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+        "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+        "tools/build_scorebook.py": "94ca56a97969fc63bda616c7b2308ca0276cabe8f219f0ab66e79fdec230df7c",
+        "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+        "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+      },
+      "manifest": "a9501fb704c9f9bfb88c16763e9268797bbe1d46506080f248b6feab1c69c100",
+      "script": "0ba70e7930e19677984c1f73dda7a3ffdb44d66b8cec3816d14f5bdf45aabc8d",
+      "sha256": "fc3485b9aa54e959d37f2984b9fd79a366022a2a95db925dfaf382412e49bc11"
+    },
+    "cases": [
+      "s01",
+      "s02",
+      "s03",
+      "s04",
+      "s05",
+      "s06",
+      "s07"
+    ],
+    "checks": [
+      "open-1",
+      "open-2",
+      "open-3",
+      "open-4",
+      "open-5",
+      "open-6",
+      "open-7",
+      "open-8",
+      "open-9",
+      "open-10",
+      "open-11",
+      "open-12",
+      "open-13",
+      "open-14",
+      "open-15",
+      "exported",
+      "open-16",
+      "rejected-truncated",
+      "rejected-encoding",
+      "rejected-bom",
+      "rejected-oversized",
+      "rejected-digest",
+      "rejected-duplicate",
+      "rejected-stale",
+      "rejected-undo",
+      "rejected-missing",
+      "rejected-extra",
+      "rejected-mode",
+      "rejected-overlong",
+      "rejected-type",
+      "rejected-unknown",
+      "rejected-overlap",
+      "rejected-branch",
+      "open-17",
+      "reopened",
+      "open-18",
+      "limit-256",
+      "open-19",
+      "limit-1024",
+      "open-20",
+      "320-long",
+      "open-21",
+      "640x400-2x"
+    ],
+    "chrome": "159.0.8154.108",
+    "documents": 21,
+    "downloads": 7,
+    "errors": [],
+    "files": {
+      "320-long-dialog.png": {
+        "bytes": 26405,
+        "sha256": "50729d134f0a9354b1a8c302742aba6e0af9d8c8a6701ca3afac0e5d2479455e"
+      },
+      "320-long-end.png": {
+        "bytes": 25051,
+        "sha256": "87031f30acc86135bdf839c46ad8fa5146cbf1720db76cc6509f408edf587c90"
+      },
+      "320-long.png": {
+        "bytes": 92804,
+        "sha256": "473aa6986b50056f479db1ae5aa643d6f7a1dbf340f8a3cb47ee92a7aca4f389"
+      },
+      "640x400-2x-dialog.png": {
+        "bytes": 115665,
+        "sha256": "d953ddd6ed9a886c9e56fc639327fb9f99c5ee4eca369f1be14cd41c9383c3f1"
+      },
+      "640x400-2x-end.png": {
+        "bytes": 105543,
+        "sha256": "5facf3ac049daeb6d1f1ae927580baf80c4d36860e4c87adc52559f784586ac8"
+      },
+      "640x400-2x.png": {
+        "bytes": 394110,
+        "sha256": "a0bb177fd957bd92ce6f3b020959c58e5774dcf7799fe7166f126c45c41a500a"
+      },
+      "branch.json": {
+        "bytes": 1889,
+        "sha256": "28f053c9208e4ba65966fcf5bf60f428a4f70bead0bb53e06119ff8ad185c142"
+      },
+      "busy.json": {
+        "bytes": 1889,
+        "sha256": "28f053c9208e4ba65966fcf5bf60f428a4f70bead0bb53e06119ff8ad185c142"
+      },
+      "expanded-1280.png": {
+        "bytes": 156481,
+        "sha256": "614eeea5c4066fd235f1d122044a09a72ecd23d977381ea2aee0a8bc200d76d4"
+      },
+      "expanded-1440.png": {
+        "bytes": 168825,
+        "sha256": "5ee79547a6457f15c75754dc5a09413d013757f4b5713dd0eb0d661583d354a2"
+      },
+      "expanded-320.png": {
+        "bytes": 111645,
+        "sha256": "54743dd467f5784b75cfeb845aa3122d838aff06ac2873d7d7de197228de7662"
+      },
+      "expanded-390.png": {
+        "bytes": 121851,
+        "sha256": "80b4f8903f97ef2542d9d205cd0af2d2117548e6b13cd3e288b7a0a15a44cf08"
+      },
+      "expanded-830.png": {
+        "bytes": 133987,
+        "sha256": "031ad28650ce69c6f97471d5f382310c3c5b1122265a2e24c871f77a43c0cc8a"
+      },
+      "history.json": {
+        "bytes": 1721,
+        "sha256": "efcb5cf310a318bc64aacd32d05b428d511fb37092de775634c1c8be39bc3f9f"
+      },
+      "limit-1024.json": {
+        "bytes": 119759,
+        "sha256": "a1d22dadbe9bf5bab0169e830363ee3939f304006fe9fcbe992f8001edf6fe23"
+      },
+      "limit-256.json": {
+        "bytes": 28702,
+        "sha256": "0505d27c3e9ec520deac509f2c8e2e052d3a9ff0afa5059b04eb7baf56decd37"
+      },
+      "retry.json": {
+        "bytes": 1889,
+        "sha256": "28f053c9208e4ba65966fcf5bf60f428a4f70bead0bb53e06119ff8ad185c142"
+      },
+      "scores-1280.png": {
+        "bytes": 145999,
+        "sha256": "d196f1b8ccbdd8548434e184257c7180f899835e2598f4bafc3d04c38196c590"
+      },
+      "scores-1440.png": {
+        "bytes": 158046,
+        "sha256": "8712df7b75a899c47e7fc156105b0687cdbb8d59270f5edc7e14a6f11c605465"
+      },
+      "scores-320.png": {
+        "bytes": 102141,
+        "sha256": "0786b23cddf38a1def770c4d3a035600fffc54feb0ff6d8ec0d4300818f6cb02"
+      },
+      "scores-390.png": {
+        "bytes": 112023,
+        "sha256": "b8b3d8b03add2271665922b682df65d9bde0987be7fd0b7861d3da5e6c4ed495"
+      },
+      "scores-830.png": {
+        "bytes": 122407,
+        "sha256": "3b231f02e768545248f634a3c2e7de5c04b8e1dfe72caa223bcae6071bf8eedb"
+      },
+      "scores.txt": {
+        "bytes": 1213,
+        "sha256": "cabff98e9dcd24ac0963cf37712c1d8617e45128ed48cb0735e11cd0a9214be4"
+      },
+      "setup-1280.png": {
+        "bytes": 271612,
+        "sha256": "da521d72020229e03dced14164cd85a49c24b3fedbb8d873cf1e15a7a532d202"
+      },
+      "setup-1440.png": {
+        "bytes": 284923,
+        "sha256": "1a5d171b953246b27e828f0ccbc5fc1faced79a32ac52074ec11cecdb8a84adb"
+      },
+      "setup-320.png": {
+        "bytes": 76971,
+        "sha256": "63d0f73af53cbe517cda1949baac645bb4baf6e06460ee3f0ffee7d5acc142c9"
+      },
+      "setup-390.png": {
+        "bytes": 86466,
+        "sha256": "595c80fa7a3d9cc5a422865502222052c53c23c2b055e48a081cf7f42a1560f7"
+      },
+      "setup-830.png": {
+        "bytes": 197789,
+        "sha256": "5d6b36e4da858cfecb10827c881c7e01d3300d47fba57045d04ee3b10e7fb525"
+      }
+    },
+    "layouts": [
+      {
+        "controls": 11,
+        "documentWidth": 1280,
+        "height": 800,
+        "name": "setup-1280",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "controls": 11,
+        "documentWidth": 1440,
+        "height": 900,
+        "name": "setup-1440",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "controls": 11,
+        "documentWidth": 830,
+        "height": 760,
+        "name": "setup-830",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "controls": 11,
+        "documentWidth": 390,
+        "height": 720,
+        "name": "setup-390",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "controls": 11,
+        "documentWidth": 320,
+        "height": 480,
+        "name": "setup-320",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "controls": 36,
+        "documentWidth": 1280,
+        "height": 800,
+        "name": "scores-1280",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "controls": 36,
+        "documentWidth": 1440,
+        "height": 900,
+        "name": "scores-1440",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "controls": 36,
+        "documentWidth": 830,
+        "height": 760,
+        "name": "scores-830",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "controls": 36,
+        "documentWidth": 390,
+        "height": 720,
+        "name": "scores-390",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "controls": 36,
+        "documentWidth": 320,
+        "height": 480,
+        "name": "scores-320",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "controls": 39,
+        "documentWidth": 1280,
+        "height": 800,
+        "name": "expanded-1280",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "controls": 39,
+        "documentWidth": 1440,
+        "height": 900,
+        "name": "expanded-1440",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "controls": 39,
+        "documentWidth": 830,
+        "height": 760,
+        "name": "expanded-830",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "controls": 39,
+        "documentWidth": 390,
+        "height": 720,
+        "name": "expanded-390",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "controls": 39,
+        "documentWidth": 320,
+        "height": 480,
+        "name": "expanded-320",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "controls": 18,
+        "documentWidth": 320,
+        "height": 480,
+        "name": "320-long",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "controls": 2,
+        "documentWidth": 320,
+        "height": 480,
+        "name": "320-long-dialog",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "controls": 18,
+        "documentWidth": 640,
+        "height": 400,
+        "name": "640x400-2x",
+        "problems": [],
+        "width": 640
+      },
+      {
+        "controls": 2,
+        "documentWidth": 640,
+        "height": 400,
+        "name": "640x400-2x-dialog",
+        "problems": [],
+        "width": 640
+      }
+    ],
+    "node": "v24.14.0",
+    "opened": 21,
+    "passed": true,
+    "phase": "complete",
+    "playwright": "1.62.1",
+    "synthetic": true,
+    "task": "112A"
+  },
+  "build_test": {
+    "artifact": "tmpu0j599be/out/scorebook/d64d10ef7497",
+    "cases": [
+      "__main__.BuildTests.test_build_twice",
+      "__main__.BuildTests.test_flush_failure",
+      "__main__.BuildTests.test_output_conflicts",
+      "__main__.BuildTests.test_rejects_links",
+      "__main__.BuildTests.test_template_boundaries",
+      "__main__.BuildTests.test_wrong_sources_and_arguments"
+    ],
+    "errors": 0,
+    "failures": 0,
+    "fixture": false,
+    "inputs": {
+      "components/rl_scorebook/book.css": "52971f829422e68bb566ac8228942f310aa97cfdf1229d9d3605fd299e1ecc0e",
+      "components/rl_scorebook/index.html": "2deb0009bf421a20ca74f034b677c1c7df3f6d894b2c6c7a7f6752c51964a09d",
+      "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+      "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+      "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "tools/build_scorebook.py": "94ca56a97969fc63bda616c7b2308ca0276cabe8f219f0ab66e79fdec230df7c",
+      "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+      "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+    },
+    "manifest": {
+      "build": "d64d10ef7497",
+      "html": "羽迹-逐分本.html",
+      "inputs": {
+        "components/rl_scorebook/book.css": "52971f829422e68bb566ac8228942f310aa97cfdf1229d9d3605fd299e1ecc0e",
+        "components/rl_scorebook/index.html": "2deb0009bf421a20ca74f034b677c1c7df3f6d894b2c6c7a7f6752c51964a09d",
+        "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+        "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+        "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+        "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+        "tools/build_scorebook.py": "94ca56a97969fc63bda616c7b2308ca0276cabe8f219f0ab66e79fdec230df7c",
+        "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+        "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+      },
+      "sha256": "fc3485b9aa54e959d37f2984b9fd79a366022a2a95db925dfaf382412e49bc11"
+    },
+    "passed": true,
+    "python": "3.12.14",
+    "skipped": 0,
+    "test_sha256": "c892b3f1fd3956ef5ade66dc85c868a45094d9866b4cc7674438a4519725a271",
+    "tests": 6
+  },
+  "code_review": {
+    "docs/08-评审记录/REVIEW-096-离线逐分本规则代码.md": "b17e1ac5c381726f1838a8395bdc4810c4715eed13415ed86b1589e55f866a04",
+    "docs/08-评审记录/REVIEW-096A-离线逐分本交互代码.md": "588ecd62b57011c6ee6ad924d995ae87cef677fdc04c0fc39051b16c46951bc0"
+  },
+  "folders": {
+    "browser": "tmpk8qa06",
+    "build": "tmpu1sb1718",
+    "node": "tmpu1rlytec",
+    "zoom": "tmpdvG1jj"
+  },
+  "keyboard_zoom": {
+    "chrome": "159.0.8154.108",
+    "errors": [],
+    "html": "fc3485b9aa54e959d37f2984b9fd79a366022a2a95db925dfaf382412e49bc11",
+    "node": "v24.14.0",
+    "passed": true,
+    "playwright": "1.62.1",
+    "samples": [
+      {
+        "boxes": [
+          {
+            "bottom": 296.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 266.625
+          },
+          {
+            "bottom": 538.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 652.890625,
+            "right": 709.09375,
+            "top": 494.375
+          },
+          {
+            "bottom": 538.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 719.09375,
+            "right": 803.5,
+            "top": 494.375
+          },
+          {
+            "bottom": 348.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 308.375
+          },
+          {
+            "bottom": 478.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 358.375
+          }
+        ],
+        "dpr": 1,
+        "focus": "no",
+        "height": 805,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          1244,
+          805
+        ],
+        "screenshot": "44237bf97e89657ce3afb5ce908c77f79c88b14b3b3923c36c10d592d2bfeb97",
+        "width": 1244
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 259.8153324127197,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 369.63067626953125,
+            "right": 747.6420288085938,
+            "top": 230.07101440429688
+          },
+          {
+            "bottom": 501.7329292297363,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 597.4005737304688,
+            "right": 653.4232978820801,
+            "top": 457.741455078125
+          },
+          {
+            "bottom": 501.7329292297363,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 663.4232788085938,
+            "right": 747.6420288085938,
+            "top": 457.741455078125
+          },
+          {
+            "bottom": 311.7897491455078,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 369.63067626953125,
+            "right": 747.6420288085938,
+            "top": 271.803955078125
+          },
+          {
+            "bottom": 441.7471466064453,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 369.63067626953125,
+            "right": 747.6420288085938,
+            "top": 321.7897644042969
+          }
+        ],
+        "dpr": 1.100000023841858,
+        "focus": "no",
+        "height": 732,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          1131,
+          732
+        ],
+        "screenshot": "09d94e754167d19c3a8b73f8002610f03091aad1734f671435e747493c62ffac",
+        "width": 1131
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 215.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 302.6000061035156,
+            "right": 680.6000061035156,
+            "top": 186.125
+          },
+          {
+            "bottom": 457.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 530.8125,
+            "right": 586.6124992370605,
+            "top": 413.875
+          },
+          {
+            "bottom": 457.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 596.6124877929688,
+            "right": 680.5999908447266,
+            "top": 413.875
+          },
+          {
+            "bottom": 267.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 302.6000061035156,
+            "right": 680.6000061035156,
+            "top": 227.875
+          },
+          {
+            "bottom": 397.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 302.6000061035156,
+            "right": 680.6000061035156,
+            "top": 277.875
+          }
+        ],
+        "dpr": 1.25,
+        "focus": "no",
+        "height": 644,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          995,
+          644
+        ],
+        "screenshot": "6bc7bee9ed93bc1fcf2867e181b22c25ea81dd4486904828e4e4778397fe6bfc",
+        "width": 995
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 162.2083396911621,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 220.6666717529297,
+            "right": 598.6666717529297,
+            "top": 132.4479217529297
+          },
+          {
+            "bottom": 404.2083435058594,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 449.38543701171875,
+            "right": 504.9271049499512,
+            "top": 360.2083435058594
+          },
+          {
+            "bottom": 404.2083435058594,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 514.9271240234375,
+            "right": 598.6667098999023,
+            "top": 360.2083435058594
+          },
+          {
+            "bottom": 214.20834350585938,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 220.6666717529297,
+            "right": 598.6666717529297,
+            "top": 174.20834350585938
+          },
+          {
+            "bottom": 344.2083435058594,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 220.6666717529297,
+            "right": 598.6666717529297,
+            "top": 224.20834350585938
+          }
+        ],
+        "dpr": 1.5,
+        "focus": "no",
+        "height": 537,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          829,
+          537
+        ],
+        "screenshot": "4704b365e8e23bef1f55c2ab5db0429c649f5d6f56b99a23f3c86f9e88ea8084",
+        "width": 829
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 123.87500953674316,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 162.1428680419922,
+            "right": 540.1428985595703,
+            "top": 94.12500762939453
+          },
+          {
+            "bottom": 365.87500381469727,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 391.26788330078125,
+            "right": 446.60717010498047,
+            "top": 321.875
+          },
+          {
+            "bottom": 365.87500381469727,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 456.607177734375,
+            "right": 540.1428985595703,
+            "top": 321.875
+          },
+          {
+            "bottom": 175.875,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 162.1428680419922,
+            "right": 540.1428985595703,
+            "top": 135.875
+          },
+          {
+            "bottom": 305.8750228881836,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 162.1428680419922,
+            "right": 540.1428985595703,
+            "top": 185.87501525878906
+          }
+        ],
+        "dpr": 1.75,
+        "focus": "no",
+        "height": 460,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          711,
+          460
+        ],
+        "screenshot": "c609230f48833792081aebe422d96c60045dc63ccacf15ec6475dcddc7e6e72f",
+        "width": 711
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 95.125,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 118.25,
+            "right": 496.25,
+            "top": 65.3671875
+          },
+          {
+            "bottom": 337.125,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 345.640625,
+            "right": 401.84375,
+            "top": 293.125
+          },
+          {
+            "bottom": 337.125,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 411.84375,
+            "right": 496.25,
+            "top": 293.125
+          },
+          {
+            "bottom": 147.125,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 118.25,
+            "right": 496.25,
+            "top": 107.125
+          },
+          {
+            "bottom": 277.125,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 118.25,
+            "right": 496.25,
+            "top": 157.125
+          }
+        ],
+        "dpr": 2,
+        "focus": "no",
+        "height": 402,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          622,
+          402
+        ],
+        "screenshot": "6209ed46f0835a0bb06964d4d3be19134d2d602800d47807d77cc9ac59c54b35",
+        "width": 622
+      },
+      {
+        "boxes": [
+          {
+            "bottom": 296.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "question",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 266.625
+          },
+          {
+            "bottom": 538.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "no",
+            "left": 652.890625,
+            "right": 709.09375,
+            "top": 494.375
+          },
+          {
+            "bottom": 538.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "yes",
+            "left": 719.09375,
+            "right": 803.5,
+            "top": 494.375
+          },
+          {
+            "bottom": 348.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "scoreImpact",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 308.375
+          },
+          {
+            "bottom": 478.375,
+            "hit": true,
+            "horizontal": 0,
+            "id": "impactText",
+            "left": 425.5,
+            "right": 803.5,
+            "top": 358.375
+          }
+        ],
+        "dpr": 1,
+        "focus": "no",
+        "height": 805,
+        "impact": "暂记 15∶12 → 暂记 14∶12",
+        "inView": true,
+        "online": false,
+        "overflow": 0,
+        "pixels": [
+          1244,
+          805
+        ],
+        "screenshot": "44237bf97e89657ce3afb5ce908c77f79c88b14b3b3923c36c10d592d2bfeb97",
+        "width": 1244
+      }
+    ],
+    "script": "60b57cafc15695890dcfa88186cc09d0c0860e05695b2657b699b5ff393b0b27",
+    "version": "d64d10ef7497"
+  },
+  "node": {
+    "inputs": {
+      "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+      "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+      "tests/scorebook/browser.cjs": "0ba70e7930e19677984c1f73dda7a3ffdb44d66b8cec3816d14f5bdf45aabc8d",
+      "tests/scorebook/ledger.cjs": "497a091222dbe00c9660174ffffcd2ad5c5019f52adf863673f9295ff8a0aa0e"
+    },
+    "node": "v24.14.0",
+    "passed": true,
+    "synthetic": true,
+    "tap": "d3d7421cfcd5fb719eeede2e3b9cd3ff51efd4647f523570d7a07446a3b52984",
+    "tests": [
+      "s01 局中起分单列，单打双打共用甲乙记分，工作稿相互隔离",
+      "s01 缺规则或起分时保留逐分和新增，补录设置后可重算",
+      "s01 设置拒绝越界、隐式转换、多余或缺失字段及稀疏起分",
+      "s02 两套预设全部 0–30 起分和下一分，含延长与封顶",
+      "s02 延长局的重发、重播、训练、待核及局末冲突逐项区分",
+      "s02 决胜局只提示首次换边，改判后提示跟随回合 ID",
+      "s03 改判、改训练和跳过重播按原 ID 顺推，未提交预览不改旧稿",
+      "s03 同侧互换仍能区分身份，撤销后分叉不复用旧号",
+      "s03 无变化、错号、越界、过期修订与重提全部拒绝",
+      "s04 毫秒边界、跨空白行重叠和倒序，编辑移动不能破坏其余区间",
+      "s04 单行文字按 UTF-16 检查，保留中文、尖括号与表情",
+      "s05 逐分表按现序输出 ID、决定、时刻、缺口和暂记，历史备注不混入当前表",
+      "s05 独立摘要和规范 UTF-8，重开后能继续改判、撤销和重做",
+      "s05 非规范编码、重复字段、摘要不符和体积超限均拒绝",
+      "s05 重算摘要不能掩盖损坏的历史，即使错误操作已撤销",
+      "s06 非数据属性和伪装类型拒绝，不调用输入中的访问器",
+      "s06 快照独立，导出等待时修改调用者对象不会改动工作稿",
+      "s06 正好 256 回合和 1024 步可重开，继续越限不丢记录"
+    ]
+  },
+  "result_sha256": {
+    "browser": "21c88a31402b45c77a20bc7178f5e9a76141a5177f3599ae8c845b70b6c8857a",
+    "build": "733538f2510dfa3e0b504f5b7c43bd9531d630d1f85e65b6ce629a3228bf352c",
+    "node": "6f3b6f0ff69bf1924db48842a7c00e03773583b76e0a5945ea36da135d092f1d",
+    "zoom": "c5fb28c5ff9c1ee08e687d5655fc922e51bf2237f4dfe0f75c80a17e8670aa2b"
+  },
+  "scope": "one manually recorded game only",
+  "synthetic": true,
+  "task": "112A"
+}
