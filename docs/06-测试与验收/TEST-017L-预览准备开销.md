@@ -228,3 +228,5 @@ l06e 增加跨轮拒绝。在后轮启动及系列交付前尝试写前轮四记
 预检 145、146、147 原稿失败摘要见[缺陷记录](../../management/BUGS.md)。test_seek.py 11/11，test_comparison.py 6/6，test_publication.py 2/2。分别覆盖非零退出、零帧、超限、模糊错误不可重试，清洁后缀可识别，时间表相同的跨片记录拒绝，以及末次配置变化禁止生成成功记录。均为内存实测。
 
 2026-12-19 在同一环境运行 experiments/exp022/discover.py。四个新制合成件由固定工具逐件核实，.local/exp015/tmpj3f892sp/identities.json 为 9b42e6f2eb6ea0b9ae3a7a9e81da33fa0645430426fda751b57632b17a537e99。将实测源字节数、内容摘要、探测摘要及规范参数摘要写入 run.py，执行 `python -I -B -X utf8 -W error experiments/exp022/run.py` 重新制源并对照。tmp37sc3jhh/result.json 为 47e16bbb1b3baf63763654040f1236cb1d4dbbea8583fb8475ad9551f0554678。闭合组、开放组、非零起点和变帧率各 6 对 601 帧，24 对共 2404 帧通过，零重试，零异常退回顺读。限 320×180 无声合成片正确性。f5 仍待独立验收前述正确性后实测，BUG-101 保持未结。
+
+2026-12-20 [104 首审](../08-评审记录/REVIEW-104-无声跳转代码.md)退回 BUG-149。覆盖首次至末次尝试共用 120 秒上限，已核单次和重试各 4 个边界。修订后用相同 Python 参数分别运行 test_source、test_seek、test_comparison、test_publication 共 10、11、7、2 项通过。再次执行 run.py，四件重制，tmp_wy7ft_5/result.json 为 54e743a49aab9e66f7fa3f7c568de5a0b92e1173835a7639a6ddb1e04e1599cd，24 对 2404 帧通过。尚未复审、正式集成或独立复验。

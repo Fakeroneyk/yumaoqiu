@@ -10,6 +10,10 @@
 - 本机 Python、Node 和 FFmpeg 工具在项目根执行。用 `python tools/media_audit.py` 仅读取素材元数据。加 `--full --cuda` 计算全文摘要并硬解主视频与音频，去掉 `--cuda` 可软件解码。完整输出含路径信息，仅在 .local/media。本工具针对本批 MP4，不代表正式导入逻辑。
 - 历史 rallylens、技术设计 及实验视频原位保留，不入库。禁止运行旧版发布脚本。生成页与媒体缓存不进 Git。未经明确授权不外发任何真实数据。
 
+## 看球记分
+
+打开 [羽迹-看球记分.html](out/playbook/f2e136b78338/羽迹-看球记分.html)，手动选择浏览器支持的本机 MP4 或 WebM，确认画面后可以边看边记一局，采集回合起止并回看。**离开页面前下载 JSON 工作稿。** 重开时需再选片核对。真实 HEVC 兼容和自动分析仍待验。见[手册](docs/09-用户手册/看球记分.md)及[独立验收](docs/08-评审记录/REVIEW-102-看球记分验收.md)。从源码生成请在 Windows 项目根运行 `python -I -B -X utf8 -W error tools/build_playbook.py`。
+
 ## 离线逐分本
 
 单局手录可直接打开 `out/scorebook/d64d10ef7497/羽迹-逐分本.html`。可记局中起分、待核、改判、移动、撤销并下载逐分表。**离开前下载 JSON 工作稿，另开空页验证可重开。** 当前页面不会自动保存。可单独复制 HTML 离线使用，不读录像，不能自动判分。详见[手册](docs/09-用户手册/离线逐分本.md)和[单局验收范围](docs/08-评审记录/REVIEW-098-离线逐分本验收.md)。从源码恢复请在 Windows 项目根执行 `python -I -B -X utf8 -W error tools/build_scorebook.py`，产物目录对应首行版本号。

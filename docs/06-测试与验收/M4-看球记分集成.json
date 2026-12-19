@@ -1,0 +1,789 @@
+{
+  "browser": {
+    "checks": [
+      "confirm-before-capture",
+      "live-progress",
+      "red-blue",
+      "time-floor",
+      "retained-capture",
+      "unscored",
+      "rewind-repeat",
+      "edit-undo-redo",
+      "modal-pause",
+      "settings-pause",
+      "overlap",
+      "draft-after-detach",
+      "shorter-portrait",
+      "draft-both-ways",
+      "text-identity",
+      "reject-four",
+      "explicit-select-after-reopen",
+      "file-empty",
+      "file-extension",
+      "file-mime",
+      "file-broken",
+      "file-audio-only",
+      "simulated-load-timeout",
+      "simulated-cancel-load",
+      "simulated-zero",
+      "simulated-infinite",
+      "simulated-unknown",
+      "simulated-100-hours",
+      "manual-after-failure",
+      "simulated-stale-events",
+      "simulated-seek-throw",
+      "simulated-seek-mismatch",
+      "simulated-seek-timeout",
+      "simulated-error-after-confirm",
+      "file-reopen-close",
+      "simulated-pagehide",
+      "blob-and-timer-cleanup",
+      "simulated-hidden",
+      "discard-without-rows",
+      "partial-pair",
+      "unknown-start",
+      "obsolete-seek",
+      "at-capacity",
+      "occupied-pause",
+      "manual-clear",
+      "manual-adjust",
+      "resume-after-jump",
+      "manual-seek-after-jump",
+      "expanded-inputs",
+      "dialog-reachable",
+      "tab-through-player",
+      "edit-kept-on-jump",
+      "locked-pause",
+      "game-end",
+      "post-game",
+      "last-revision-rewind"
+    ],
+    "chrome": "159.0.8154.108",
+    "documents": 8,
+    "downloads": 6,
+    "errors": [],
+    "files": {
+      "draft.json": {
+        "bytes": 876,
+        "sha256": "1ab486f19f028cc16d175361951ac4a8291a2257f38f3b097823b7d1f4347035"
+      },
+      "old-changed.json": {
+        "bytes": 978,
+        "sha256": "052a232ae81bb1454a78080acf2b75567d1a537e64716bea9b9c4ca1c73eb4fb"
+      },
+      "old-draft.json": {
+        "bytes": 876,
+        "sha256": "1ab486f19f028cc16d175361951ac4a8291a2257f38f3b097823b7d1f4347035"
+      },
+      "old-scores.txt": {
+        "bytes": 814,
+        "sha256": "a0ccf69cf59203d3314534373ff21cd08cf9e3994246e281abda54801cf2f798"
+      },
+      "returned.json": {
+        "bytes": 978,
+        "sha256": "052a232ae81bb1454a78080acf2b75567d1a537e64716bea9b9c4ca1c73eb4fb"
+      },
+      "scores.txt": {
+        "bytes": 814,
+        "sha256": "a0ccf69cf59203d3314534373ff21cd08cf9e3994246e281abda54801cf2f798"
+      }
+    },
+    "frames": [
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5008
+      },
+      {
+        "paused": true,
+        "rgb": [
+          0,
+          0,
+          255
+        ],
+        "time": 2.7508
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5
+      },
+      {
+        "paused": true,
+        "rgb": [
+          0,
+          216,
+          0
+        ],
+        "time": 0
+      },
+      {
+        "paused": true,
+        "rgb": [
+          254,
+          0,
+          0
+        ],
+        "time": 0.5
+      }
+    ],
+    "inputs": {
+      "faults": "b813e34d56cc4028203c7f03aa15f8292d04e72c8efdc840ce631e1a047ab9ee",
+      "fixture": "078c8bfdb13771d77e68bc2c91a0174a98d37faeece2db3f1e440fc4dae36fd1",
+      "folder": "tmpj47bhb__",
+      "playbook": {
+        "build": "f2e136b78338",
+        "manifest": "d4f138d31c0eea64293c38803e10cf2f34cd098c6482673be5aecf7c0de536ee",
+        "sha256": "79de7393f4cd3993260997f027cc743218df6a1f4f2cce05c93b0d4c11f1522f"
+      },
+      "scorebook": {
+        "build": "d64d10ef7497",
+        "manifest": "a9501fb704c9f9bfb88c16763e9268797bbe1d46506080f248b6feab1c69c100",
+        "sha256": "fc3485b9aa54e959d37f2984b9fd79a366022a2a95db925dfaf382412e49bc11"
+      },
+      "script": "99f83329831e9fa880f8e0912c3e359a64b15e99e4c69940f5aec406984e8ff7"
+    },
+    "layouts": [
+      {
+        "content": 1280,
+        "controls": 13,
+        "height": 800,
+        "name": "empty",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "content": 1440,
+        "controls": 13,
+        "height": 900,
+        "name": "empty",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "content": 830,
+        "controls": 13,
+        "height": 760,
+        "name": "empty",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "content": 390,
+        "controls": 13,
+        "height": 720,
+        "name": "empty",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "content": 320,
+        "controls": 13,
+        "height": 480,
+        "name": "empty",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "content": 1280,
+        "controls": 31,
+        "height": 800,
+        "name": "landscape",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "content": 1440,
+        "controls": 31,
+        "height": 900,
+        "name": "landscape",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "content": 830,
+        "controls": 31,
+        "height": 760,
+        "name": "landscape",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "content": 390,
+        "controls": 31,
+        "height": 720,
+        "name": "landscape",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "content": 320,
+        "controls": 31,
+        "height": 480,
+        "name": "landscape",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "content": 1280,
+        "controls": 32,
+        "height": 800,
+        "name": "portrait",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "content": 1440,
+        "controls": 32,
+        "height": 900,
+        "name": "portrait",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "content": 830,
+        "controls": 32,
+        "height": 760,
+        "name": "portrait",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "content": 390,
+        "controls": 32,
+        "height": 720,
+        "name": "portrait",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "content": 320,
+        "controls": 32,
+        "height": 480,
+        "name": "portrait",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "content": 1280,
+        "controls": 22,
+        "height": 800,
+        "name": "expanded",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "content": 1440,
+        "controls": 22,
+        "height": 900,
+        "name": "expanded",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "content": 830,
+        "controls": 22,
+        "height": 760,
+        "name": "expanded",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "content": 390,
+        "controls": 22,
+        "height": 720,
+        "name": "expanded",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "content": 320,
+        "controls": 22,
+        "height": 480,
+        "name": "expanded",
+        "problems": [],
+        "width": 320
+      },
+      {
+        "content": 1280,
+        "controls": 5,
+        "height": 800,
+        "name": "dialog",
+        "problems": [],
+        "width": 1280
+      },
+      {
+        "content": 1440,
+        "controls": 5,
+        "height": 900,
+        "name": "dialog",
+        "problems": [],
+        "width": 1440
+      },
+      {
+        "content": 830,
+        "controls": 5,
+        "height": 760,
+        "name": "dialog",
+        "problems": [],
+        "width": 830
+      },
+      {
+        "content": 390,
+        "controls": 5,
+        "height": 720,
+        "name": "dialog",
+        "problems": [],
+        "width": 390
+      },
+      {
+        "content": 320,
+        "controls": 5,
+        "height": 480,
+        "name": "dialog",
+        "problems": [],
+        "width": 320
+      }
+    ],
+    "node": "v24.14.0",
+    "opened": 8,
+    "passed": true,
+    "phase": "complete",
+    "played": 0.1603,
+    "playwright": "1.62.1",
+    "shots": {
+      "dialog-1280.png": {
+        "bytes": 156566,
+        "sha256": "da8d9c2e69b2f6274841b9a1dc1a2e135f64fc277d84a985e9f6f920361ed4da"
+      },
+      "dialog-1440.png": {
+        "bytes": 163675,
+        "sha256": "99cf496a3966c890f354dd9d59d3be44e75a8475d5eb247b73842ce003ff1351"
+      },
+      "dialog-320.png": {
+        "bytes": 126600,
+        "sha256": "e2989b6a9402ebfb0852813797b29cd6e175697d58cf9c0fa1d16bbdbfdfed97"
+      },
+      "dialog-390.png": {
+        "bytes": 136330,
+        "sha256": "ff3e8dccd66802ccc36628eaa33c4201cfbc0ed3be36e5de4238d9dc0806fe4f"
+      },
+      "dialog-830.png": {
+        "bytes": 134285,
+        "sha256": "8bc36e4a9f254cc126ea0f54e9993da47b8c1037a28e7cbab320c9470f3002d8"
+      },
+      "empty-1280.png": {
+        "bytes": 126060,
+        "sha256": "374683f925ce5c2f809c2d92e8102ad182828733add1571f25e301c7ccf1f219"
+      },
+      "empty-1440.png": {
+        "bytes": 131361,
+        "sha256": "7b192c22fbfccdde00503830b057214bf0fcf955e4799e779d0172e0fcd5826a"
+      },
+      "empty-320.png": {
+        "bytes": 95604,
+        "sha256": "a91d4d72600c9e3fc91a8edd2ed9a712392fc7b1fb5a14f79b9cb8adf2e1eb63"
+      },
+      "empty-390.png": {
+        "bytes": 101656,
+        "sha256": "4a3d0ca15b1c8ecb2c0199d4b7631534956922c0a1f0289e1a774e9a22896e92"
+      },
+      "empty-830.png": {
+        "bytes": 108856,
+        "sha256": "022ce4feaaac4eea218b3b3247ce03ed0feb73af0fdafab80f1a60aa8ed2c10b"
+      },
+      "expanded-1280.png": {
+        "bytes": 150860,
+        "sha256": "4d2cc44e5344be4f069a20dc721331f31b1598f9e1a17e2344bd4e4c05842847"
+      },
+      "expanded-1440.png": {
+        "bytes": 155712,
+        "sha256": "74d44d1f3b65820ff5b9a568febc072a46aac89c5deb560edf1becb1cd89559e"
+      },
+      "expanded-320.png": {
+        "bytes": 117023,
+        "sha256": "9bcd70ca06096f9bc6c69cc1961de9238f73c17ed88f2a9bdf21cb303ccf1cb4"
+      },
+      "expanded-390.png": {
+        "bytes": 124008,
+        "sha256": "834b5ae1a5c7b943b278e38683dde94e1d7dc712f35c50bbe2fa3532d53ab967"
+      },
+      "expanded-830.png": {
+        "bytes": 133703,
+        "sha256": "4cfddd9f814f3088828e6819782f88cfcba2a4551c4d5c9764302464d5073032"
+      },
+      "landscape-1280.png": {
+        "bytes": 154282,
+        "sha256": "62c45d02a045351b7e8eb175c4fb20248009776a927eb2c05239aa255410725f"
+      },
+      "landscape-1440.png": {
+        "bytes": 158959,
+        "sha256": "a6f4fa38cdff28a210d67cc43049608c53ffe3e0ba4b72841392792c6600b7fe"
+      },
+      "landscape-320.png": {
+        "bytes": 116854,
+        "sha256": "e1f7dced7fb095e027556ac72fe12ffe3f18d0257fe47d012e4d044596c2f13e"
+      },
+      "landscape-390.png": {
+        "bytes": 129347,
+        "sha256": "c353a07cd20f5040237bfc638f812cdd834d81909a611aba16e5e98cc68693c3"
+      },
+      "landscape-830.png": {
+        "bytes": 138402,
+        "sha256": "6fe5185975eeb3698e315bd6c3ba577d956aa3e3373db6c670d086be62cbfd58"
+      },
+      "portrait-1280.png": {
+        "bytes": 158158,
+        "sha256": "b0f8fc38b719fae2b7c915c08145509e429157d2917cd89d0500cfdbe2c103f3"
+      },
+      "portrait-1440.png": {
+        "bytes": 162328,
+        "sha256": "28c387922f9a5385910fa096aa9b90616022d4635e81343524ddec218b6dde9b"
+      },
+      "portrait-320.png": {
+        "bytes": 119345,
+        "sha256": "493aabf16a94c08dac824035601a5a2161e69cc7a04465e591b99c3c8291b4cf"
+      },
+      "portrait-390.png": {
+        "bytes": 131431,
+        "sha256": "f914021cdefc037575b38205bae4c0f75493d70a03bd164f9611e4b38f59e8a5"
+      },
+      "portrait-830.png": {
+        "bytes": 140378,
+        "sha256": "53308ae8b276ac42a5144381785eaec64f8ddc027b3400a18f0c9ff79bf38a4c"
+      }
+    },
+    "synthetic": true,
+    "tabOrder": [
+      {
+        "reached": [
+          "takeStart",
+          "takeEnd",
+          "from",
+          "to",
+          "note",
+          "seek"
+        ],
+        "width": 1280
+      },
+      {
+        "reached": [
+          "takeStart",
+          "takeEnd",
+          "from",
+          "to",
+          "note",
+          "seek"
+        ],
+        "width": 320
+      }
+    ],
+    "task": "112B",
+    "videos": [
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        180,
+        320,
+        2,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        320,
+        180,
+        4,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  "build": {
+    "artifact": "tmp2m1cu0rt/out/playbook/f2e136b78338",
+    "cases": [
+      "__main__.BuildTests.test_cli_rejects",
+      "__main__.BuildTests.test_exact_anchors",
+      "__main__.BuildTests.test_fragment_boundaries",
+      "__main__.BuildTests.test_links",
+      "__main__.BuildTests.test_output_conflicts",
+      "__main__.BuildTests.test_output_failures",
+      "__main__.BuildTests.test_panel_controls",
+      "__main__.BuildTests.test_policy_and_hooks",
+      "__main__.BuildTests.test_repeatable_build",
+      "__main__.BuildTests.test_signed_base"
+    ],
+    "errors": 0,
+    "failures": 0,
+    "inputs": {
+      "components/rl_playbook/player.css": "3c8d78df9aae8f6036e79f76c72e55c3dae3c4fd1c6682ea6c05664a37f0e1a0",
+      "components/rl_playbook/player.html": "128e33c748ecb0926192ef3802584f62cfc3180bfdf0bac24034ec2b7c198968",
+      "components/rl_playbook/player.js": "6efaf5d66ce08374919f2cbfa9e449e3c4e95d5d3c68a1326394acf700553d06",
+      "components/rl_scorebook/book.css": "52971f829422e68bb566ac8228942f310aa97cfdf1229d9d3605fd299e1ecc0e",
+      "components/rl_scorebook/index.html": "2deb0009bf421a20ca74f034b677c1c7df3f6d894b2c6c7a7f6752c51964a09d",
+      "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+      "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+      "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+      "docs/08-评审记录/REVIEW-098-离线逐分本验收.md": "ddc97e5e0012a0245e9c2ea22f3964b229178d4196bcd58bf23cef1c33cd617e",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "tools/build_playbook.py": "099cd589dcbdb846a84f13d1ab0a4af995cafbe5b9fa7cd67efcdc68da8020bd",
+      "tools/build_scorebook.py": "94ca56a97969fc63bda616c7b2308ca0276cabe8f219f0ab66e79fdec230df7c",
+      "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+      "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+    },
+    "manifest": {
+      "build": "f2e136b78338",
+      "html": "羽迹-看球记分.html",
+      "inputs": {
+        "components/rl_playbook/player.css": "3c8d78df9aae8f6036e79f76c72e55c3dae3c4fd1c6682ea6c05664a37f0e1a0",
+        "components/rl_playbook/player.html": "128e33c748ecb0926192ef3802584f62cfc3180bfdf0bac24034ec2b7c198968",
+        "components/rl_playbook/player.js": "6efaf5d66ce08374919f2cbfa9e449e3c4e95d5d3c68a1326394acf700553d06",
+        "components/rl_scorebook/book.css": "52971f829422e68bb566ac8228942f310aa97cfdf1229d9d3605fd299e1ecc0e",
+        "components/rl_scorebook/index.html": "2deb0009bf421a20ca74f034b677c1c7df3f6d894b2c6c7a7f6752c51964a09d",
+        "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+        "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+        "docs/06-测试与验收/D3-冻结清单.json": "25a3051ca0f27eed734686b2dd6df531d057b4323aa6e57dfb3b6e1bc2b65f16",
+        "docs/08-评审记录/REVIEW-098-离线逐分本验收.md": "ddc97e5e0012a0245e9c2ea22f3964b229178d4196bcd58bf23cef1c33cd617e",
+        "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+        "tools/build_playbook.py": "099cd589dcbdb846a84f13d1ab0a4af995cafbe5b9fa7cd67efcdc68da8020bd",
+        "tools/build_scorebook.py": "94ca56a97969fc63bda616c7b2308ca0276cabe8f219f0ab66e79fdec230df7c",
+        "羽迹-v1.1-产品设计.html": "befd516cf357248aef86d7e1b49fe3eb93305449cd1c47b8f50f0c5fa1eecfd9",
+        "羽迹-v1.1-技术设计.html": "ccfa968b9952d27c9a8e6bd56bdeb2086c4e166ee957c0f1fabfd6d1096b1bf7"
+      },
+      "sha256": "79de7393f4cd3993260997f027cc743218df6a1f4f2cce05c93b0d4c11f1522f"
+    },
+    "passed": true,
+    "python": "3.12.14",
+    "skipped": 0,
+    "task": "112B",
+    "test_sha256": "f939a444bcbff6176f116b8efefa293e1d14b119b90cb742784c0ac5ba74e902",
+    "tests": 10
+  },
+  "code_review": {
+    "docs/08-评审记录/REVIEW-101B-看球记分构建复审.md": "3681b06de34254b221351dfcb9b7745ba7c60380993112b8c3553c42ffbc4c63",
+    "docs/08-评审记录/REVIEW-101C-看球记分交互复审.md": "c89fb03d946e1714d0c38bd47ee51fee136d340cd10c58d879639c481fccfd81"
+  },
+  "fixture_tests": {
+    "passed": 6,
+    "script": "fe8e6857f2b4b956c872f30df0cd6db9fca317dc860c115b9247ea3c5252c22f"
+  },
+  "hashes": {
+    "tmp0slcul0x": "078c8bfdb13771d77e68bc2c91a0174a98d37faeece2db3f1e440fc4dae36fd1",
+    "tmpSbrp0K": "dcd18346d54752decb84375b5734415d58ceec7867aac87c0d9d38c76250bfd7",
+    "tmph85i8kx1": "078c8bfdb13771d77e68bc2c91a0174a98d37faeece2db3f1e440fc4dae36fd1",
+    "tmpj47bhb__": "078c8bfdb13771d77e68bc2c91a0174a98d37faeece2db3f1e440fc4dae36fd1",
+    "tmpp9wmby68": "636835ff729a6638597f846cde952ec820395418ad0dc637be65d2b85f26eb24",
+    "tmpx2wkcc58": "e592f3273fdbe44f841ab8ee96ef0d2b4fcdf25768485e0ec7554245c3a907d0"
+  },
+  "inputs": {
+    "components/rl_playbook/player.css": "3c8d78df9aae8f6036e79f76c72e55c3dae3c4fd1c6682ea6c05664a37f0e1a0",
+    "components/rl_playbook/player.html": "128e33c748ecb0926192ef3802584f62cfc3180bfdf0bac24034ec2b7c198968",
+    "components/rl_playbook/player.js": "6efaf5d66ce08374919f2cbfa9e449e3c4e95d5d3c68a1326394acf700553d06",
+    "tests/playbook/browser.cjs": "99f83329831e9fa880f8e0912c3e359a64b15e99e4c69940f5aec406984e8ff7",
+    "tests/playbook/faults.cjs": "b813e34d56cc4028203c7f03aa15f8292d04e72c8efdc840ce631e1a047ab9ee",
+    "tests/playbook/fixtures.py": "1b0348e73dc61070eac2694c127cbe768a590acf4d98bbec2895ef5d981df322",
+    "tests/playbook/test_build.py": "f939a444bcbff6176f116b8efefa293e1d14b119b90cb742784c0ac5ba74e902",
+    "tests/playbook/test_fixtures.py": "fe8e6857f2b4b956c872f30df0cd6db9fca317dc860c115b9247ea3c5252c22f",
+    "tools/build_playbook.py": "099cd589dcbdb846a84f13d1ab0a4af995cafbe5b9fa7cd67efcdc68da8020bd"
+  },
+  "node": {
+    "inputs": {
+      "components/rl_playbook/player.js": "6efaf5d66ce08374919f2cbfa9e449e3c4e95d5d3c68a1326394acf700553d06",
+      "components/rl_scorebook/ledger.js": "66040da15c5a29249153d8b92741cfe1bca93950cc6c4c7baa9b8db8a2a0349a",
+      "components/rl_scorebook/page.js": "0400d54790749375301e98153bbfd68ae2513ce93964cfa71c14d7f58878034b",
+      "tests/playbook/browser.cjs": "99f83329831e9fa880f8e0912c3e359a64b15e99e4c69940f5aec406984e8ff7",
+      "tests/playbook/faults.cjs": "b813e34d56cc4028203c7f03aa15f8292d04e72c8efdc840ce631e1a047ab9ee",
+      "tests/scorebook/ledger.cjs": "497a091222dbe00c9660174ffffcd2ad5c5019f52adf863673f9295ff8a0aa0e"
+    },
+    "passed": true,
+    "script_syntax": true,
+    "tap_sha256": "633d629b325c7f7d8e05b5f97ff9f96f4feb243c6f356a579a05446134277aa2",
+    "tests": [
+      "s01 局中起分单列，单打双打共用甲乙记分，工作稿相互隔离",
+      "s01 缺规则或起分时保留逐分和新增，补录设置后可重算",
+      "s01 设置拒绝越界、隐式转换、多余或缺失字段及稀疏起分",
+      "s02 两套预设全部 0–30 起分和下一分，含延长与封顶",
+      "s02 延长局的重发、重播、训练、待核及局末冲突逐项区分",
+      "s02 决胜局只提示首次换边，改判后提示跟随回合 ID",
+      "s03 改判、改训练和跳过重播按原 ID 顺推，未提交预览不改旧稿",
+      "s03 同侧互换仍能区分身份，撤销后分叉不复用旧号",
+      "s03 无变化、错号、越界、过期修订与重提全部拒绝",
+      "s04 毫秒边界、跨空白行重叠和倒序，编辑移动不能破坏其余区间",
+      "s04 单行文字按 UTF-16 检查，保留中文、尖括号与表情",
+      "s05 逐分表按现序输出 ID、决定、时刻、缺口和暂记，历史备注不混入当前表",
+      "s05 独立摘要和规范 UTF-8，重开后能继续改判、撤销和重做",
+      "s05 非规范编码、重复字段、摘要不符和体积超限均拒绝",
+      "s05 重算摘要不能掩盖损坏的历史，即使错误操作已撤销",
+      "s06 非数据属性和伪装类型拒绝，不调用输入中的访问器",
+      "s06 快照独立，导出等待时修改调用者对象不会改动工作稿",
+      "s06 正好 256 回合和 1024 步可重开，继续越限不丢记录"
+    ],
+    "version": "v24.14.0"
+  },
+  "scope": "112B manual local video, no source-frame binding",
+  "source": {
+    "build": "3899847a1add",
+    "files": {
+      "audio.mp4": {
+        "audio": "aac",
+        "bytes": 9312,
+        "duration_ms": 1000,
+        "frames": 0,
+        "height": 0,
+        "probe_sha256": "cd37db1ee983ecd592a7cbc547d0f7724605e4fd96ffb249ae293920697680ee",
+        "sha256": "998264181432f712f35fcdc8b0e1bab899bf30f161604d5b06f26efc418da8ce",
+        "video": null,
+        "width": 0
+      },
+      "green.webm": {
+        "audio": null,
+        "bytes": 1790,
+        "duration_ms": 2000,
+        "frames": 50,
+        "height": 320,
+        "probe_sha256": "654601a98fc4e55ab98975f23c525bb36aedb53680f3171c2ad34773ac76feba",
+        "sha256": "1ec04b92c135a33408713aa03670285634e019640990eec4db0ecdd2d2a038d4",
+        "video": "vp9",
+        "width": 180
+      },
+      "red-blue.mp4": {
+        "audio": "aac",
+        "bytes": 39002,
+        "duration_ms": 4000,
+        "frames": 100,
+        "height": 180,
+        "probe_sha256": "c1f0c2a76ad0b4ad3cccbb9cf7125786a1cf8c8e397edd629384f7cddbbc6e87",
+        "sha256": "60e1b67cdc28944d3da26407f0698209d3c63dd2145ce29be5b18904c8f618d6",
+        "video": "h264",
+        "width": 320
+      }
+    },
+    "inputs": {
+      "out/app/3899847a1add/bundle.json": "247cd7de11a5004fb7043009f14df342c8d1515cbf9704e36ed3d50595d4fde7",
+      "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+      "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+      "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+      "tests/playbook/fixtures.py": "1b0348e73dc61070eac2694c127cbe768a590acf4d98bbec2895ef5d981df322"
+    },
+    "passed": true,
+    "synthetic": true,
+    "task": "112B",
+    "tools": {
+      "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+      "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+    }
+  },
+  "synthetic": true,
+  "task": "112B"
+}

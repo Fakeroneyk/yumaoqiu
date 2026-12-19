@@ -1,0 +1,53 @@
+#player {
+  grid-column: 1 / -1;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  padding: 16px 22px;
+  background: white;
+  min-width: 0;
+}
+#playerTitle { display: flex; gap: 9px; align-items: center; font-size: 1.09rem }
+#playerTitle .icon { width: 22px; height: 22px; color: var(--green) }
+#videoIntro, #videoHint, #videoInfo { color: var(--muted); font-size: .88rem; margin-top: 8px }
+#videoTools, #videoInfo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between }
+#videoName { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere }
+#videoStage {
+  border-radius: 11px;
+  margin-top: 12px;
+  background: #07100e;
+  overflow: hidden;
+}
+#film { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 51vh; min-height: 140px; object-fit: contain }
+#film:focus-visible { outline-offset: -3px; outline-color: var(--lime) }
+#videoTools { margin-top: 12px }
+#position { font-weight: 700; font-size: 1.15rem; color: var(--forest); font-variant-numeric: tabular-nums }
+#takeStart, #takeEnd { border-color: var(--green); color: var(--green) }
+#videoStatus:not(:empty) { background: var(--soft); padding: 8px 11px; border-radius: 9px; font-size: .93rem; margin-top: 10px }
+#videoStatus.problem { background: #fff1e6; color: #943218 }
+#useVideo { margin-top: 12px }
+#rows button[data-type=seek] { color: var(--green); font-weight: 700; background: var(--soft) }
+@media(min-width:761px) {
+  .cols:has(#player.attached) { grid-template-columns: minmax(0,1.65fr) minmax(322px,1fr) }
+  #player.attached { grid-column: 1 }
+  #player.attached ~ .log { grid-column: 1 / -1 }
+  #player.attached ~ .console .board, #player.attached ~ .console .entry { padding: 16px 19px }
+  #player.attached ~ .console .entry { margin-top: 12px }
+}
+@media(min-width:961px) {
+  #player:not(.attached) { display: flex; gap: 0 24px; align-items: center; flex-wrap: wrap }
+  #player:not(.attached) .sectionHead { gap: 20px }
+  #videoIntro { margin: 0 }
+  #videoStatus { flex: 1 1 100% }
+}
+@media(max-width:960px) {
+  #player { padding: 14px }
+  #videoTools .actions { gap: 7px }
+}
+@media(max-width:480px) {
+  #player { padding: 12px }
+  #playerTitle { font-size: 1rem; gap: 5px }
+  #player button { padding: 8px 10px }
+  #videoTools .actions { width: 100% }
+  #videoTools button { flex: 1 }
+}

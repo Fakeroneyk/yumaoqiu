@@ -30,3 +30,14 @@
 - 142 首次辅助测试误将 HTML 的 input 当成 XML 标签，见 144。保留原始负例及更正。首轮工具修改前 69 个负例漏拦 46 个，补全后 78 个漏拦 55 个。修订构建器后 78 个均拒绝，正常模板两种写法都通过。[101B](../08-评审记录/REVIEW-101B-看球记分构建复审.md) 未发现新的静态阻断。按复审建议另加 videoDuration 元素次序不变、仅移出 videoInfo 的负例。新增前测试文件 9013644dd42ac9f56637c4f4b12cd99aa2fc1cfe76d2fefa9ccf4d046f64f186 已存在 .local/112b/after142，新增后 f939a444bcbff6176f116b8efefa293e1d14b119b90cb742784c0ac5ba74e902。单测 test_panel_controls 在内存实测 79 个错误模板全部拒绝。
 
 - f2e136b78338 构建回归 tmpre9d7ioj/results.json 为 924c78cdda73a74e35a17276411401e702f5a9c7fb4a56382bdae7a977a89673，10/10。浏览器首轮 tmpFyN3E2 因 BUG-148 误报。修正测试脚本后，tmp_kv3a4vh/node.json 为 a08717e5f86e073eb2f459ae9e5642e510221f9e175c6a5b925c8dc8e3bfd588，6 份语法及 18 项规则均通过。用同一 tmp5veqxeza 执行 `node tests/playbook/browser.cjs f2e136b78338 tmp5veqxeza` 得到 tmpl6nbKa/result.json，40d0650488a81eb49d4cc2cdd88396978e8d1f0a2fd53b0d213ae2a540a6e7e7。8 页、56 项、25 组布局、9 个画面采样、6 次下载全部通过。两种宽度从关闭录像开始按 Tab，依次到两端采点、开始、结束、备注和回看，Enter 回看后未覆盖编辑内容。开发结果仍待代码复审、正式集成及独立验收。
+
+## 2026-12-20 正式集成
+
+[101B 构建](../08-评审记录/REVIEW-101B-看球记分构建复审.md) 与 [101C 交互](../08-评审记录/REVIEW-101C-看球记分交互复审.md) 同版准入后，负责人按下列次序分别运行。[集成结果](M4-看球记分集成.json) SHA-256 为 9b0ab4803bef42be06de0df8df4d219227ecd0116f031237d0e85d37a3dadf16。私有证据在 .local/112b。
+
+1. 项目根用 Python 3.12.14 及 `-I -B -X utf8 -W error` 执行 tools/build_playbook.py，仍为 f2e136b78338。对集成记录 node.inputs 中六份输入分别运行 node --check，另用 `node --test-reporter=tap tests/scorebook/ledger.cjs` 验证 18 条规则，结果 tmpp9wmby68，全部通过。
+2. 相同 Python 参数执行 tests/playbook/test_build.py，tmpx2wkcc58 通过 10 项，零跳过。隔离目录重建的页面和清单与受测件相同。再运行 tests/playbook/test_fixtures.py，通过 6 项，tmp0slcul0x 与 tmph85i8kx1 输出一致。运行 tests/playbook/fixtures.py 重建 tmpj47bhb__，三份输入及清单均与开发阶段相符。
+3. 执行 `node tests/playbook/browser.cjs f2e136b78338 tmpj47bhb__`。tmpSbrp0K 通过 8 个文档、56 项检查、25 个布局、9 个画面采样、6 次下载及两组 Tab 顺序。重新核对输入文件、合成件、下载及截图长度和摘要。人工复看同版开发记录的 320 宽展开输入和 1280 宽改判提示，均可读。合成片浏览器结果与注入的故障分别保留，未试原片或正式客户端。
+4. 另交独立 QA 复跑。代码复审、集成及验收分列。
+
+[102 独立验收](../08-评审记录/REVIEW-102-看球记分验收.md)以不同目录重新制源、构建与实跑，v01 至 v08 通过。负责人核对 tmpqm32xpfw、tmp8qtpvgrp 和 tmpMcV2o1，与集成的脚本、输入、页面清单、检查项、布局和键盘顺序一致。两轮新建不同工作稿，六份导出含各自的工作稿编号，JSON 另有对应摘要。各自重算 book 的 SHA-256 一致，扣除各自编号及已核实的摘要，导出内容全部相符。

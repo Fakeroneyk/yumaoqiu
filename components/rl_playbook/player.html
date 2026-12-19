@@ -1,0 +1,29 @@
+<section id="player" aria-labelledby="playerTitle">
+  <div class="sectionHead">
+    <h2 id="playerTitle">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 9l5 3-5 3z"/></svg>
+      本机录像
+    </h2>
+    <div class="actions">
+      <button id="pickVideo" type="button" class="primary"><svg class="icon"><use href="#load"/></svg>选择录像</button>
+      <button id="closeVideo" type="button" hidden>关闭录像</button>
+      <input id="videoFile" type="file" accept=".mp4,.webm,video/mp4,video/webm" hidden>
+    </div>
+  </div>
+  <p id="videoIntro">可选电脑上的 MP4 或 WebM 边看边记。也可以直接手录。</p>
+  <div id="videoStage" hidden></div>
+  <div id="videoInfo" hidden>
+    <bdi id="videoName"></bdi>
+    <span id="videoDuration"></span>
+  </div>
+  <div id="videoTools" hidden>
+    <output id="position" aria-live="off" aria-label="播放位置"></output>
+    <div class="actions">
+      <button id="takeStart" type="button">记为开始</button>
+      <button id="takeEnd" type="button">记为结束</button>
+    </div>
+  </div>
+  <p id="videoStatus" role="status" tabindex="-1"></p>
+  <button id="useVideo" class="primary" type="button" hidden>确认这段录像</button>
+  <p id="videoHint" hidden>仅按播放器时间查找。工作稿不含录像，重开需重新选片核对。</p>
+</section>
