@@ -269,6 +269,7 @@ internal sealed class SourceTests : SynchronizationContext
             else ++monitors;
             Check(body=="{\"operation\":\"" + (job ?? selection) + "\"}");
             if (mode=="delay-stop") return Read(op,op=="cancel" ? Running : Cancelled,current.Revision);
+            if (mode=="poll-unverified") return Failure(op,"UNAVAILABLE","unverified",true);
             if (mode=="poll-phase") return Read(op,Running.Replace("hash","copy"),current.Revision);
             if (mode=="poll-size") return Read(op,Running.Replace("555","444"),current.Revision);
             if (mode=="poll-rev") return Read(op,Running,current.Revision+1);
@@ -444,6 +445,40 @@ internal sealed class SourceTests : SynchronizationContext
         Console.WriteLine("disjoint grants");
     }
 
+    void RejectImportHintOnRevoke(bool pending)
+    {
+        Find(1);
+        mode = "poll-unverified";
+        if (pending)
+        {
+            gate.Reset();
+            host.Handle("library.locate:2:1:0");
+            Pump(() => deadline);
+        }
+        else Select(2);
+        int count = notes.Count;
+        host.Handle("library.stop:2");
+        gate.Set();
+        Drain();
+        Check(stopped==1 && monitors==0 && writes==0 && picks==1);
+        Check(errors==1 && notes.Count==count && archive.Revision==6);
+        Denied("relink:3:2",3,"stale");
+    }
+
+    void RejectImportHintOnCancel(bool write)
+    {
+        Find(1);
+        if (write) Select(2);
+        mode = "poll-unverified";
+        int count = notes.Count;
+        host.Handle(write ? "library.relink:3:2" : "library.verify:3:1:0");
+        Pump(() => last.StartsWith(Start(3,"running"),StringComparison.Ordinal));
+        host.Handle("library.stop:3");
+        Drain();
+        Check(stopped==1 && monitors==0 && writes==(write ? 1 : 0));
+        Check(errors==1 && notes.Count==count+1 && archive.Revision==6);
+    }
+
     void StopLocate(bool slow)
     {
         Find(1);
@@ -565,10 +600,12 @@ internal sealed class SourceTests : SynchronizationContext
         foreach (bool flag in new[] { false,true })
         {
             new SourceTests().StopLocate(flag);
+            new SourceTests().RejectImportHintOnRevoke(flag);
+            new SourceTests().RejectImportHintOnCancel(flag);
             new SourceTests().StopJob(flag,false,false);
             new SourceTests().StopJob(flag,false,true);
             new SourceTests().StopJob(flag,true,true);
-            foreach (string fault in new[] { "delay-stop", "poll-phase", "poll-size", "poll-rev", "poll-kind" })
+            foreach (string fault in new[] { "delay-stop", "poll-phase", "poll-size", "poll-rev", "poll-kind", "poll-unverified" })
                 new SourceTests().Poll(flag,fault);
             foreach (string bad in new[] { "bad-id","bad-rev","bad-count" })
                 new SourceTests().RejectResult(bad,flag);

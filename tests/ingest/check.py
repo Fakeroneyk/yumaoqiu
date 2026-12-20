@@ -375,6 +375,115 @@ class Transfer(unittest.TestCase):
         with self.rejected("denied"):
             imp.prepare(str(self.source))
 
+    def test_same_metadata_after_selection(self):
+        self.fast()
+        initial = imp.prepare(str(self.source))
+        old = self.source.stat()
+        self.source.write_bytes(self.files["b"].read_bytes())
+        os.utime(self.source, ns=(old.st_atime_ns, old.st_mtime_ns))
+        # Restore the last differing field on this fresh synthetic copy only.
+        handle = files._open(str(self.source), 0x100, 0, None, files._OPEN_EXISTING,
+                             files._OPEN_REPARSE_POINT, None)
+        self.assertNotEqual(handle, files._INVALID)
+        try:
+            info = imp._Basic(changed=initial.identity[5])
+            self.assertTrue(imp._set_info(handle, 0, ctypes.byref(info), ctypes.sizeof(info)))
+        finally:
+            self.assertTrue(files._close(handle))
+        self.assertEqual(imp._snapshot(self.source), initial.identity)
+        self.assertNotEqual(sha(self.source), sha(self.files["a"]))
+        self.assertEqual(sha(self.source), sha(self.files["b"]))
+        for mode in ("managed", "reference"):
+            with self.subTest(mode=mode):
+                reached, steps = [], []
+                with self.rejected("changed"):
+                    self.transfer(mode, selected=initial, publish=reached.append,
+                                  progress=lambda p, *_: steps.append(p))
+                self.assertEqual((reached, steps), ([], []))
+        self.assertFalse((self.work / "staging").exists())
+
+    def test_change_record_shape_and_file(self):
+        # USN_RECORD_V2 with a single two-byte character and alignment.
+        info = imp._snapshot(self.source)
+        record = bytearray(64)
+        record[:4] = (64).to_bytes(4, "little")
+        record[4] = 2
+        record[8:16] = ((info[1] << 32) | info[2]).to_bytes(8, "little")
+        record[24] = 7
+        record[56] = 2
+        record[58] = 60
+        record[60] = 65
+        self.assertEqual(imp._parse_usn(record, info), 7)
+        for offset, value in [(0, 63), (4, 3), (6, 1), (8, record[8] ^ 1), (24, 0),
+                              (31, 128), (56, 1), (56, 6), (58, 56), (58, 62)]:
+            with self.subTest(offset=offset, value=value), self.rejected("unverified"):
+                bad = record.copy()
+                bad[offset] = value
+                imp._parse_usn(bad, info)
+        for n in (0, 8, 58, 60, 63):
+            with self.subTest(n=n), self.rejected("unverified"):
+                imp._parse_usn(record[:n], info)
+
+    def test_missing_change_record_never_authorizes_import(self):
+        self.fast()
+        selected = imp.prepare(str(self.source))
+        self.assertGreater(selected.usn, 0)
+        reached = []
+        for code, reason in ((1, "unverified"), (1179, "unverified"), (32, "busy"), (5, "denied")):
+            def unavailable(*_):
+                ctypes.set_last_error(code)
+                return False
+
+            with patch.object(imp, "_ioctl", unavailable):
+                with self.rejected(reason):
+                    imp.prepare(str(self.source))
+                with self.rejected(reason):
+                    self.transfer(selected=selected, publish=reached.append)
+        self.assertEqual(reached, [])
+        self.assertFalse((self.work / "staging").exists())
+
+    def test_held_change_record_and_final_recheck(self):
+        self.fast()
+        selected = imp.prepare(str(self.source))
+        reached = []
+        with files._file(self.source) as locked:
+            held = imp._handle(locked)
+            check = imp._read_usn
+
+            def mismatch(handle, identity):
+                return check(handle, identity) + int(handle == held)
+
+            with patch.object(imp, "_read_usn", mismatch), self.rejected("changed"):
+                imp._unchanged(selected, locked)
+        for mode in ("reference", "managed"):
+            committed = False
+
+            def note(phase, *_):
+                nonlocal committed
+                committed |= phase == "commit"
+
+            def changed(handle, identity):
+                return check(handle, identity) + int(committed)
+
+            with patch.object(imp, "_read_usn", changed), self.rejected("changed"):
+                self.transfer(mode, selected=selected, publish=reached.append, progress=note)
+            self.assertTrue(committed)
+        self.assertEqual(reached, [])
+
+    def test_relink_requires_prior_fingerprint(self):
+        self.fast()
+        with patch.object(imp, "_ioctl", side_effect=AssertionError("journal dependency")):
+            chosen = imp.prepare(str(self.source), expected=sha(self.source))
+            self.assertEqual(self.transfer("reference", selected=chosen)["fingerprint"], sha(self.source))
+            with self.rejected("invalid"):
+                self.transfer("managed", selected=chosen)
+            other = imp.prepare(str(self.source), expected=sha(self.files["b"]))
+            reached = []
+            with self.rejected("changed"):
+                self.transfer("reference", selected=other, publish=reached.append)
+            self.assertEqual(reached, [])
+        self.assertFalse((self.work / "staging").exists())
+
     def test_change_during_stability(self):
         self.fast()
         with patch.object(imp, "_wait", lambda seconds, stop: self.source.write_bytes(b"new")):

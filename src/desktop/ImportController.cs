@@ -392,6 +392,8 @@ internal sealed partial class ImportController
 
     void SourceFailure(SourceCommand command, string hint)
     {
+        // Progress and cancellation replies are shared with imports, including Revoke.
+        if (hint == "unverified") throw new InvalidDataException();
         SourceNotice(command, "failed", ",\"hint\":\"" + hint + "\"");
     }
 

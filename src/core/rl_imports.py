@@ -26,7 +26,7 @@ _PHASES = ("waiting", "probe", "copy", "hash", "verify", "retry", "commit")
 _QUALITY = ("quality.history", "quality.save", "quality.lookup")
 _CODES = ("INVALID", "STALE", "CONFLICT", "BUSY", "NO_SPACE", "MISSING", "DENIED", "UNAVAILABLE")
 _HINTS = ("busy", "space", "missing", "denied", "format", "changed", "expired", "archive",
-          "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled", "origin")
+          "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled", "origin", "unverified")
 _FIELDS = {
     "sample.open": {"fingerprint", "positionMs"},
     "sample.poll": {"operation"},
@@ -503,11 +503,11 @@ class ImportSession:
                 target = body.get("fingerprint")
                 if target is not None:
                     size = self.archive.library_reference_size(req["archive"], rev, target)
-                choose = self.prepare
-                if choose is None:
+                if self.prepare is None:
                     from rl_ingest import prepare
-                    choose = prepare
-                selection = choose(body["path"])
+                    selection = prepare(body["path"], expected=target)
+                else:
+                    selection = self.prepare(body["path"])
                 _require(_number(selection.size) and selection.size > 0 and _number(selection.free))
                 _require(_number(selection.copy_bytes) and selection.copy_bytes <= selection.size)
                 if target is not None and selection.size != size:

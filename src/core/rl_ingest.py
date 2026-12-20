@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import sys
 import time
 from uuid import uuid4
@@ -29,6 +30,9 @@ _REJECT = (stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_OFFLINE |
            0x40000 | 0x400000)  # RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
 _NO_RECALL = 0x00100000
 _READ_ATTR = 0x80
+_READ_FILE_USN_DATA = 0x000900EB  # FSCTL_READ_FILE_USN_DATA, single open file only
+_ioctl = files._bind("DeviceIoControl", w.BOOL, w.HANDLE, w.DWORD, w.LPVOID, w.DWORD,
+                     w.LPVOID, w.DWORD, w.LPDWORD, w.LPVOID)
 _DELETE = 0x10000
 _CREATE_NEW = 1
 _info_ex = files._bind("GetFileInformationByHandleEx", w.BOOL, w.HANDLE, w.DWORD, w.LPVOID, w.DWORD)
@@ -48,6 +52,8 @@ class _Selection:
     free: int
     name: str
     copy_bytes: int
+    usn: int | None
+    expected: str | None
 
 
 @contextmanager
@@ -130,19 +136,61 @@ def _identity(handle):
     basic = _Basic()
     if not _info_ex(handle, 0, ctypes.byref(basic), ctypes.sizeof(basic)):
         raise ctypes.WinError(ctypes.get_last_error())
-    # ChangeTime also catches in-place edits with restored last-write time.
+    # A fast same-length edit can leave even ChangeTime indistinguishable.
     return (*_key(info), basic.created, basic.modified, basic.changed, info.high << 32 | info.low)
 
 
-def _snapshot(path):
+def _parse_usn(raw, identity):
+    # USN_RECORD_V2. Never decode or retain the file name returned by NTFS.
+    if len(raw) >= 60:
+        size, major, minor, number, usn, length, offset = struct.unpack_from("<IHHQ8xq24xHH", raw)
+        if (size == len(raw) and (major, minor) == (2, 0)
+                and number == (identity[1] << 32 | identity[2]) and usn > 0
+                and offset == 60 and 0 < length <= 510 and length % 2 == 0
+                and size == (offset + length + 7) & ~7):
+            return usn
+    raise IngestError("UNAVAILABLE", "unverified")
+
+
+def _read_usn(handle, identity):
+    buf = ctypes.create_string_buffer(4096)
+    count = w.DWORD()
+    if not _ioctl(handle, _READ_FILE_USN_DATA, None, 0, buf, len(buf), ctypes.byref(count), None):
+        code = ctypes.get_last_error()
+        if code in (2, 3, 5, 32, 33):
+            raise ctypes.WinError(code)
+        raise IngestError("UNAVAILABLE", "unverified")
+    if count.value > len(buf):
+        raise IngestError("UNAVAILABLE", "unverified")
+    return _parse_usn(buf.raw[:count.value], identity)
+
+
+def _selected_identity(handle, expected):
+    value = _identity(handle)
+    if expected is not None:
+        # A relink is authorized solely for the archived content, never a new video.
+        return value, None
+    serial = _read_usn(handle, value)
+    if _identity(handle) != value:
+        raise IngestError("CONFLICT", "changed")
+    return value, serial
+
+
+@contextmanager
+def _attributes(path):
     handle = files._open(str(files.native(path)), _READ_ATTR, 7, None, files._OPEN_EXISTING,
                          files._OPEN_REPARSE_POINT | _NO_RECALL, None)
     if handle == files._INVALID:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        return _identity(handle)
+        yield handle
     finally:
         files._close(handle)
+
+
+def _snapshot(path):
+    with _attributes(path) as handle:
+        return _identity(handle)
 
 
 def _pin(path, stack):
@@ -175,22 +223,28 @@ def _parents(path, stack):
             raise files.UnsafePath
 
 
-def prepare(path):
+def prepare(path, *, expected=None):
     """Snapshot source metadata and estimate from local checkpoints without writing."""
     with _translate(), ExitStack() as stack:
         path = _canonical(path)
         _parents(path, stack)
-        identity = _snapshot(path)
+        if expected is not None and (type(expected) is not str or not re.fullmatch(r"[0-9a-f]{64}", expected)):
+            raise IngestError("INVALID", "invalid")
+        with _attributes(path) as handle:
+            identity, usn = _selected_identity(handle, expected)
         size = identity[-1]
         if not 0 < size <= _SAFE:
             raise IngestError("INVALID", "format")
-        selected = _Selection(path, identity, size, _available(), path.name, size)
+        selected = _Selection(path, identity, size, _available(), path.name, size, usn, expected)
         return replace(selected, copy_bytes=_estimate(selected))
 
 
 def _unchanged(selection, source=None):
-    if (_snapshot(selection.path) != selection.identity
-            or source is not None and _identity(_handle(source)) != selection.identity):
+    original = selection.identity, selection.usn
+    with _attributes(selection.path) as handle:
+        if _selected_identity(handle, selection.expected) != original:
+            raise IngestError("CONFLICT", "changed")
+    if source is not None and _selected_identity(_handle(source), selection.expected) != original:
         raise IngestError("CONFLICT", "changed")
 
 
@@ -455,7 +509,8 @@ def _discard_adopted(path, key, expected):
 
 def ingest(selection, mode, cancelled, progress, publish):
     """Hold directory and input locks through the caller's single commit."""
-    if not isinstance(selection, _Selection) or mode not in ("reference", "managed"):
+    if (not isinstance(selection, _Selection) or mode not in ("reference", "managed")
+            or selection.expected is not None and mode != "reference"):
         raise IngestError("INVALID", "invalid")
     with ExitStack() as stack:
         with _translate():
@@ -468,6 +523,8 @@ def ingest(selection, mode, cancelled, progress, publish):
                         selection, source, stack, cancelled, progress)
             else:
                 fingerprint = _digest(source, selection.size, cancelled, progress, "hash")
+                if selection.expected is not None and fingerprint != selection.expected:
+                    raise IngestError("CONFLICT", "changed")
             progress("commit", 0, 0)
             _stop(cancelled)
             _unchanged(selection, source)

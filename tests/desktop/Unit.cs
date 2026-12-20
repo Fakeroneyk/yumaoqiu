@@ -276,6 +276,24 @@ internal static class Unit
         Reject(delegate { Library("prepare", err.Replace("\"retry\"", "\"copyBytes\":0,\"retry\"")); });
         Reject(delegate { Library("import", err.Replace("expired","private")); });
         Reject(delegate { Library("query", err.Replace("false,\"hint", "true,\"hint")); });
+
+        string unverified = "{\"id\":\""+A+"\",\"ok\":false,\"error\":\"UNAVAILABLE\",\"retry\":true,\"hint\":\"unverified\"}";
+        foreach (string op in new[] { "prepare", "import", "progress", "cancel" })
+        {
+            var failure = Library(op, unverified);
+            Check(failure.State == "failed" && failure.Hint == "unverified");
+            Check(ImportController.Notification(3, failure) ==
+                "{\"type\":\"import\",\"seq\":3,\"state\":\"failed\",\"name\":\"\",\"size\":0,\"free\":0," +
+                "\"copyBytes\":0,\"mode\":\"\",\"phase\":\"\",\"done\":0,\"total\":0,\"hint\":\"unverified\"}");
+            Reject(delegate { Library(op, unverified.Replace("true", "false")); });
+            foreach (string code in new[] { "BUSY", "NO_SPACE", "MISSING", "STALE", "DENIED", "INVALID", "CONFLICT" })
+                Reject(delegate { Library(op, unverified.Replace("UNAVAILABLE", code)); });
+            Reject(delegate { Library(op, unverified.Replace("\"retry\"", "\"copyBytes\":0,\"retry\"")); });
+            Reject(delegate { Library(op, unverified.Replace("\"retry\"", "\"hint\":\"unverified\",\"retry\"")); });
+        }
+        foreach (string op in new[] { "query", "find", "annotate", "inspect", "verify", "locate", "relink" })
+            Reject(delegate { Library(op, unverified); });
+        Reject(delegate { Library("prepare", selected.Replace("\"rev\"", "\"hint\":\"unverified\",\"rev\"")); });
     }
 
     static void PickerTests(bool disk)

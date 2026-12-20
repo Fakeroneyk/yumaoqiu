@@ -163,7 +163,43 @@ module.exports = async function testImport({page,origin,reply,status,requests,vi
     assert.equal(await pick.isEnabled(),true)
   }
   await snap('import-error')
-  pass('a03 a04 a05 a06 a10 14 种失败原因能辨别，保留旧列表并可重新选片')
+  const oldRows = await rows.innerText()
+  const unverified = {hint:'unverified'}
+  for (const step of ['prepare','import','progress','cancel','abandon']) {
+    await pick.click()
+    if (step !== 'prepare') {
+      await reply(selection(seq++))
+      await reply(update(seq,'failed',unverified))
+      assert.equal(await dialog.isVisible(),true)
+      if (step === 'abandon') await key('Escape')
+      else await start.click()
+      if (step === 'progress' || step === 'cancel') await reply(running(seq++))
+      if (step === 'cancel') await cancel.click()
+      if (step === 'progress') {
+        for (const extra of [{name:'外来.mp4'},{mode:'reference'},{size:1},{free:1},{phase:'copy'},
+          {done:1,total:2},{copyBytes:1},{path:'sensitive-path'}]) {
+          await reply(update(seq,'failed',{...unverified,...extra}))
+          assert.equal(await cancel.isVisible(),true)
+        }
+        await reply(update(seq,'added',{...file,...unverified}))
+        assert.equal(await cancel.isVisible(),true)
+      }
+    }
+    const issued = await requests()
+    await reply(update(seq++,'failed',unverified))
+    const text = await visible()
+    assert.match(text,/导入未完成/)
+    assert.match(text,/无法核验选片后.*是否发生变化/)
+    assert.match(text,/重新选择.*本机磁盘/)
+    assert.doesNotMatch(text,/原片已发生变化|已导入|sensitive-path|外来\.mp4/)
+    assert.equal(await rows.innerText(),oldRows)
+    assert.equal(await pick.isEnabled(),true)
+    assert.equal(await dialog.isVisible(),false)
+    assert.equal(await cancel.isVisible(),false)
+    await twice(start)
+    assert.deepEqual(await requests(),issued)
+  }
+  pass('a02 a03 a04 a05 a06 a10 15 种失败原因能辨别，无法核验时保留旧列表、清除选择并可重选')
 
   await load(library([item]))
   for (const wrong of [
@@ -260,6 +296,8 @@ module.exports = async function testImport({page,origin,reply,status,requests,vi
   await twice(next)
   await twice(refresh)
   assert.deepEqual(await requests(),[...head,'library.next'])
+  await reply(update(1,'failed',unverified))
+  assert.doesNotMatch(await visible(),/无法核验选片后/)
   await reply(library([row(21)],25,21,20))
   assert.match(await rows.innerText(),/训练 21\.mp4/)
   assert.equal(await next.isEnabled(),false)

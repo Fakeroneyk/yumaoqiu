@@ -163,9 +163,68 @@ def check(command, base, report):
         assert b"private" not in file.read_bytes()
 
 
+def selection_check(command, base, report):
+    """Exercise both grants across a real process boundary, with no clock assumptions."""
+    import ctypes
+
+    sys.path.insert(0, str(ROOT/"src/core"))
+    import rl_files as files
+    import rl_ingest as ingest
+
+    clips = fixture()
+    assert sha(clips["a"]) != sha(clips["b"])
+    output, source = base/"work", base/"private"
+    output.mkdir()
+    source.mkdir()
+    path = source/"本机 选片.mp4"
+    with Pipe(command, output, report) as app:
+        assert app.call("archive.status", {})["result"]["recordings"] == 0
+        empty = app.call("library.query", dict(offset=0))
+        assert empty["result"]["rows"] == []
+        for mode in ("managed", "reference"):
+            shutil.copyfile(clips["a"], path)
+            initial = ingest._snapshot(path)
+            stamp = path.stat()
+            assert sha(path) == sha(clips["a"])
+            pick, op = key(), key()
+            raw = base64.b64encode(str(path).encode()).decode()
+            grant = app.call("library.prepare", dict(path=raw), pick)
+            assert grant["ok"] and grant["result"]["size"] == stamp.st_size
+            assert ingest._snapshot(path) == initial
+            # Only this newly-created test file is writable. Neither fixture is touched.
+            shutil.copyfile(clips["b"], path)
+            os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            handle = files._open(str(path), 0x100, 0, None, files._OPEN_EXISTING, files._OPEN_REPARSE_POINT, None)
+            assert handle != files._INVALID
+            try:
+                basic = ingest._Basic(changed=initial[5])
+                assert ingest._set_info(handle, 0, ctypes.byref(basic), ctypes.sizeof(basic))
+            finally:
+                assert files._close(handle)
+            assert ingest._snapshot(path) == initial and sha(path) == sha(clips["b"])
+            request = dict(mode=mode, selection=pick, player=None)
+            result = app.call("library.import", request, op)
+            while result["ok"]:
+                assert result["result"]["state"] == "running" and result["result"]["phase"] == "waiting"
+                time.sleep(.04)
+                result = app.call("library.progress", dict(operation=op))
+            assert (result["error"], result["hint"], result["retry"]) == ("CONFLICT", "changed", False)
+            assert app.call("library.import", request)["error"] == "DENIED"
+            assert app.call("archive.status", {})["rev"] == empty["rev"]
+            assert app.call("library.query", dict(offset=0))["result"] == empty["result"]
+            assert not (output/"staging").exists()
+            report.append(dict(mode=mode, sameMetadata=True, differentContent=True, rejected=result["hint"]))
+        app.add(path, "reference", "added")
+    with Pipe(command, output, report) as app:
+        assert app.call("archive.status", {})["result"]["recordings"] == 1
+        row, = app.call("library.query", dict(offset=0))["result"]["rows"]
+        assert row["fingerprint"] == sha(clips["b"]) and row["mode"] == "reference"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--packaged",action="store_true")
+    parser.add_argument("--selection", action="store_true", help="same metadata after prepare")
     args = parser.parse_args()
     if not __debug__:
         raise ValueError("assertions required")
@@ -186,7 +245,10 @@ def main():
         command = [sys.executable,"-I","-B","-X","utf8",Path(__file__).resolve(),"worker",
                    Path(shutil.which("ffprobe.exe")).parent]
     try:
-        check(command, base, result["cases"])
+        if args.selection:
+            selection_check(command, base, result["cases"])
+        else:
+            check(command, base, result["cases"])
         if args.packaged:
             verify_bundle(folder,meta)
         result["status"] = "pass"

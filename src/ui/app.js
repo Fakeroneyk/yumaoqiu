@@ -228,8 +228,11 @@
         message.textContent = '需要刷新录像库'
         description.textContent = '刷新后可查看最新录像。'
       }
+      const guidance = hint === 'unverified'
+        ? '无法核验选片后原片是否发生变化。请重新选择录像，或改用其他本机磁盘上的副本。'
+        : hints[hint]
       notify(wasSync ? '导入结果已确认，列表未更新' : list ? '无法读取录像列表' : '导入未完成',
-        oldRows + hints[hint], 'error')
+        oldRows + guidance, 'error')
       reveal(title)
     }
 
@@ -2570,13 +2573,17 @@
     }
 
     function validUpdate(data) {
+      const unverified = data.hint === 'unverified'
+        && ['picking','starting','running','cancelling','abandon'].includes(stage)
+        && data.name === '' && data.mode === '' && data.phase === ''
+        && data.size === 0 && data.free === 0 && data.done === 0 && data.total === 0
       return matches(data,['type','seq','state','name','size','free','copyBytes','mode','phase','done','total','hint'])
         && (data.name === '' || validName(data.name))
         && (data.mode === '' || validMode(data.mode))
         && (data.phase === '' || typeof data.phase === 'string' && Object.hasOwn(phases,data.phase))
         && [data.size,data.free,data.done,data.total].every(nonnegative) && data.done <= data.total
         && nonnegative(data.copyBytes) && (data.state === 'selected' ? data.copyBytes <= data.size : data.copyBytes === 0)
-        && (data.state === 'failed' ? typeof data.hint === 'string' && Object.hasOwn(hints,data.hint)
+        && (data.state === 'failed' ? typeof data.hint === 'string' && (Object.hasOwn(hints,data.hint) || unverified)
           : data.hint === '')
     }
 

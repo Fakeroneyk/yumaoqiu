@@ -463,7 +463,7 @@ internal static partial class DesktopProtocol
                         break;
                     case "hint":
                         reply.Hint = Choice("busy","space","missing","denied","format","changed","expired",
-                            "archive","stale","conflict","tool","timeout","invalid","partial","origin");
+                            "archive","stale","conflict","tool","timeout","invalid","partial","origin","unverified");
                         break;
                     case "retry": retry = Flag(); break;
                     default: throw new InvalidDataException();
@@ -489,6 +489,9 @@ internal static partial class DesktopProtocol
                     throw new InvalidDataException();
                 if (reply.Hint == "origin" && (!retry || (code != "MISSING" && code != "UNAVAILABLE") ||
                     (op != "inspect" && op != "verify" && op != "progress" && op != "cancel")))
+                    throw new InvalidDataException();
+                if (reply.Hint == "unverified" && (!retry || code != "UNAVAILABLE" ||
+                    (op != "prepare" && op != "import" && op != "progress" && op != "cancel")))
                     throw new InvalidDataException();
                 reply.State = "failed";
             }

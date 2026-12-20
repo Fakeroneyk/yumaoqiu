@@ -122,6 +122,25 @@ class Relink(unittest.TestCase):
         self.assertEqual(result["result"]["copyBytes"], 0)
         return dict(selection=result["id"], fingerprint=self.fp)
 
+    def test_selection_without_change_record(self):
+        before = snapshot(self.work)
+        def unavailable(*_):
+            import ctypes
+            ctypes.set_last_error(1179)
+            return False
+
+        with patch.object(ingest, "_ioctl", unavailable):
+            chosen = self.send("prepare", path_body(self.path))
+            self.assertFalse(chosen["ok"])
+            self.assertEqual((chosen["error"], chosen["hint"], chosen["retry"]),
+                             ("UNAVAILABLE", "unverified", True))
+            self.assertIsNone(self.session.grant)
+            self.assertEqual(snapshot(self.work), before)
+            body = self.pick(self.path)
+            self.assertEqual(self.session.grant.selection.expected, self.fp)
+            self.assertEqual(body["fingerprint"], self.fp)
+            self.assertEqual(snapshot(self.work), before)
+
     def test_invalid(self):
         body = dict(fingerprint=self.fp)
         before = snapshot(self.work)
