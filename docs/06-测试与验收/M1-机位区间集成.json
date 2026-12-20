@@ -1,0 +1,89 @@
+{
+  "build": "ddadca0cf491",
+  "cases": {
+    "a": {
+      "checked": [
+        0,
+        90,
+        179
+      ],
+      "cut": 90,
+      "cut_pts": 90090,
+      "frames": 180,
+      "gap_ticks": 1001,
+      "rgb_sha256": "cf8ca3b42356945644d21d6560af83953008f785b6906db8e59708af6055e2fa",
+      "section_ticks": [
+        90090,
+        90090
+      ],
+      "source": "b0f54438b176b6795b97b9b36f02a271d220e2be19fcfa8555878768109a50d5"
+    },
+    "hevc": {
+      "checked": [
+        0,
+        90,
+        179
+      ],
+      "cut": 90,
+      "cut_pts": 90090,
+      "frames": 180,
+      "gap_ticks": 1001,
+      "rgb_sha256": "7f69ba038519edd48aa61cf8269005f770ec75e265763735a8d519fdec59de90",
+      "section_ticks": [
+        90090,
+        90090
+      ],
+      "source": "eba0ef5331e4fcf4797a3c3273b75951055635382a1be4f5b9bafb777ed7e162"
+    },
+    "vfr": {
+      "checked": [
+        0,
+        52,
+        104
+      ],
+      "cut": 52,
+      "cut_pts": 172172,
+      "frames": 105,
+      "gap_ticks": 1001,
+      "rgb_sha256": "21c432029b9bf7d32a784513dca3985415bd2895340bc1594a73434dcc7bf0b2",
+      "section_ticks": [
+        52052,
+        128128
+      ],
+      "source": "bfb6300ea223c92bbdea90b7ede0d5c63be6e6c40c958e5f8d0b995c0a95320b"
+    }
+  },
+  "fixtures": "614cf24f83f9a0384efb3bbe0f9663f3b82b054ae9ee11987050581ed1e8eaec",
+  "inputs": {
+    "components/rl_camera/__init__.py": "b7cb1d3148c38dfaa39b31a524f90137512a6722a3bd703a30011c322dd4b3fc",
+    "components/rl_camera/calibration.py": "e3d493866119c5d4b92b9ec72f3cae7dfddcfe29feb9e3929d2605894e8cb89d",
+    "components/rl_camera/intervals.py": "16f62198a74d9711a0c6e14add680ecac4c0220efa05584e77d982c5583262cc",
+    "components/rl_camera/plane.py": "5b2841b663130602d907e68c01f3e30a0fd94d86804c51347a8e02c6d2893d25",
+    "components/rl_timeline/__init__.py": "2460caa8754f0af97cf4e164864a6ebe9e1f75ae2dcabc34787730bca17ed3ae",
+    "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+    "components/rl_timeline/reader.py": "f2cdeddc4f00f20b5fda40ff592db1f2b28ea8e858704630961e7bb44fac6496",
+    "src/core/rl_files.py": "439489162623f40438647b90753b3cbfb7ad74393de05342ebfe180601423761",
+    "src/core/rl_ingest.py": "3a63b7fc87796a8bcdc44825c8b69997989900baca43bad4ff35ebae1306634e",
+    "src/core/rl_media.py": "f50086afd9240d212b99d88dc6fcdddbbf01aaa47944e85181b158b12f3d9b8e",
+    "src/core/rl_wire.py": "ce3912920b099f0ecc63efa3e75672bcc34c24173a73deb9589ab0124f20f149",
+    "tests/camera/decoded.py": "cdc845fa713f3b458b1ce2cb7f48e63d933f4750141a48a3b917799ac06443b5",
+    "tests/camera/test_calibration.py": "8acb8f7e40c04f08e539c494fd0205669a835ef7f9b2e24dd6b697ed78b42615",
+    "tests/camera/test_intervals.py": "94e146cdadbaef4269fe67ba6818d03661029f956b70ae623519d5037df5c7b1",
+    "tests/camera/test_plane.py": "6c6d72b3fe47ac58dfe414972551a1adf240d62ca1fdd5d622de816b3fc1d1fe",
+    "tests/timeline/check.py": "0787cb7ba2340aebf99a6e381837a3130fcd95584e53baaf2f63695c66b7ed49",
+    "tests/timeline/long_fixture.py": "2fa765dd7655c02b5e649c88d70400ce1e19a3fb9799924daf05ebb884df6871",
+    "tests/timeline/test_config.py": "5d61a4a18e12f8c9ddb87ef6b422c60fa2cea1cf7c6e97b4724f7b14e1904391",
+    "tests/timeline/test_fixture.py": "9efb01ba69dfb1fcb9625285c52849e2ad3aec1295c85ca77e30916f3d660877",
+    "tests/timeline/test_index.py": "101317e7992ef6f70cba16c5202112dbfdc6b67d300498bd409deb39ec6667c2",
+    "tests/timeline/test_reader.py": "d0dba935c81d736acee336839daa05f845aae0c2f92793b7d92d48b0f8501f3f",
+    "tools/bundle_check.py": "fea33c1e5b14ab2bcbdaaa9761258e49189d2c0fafbeb94dab5a7fb2cca380a5"
+  },
+  "manifest": "f51a7ec48257d490a4d9ba73eceab1a9871947480c721f70e386c6082da7309a",
+  "reference": "0c845b14abd6d93477a0be68267df828bb086b6f127e03a39b7a2739d5bf9590",
+  "skipped": 0,
+  "tests": 38,
+  "tools": {
+    "ffmpeg.exe": "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c",
+    "ffprobe.exe": "758afd32f3c739f1e3d8befaf3af5bc26d375631504d56d8d230e17e9ac2b0fb"
+  }
+}
