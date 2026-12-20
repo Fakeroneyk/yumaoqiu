@@ -120,6 +120,10 @@ def main():
                          (['--links'] if flags.desktop else []),{}),
         ('quality-session-pipe', [*ISOLATED,'-W','error','tests/catalog/quality_session.py'],{})
     ])
+    # Separate disposable archives and deadlines for transfer and both interruptions.
+    for scenario in ('transfer', 'transfer-before', 'transfer-recovery'):
+        checks.append(('quality-' + scenario,
+                       [*ISOLATED, '-W', 'error', 'tests/catalog/quality_session.py', '--' + scenario], {}))
     if flags.desktop:
         checks.append(('catalog-window', [*ISOLATED,'-W','error','tests/catalog/window.py'],{}))
         checks.append(('history-window', [*ISOLATED,'-W','error','tests/catalog/history_window.py'],{}))

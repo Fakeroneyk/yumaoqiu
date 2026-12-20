@@ -20,6 +20,8 @@ static class QualitySessionPipe
     static Assembly desktop;
     static object client, status, pending;
     static string work, archive, fingerprint, operation, stage = "load";
+    static string trace, lookupId;
+    static int lookups, saves;
 
     static void Check(bool ok)
     {
@@ -61,7 +63,75 @@ static class QualitySessionPipe
         throw new InvalidDataException();
     }
 
-    static object Session() { return Create("QualitySession", client, work, status); }
+    static string Digest(byte[] data)
+    {
+        using (var hash = SHA256.Create())
+            return BitConverter.ToString(hash.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+    }
+
+    static void Cut(byte[] request)
+    {
+        Check(lookups == 1 && ((trace == "before" && saves == 0) || (trace == "reply" && saves == 1)));
+        Check(request.SequenceEqual(Read()) && Get<int>(pending, "Recordings") == 2);
+        Console.WriteLine("request " + Convert.ToBase64String(request));
+        Console.WriteLine("cut " + trace);
+        Console.Out.Flush();
+        Environment.Exit(trace == "before" ? 73 : 74);
+    }
+
+    static T Bind<T>(string name)
+    {
+        return (T)(object)Delegate.CreateDelegate(typeof(T), client, client.GetType().GetMethod(name, Flags));
+    }
+
+    // Close the delegates over the packaged assembly's internal types. Only
+    // Quality is wrapped, at its actual call and return boundaries.
+    static object TracedSession<TStatus, TClip, TPage, TWrite, TReceipt>()
+    {
+        var query = Bind<Func<TStatus>>("Query");
+        var history = Bind<Func<TStatus, string, TClip, int, TPage>>("History");
+        var quality = Bind<Func<TWrite, bool, TStatus, TReceipt>>("Quality");
+        Func<TWrite, bool, TStatus, TReceipt> exchange = (request, lookup, current) =>
+        {
+            byte[] wire = (byte[])Call(request, "Request", lookup);
+            string id = Get<string>(request, "Id");
+            if (lookup)
+            {
+                Check(lookups == 0 && saves == 0 && Get<bool>(request, "Recovered"));
+                lookupId = id;
+            }
+            else
+            {
+                Check((trace == "before" || trace == "reply") && lookups == 1 && saves == 0);
+                Check(id != lookupId && !Get<bool>(request, "Recovered") && Get<long>(request, "Revision") == 43);
+                if (trace == "before") Cut(wire);
+                else Check(wire.SequenceEqual(Read()));
+            }
+            string direction = lookup ? "lookup" : "save";
+            Console.WriteLine("enter " + direction + " " + Digest(wire));
+            if (lookup) ++lookups; else ++saves;
+            var receipt = quality(request, lookup, current);
+            string state = Get<string>(receipt, "State");
+            Console.WriteLine("done " + direction + " " + state);
+            if (!lookup)
+            {
+                Check(trace == "reply" && state == "saved" && Get<long>(receipt, "Revision") == 44);
+                Cut(wire);
+            }
+            return receipt;
+        };
+        return Create("QualitySession", work, status, query, history, exchange, null, Get<object>(client, "QualityGate"));
+    }
+
+    static object Session()
+    {
+        if (trace == null) return Create("QualitySession", client, work, status);
+        var factory = typeof(QualitySessionPipe).GetMethod("TracedSession", Flags);
+        return factory.MakeGenericMethod(desktop.GetType("StatusReply", true), desktop.GetType("HistoryClip", true),
+            desktop.GetType("HistoryPage", true), desktop.GetType("QualityWrite", true),
+            desktop.GetType("QualityReceipt", true)).Invoke(null, null);
+    }
+
     static byte[] Read() { return (byte[])Call(pending, "Read"); }
 
     static object Query(long rev, int count, bool reader)
@@ -117,9 +187,7 @@ static class QualitySessionPipe
         byte[] data = Get<byte[]>(block, "Data");
         Check(Get<string>(block, "State") == "block" && Get<int>(block, "Count") == size &&
               Get<long>(block, "Offset") == 0 && data.Length == size);
-        string digest;
-        using (var hash = SHA256.Create())
-            digest = BitConverter.ToString(hash.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+        string digest = Digest(data);
         Array.Clear(data, 0, data.Length);
         object frame = Sample("Frame", Id(), status, ready, 0L);
         Check(Get<string>(frame, "State") == "frame" && Get<long>(frame, "Ticks") == 0 &&
@@ -197,7 +265,7 @@ static class QualitySessionPipe
         Console.WriteLine("request " + Convert.ToBase64String(request));
     }
 
-    static void Lookup(object session, string expected, long revision, bool reader)
+    static void Lookup(object session, string expected, long revision, bool reader, bool hold)
     {
         byte[] original = Read();
         Check(original != null);
@@ -216,7 +284,7 @@ static class QualitySessionPipe
             Reject(session, "Acknowledge", outcome);
             Check(original.SequenceEqual(Read()));
         }
-        else
+        else if (!hold)
         {
             Call(session, "Acknowledge", outcome);
             Check(Read() == null && Get<string>(Call(Session(), "Lookup"), "State") == "none");
@@ -238,10 +306,12 @@ static class QualitySessionPipe
             Check(request.SequenceEqual(Read()));
             Console.WriteLine("request " + Convert.ToBase64String(request));
         }
-        else if (mode == "saved" || mode == "absent" || mode == "restored" || mode == "second-saved")
+        else if (mode == "saved" || mode == "absent" || mode == "restored" || mode == "second-saved" ||
+                 mode == "hold-absent" || mode == "hold-saved")
         {
             long receipt = mode == "saved" ? 2 : rev;
-            Lookup(session, mode == "absent" ? mode : "saved", receipt, reader);
+            bool absent = mode == "absent" || mode == "hold-absent";
+            Lookup(session, absent ? "absent" : "saved", receipt, reader, mode == "hold-absent" || mode == "hold-saved");
             Check(Get<long>(status, "Revision") == rev && Get<int>(status, "RecordingCount") == count);
         }
         else if (mode == "publish")
@@ -331,6 +401,7 @@ static class QualitySessionPipe
             }
             else Check(Read() == null);
         }
+        if (trace != null) Check(trace == "trace" && lookups == 1 && saves == 0);
         Query(rev, count, reader);
     }
 
@@ -338,19 +409,35 @@ static class QualitySessionPipe
     {
         try
         {
+            Check(args.Length == 5 || args.Length == 6);
             if (AppDomain.CurrentDomain.IsDefaultAppDomain())
             {
                 var setup = new AppDomainSetup { ApplicationBase = Path.GetDirectoryName(args[0]) };
                 var domain = AppDomain.CreateDomain("Quality", null, setup);
                 return domain.ExecuteAssembly(Assembly.GetExecutingAssembly().Location, args);
             }
+            string mode = args[1];
+            long rev = long.Parse(args[2]);
+            int count = int.Parse(args[3]);
+            bool reader = bool.Parse(args[4]);
+            bool hold = mode == "hold-absent" || mode == "hold-saved";
+            if (args.Length == 6)
+            {
+                trace = args[5];
+                if (trace == "before" || trace == "reply")
+                    Check(mode == "transfer" && rev == 43 && count == 2 && !reader);
+                else
+                    Check(trace == "trace" && (mode == "absent" || mode == "restored" ||
+                          (mode == "incomplete" && reader) || (hold && !reader)));
+            }
+            else Check(!hold);
             desktop = Assembly.LoadFrom(args[0]);
             fingerprint = Console.ReadLine();
             archive = Console.ReadLine();
             work = Path.GetFullPath("work");
             client = Create("CoreClient", work);
             using ((IDisposable)client)
-                Run(args[1], long.Parse(args[2]), int.Parse(args[3]), bool.Parse(args[4]));
+                Run(mode, rev, count, reader);
             Check(!Get<bool>(client, "IsRunning"));
             Console.WriteLine("ok");
             return 0;

@@ -19,6 +19,8 @@ import wire
 from wire import Client, _encode, exact, key, rl_files, rl_media, sha, snapshot, sources, verify_bundle
 from roundtrip import decode_reply
 from history_window import legacy
+from quality_recovery import (canonical, check_change, check_status_reply, check_transfer,
+                              digest, evidence, exchange_log)
 
 AREA = ROOT / ".local/157-pipe"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -33,15 +35,7 @@ REVISED = dict(SECOND, shake="good")
 
 def inputs():
     return wire.inputs() | {p.relative_to(ROOT).as_posix(): sha(p) for p in (
-        SCRIPT, TEST, SCRIPT.with_name("history_window.py"))}
-
-
-def canonical(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-
-
-def digest(value):
-    return sha256(canonical(value)).hexdigest()
+        SCRIPT, TEST, SCRIPT.with_name("history_window.py"), SCRIPT.with_name("quality_recovery.py"))}
 
 
 def archive_files(files):
@@ -85,10 +79,12 @@ def disk(work, archive, sources_by_rev, events, report):
     manifest = dict(archive=archive, format=1, features=["recordingLabels", "recordingQuality"])
     assert (root / "manifest.json").read_bytes() == canonical(manifest)
     parent = digest(manifest)
-    names = [f"{rev:012}.json" for rev in range(45)]
+    final = 43 if report.get("cut") == "before" else 44
+    names = [f"{rev:012}.json" for rev in range(final + 1)]
     for folder in ("commits", "receipts"):
         assert sorted(p.name for p in (root / folder).iterdir()) == names
     objects = set()
+    files = {root / "manifest.json"}
     for rev, name in enumerate(names):
         commit = root / "commits" / name
         state = decode_reply(commit.read_bytes())["state"]
@@ -104,6 +100,7 @@ def disk(work, archive, sources_by_rev, events, report):
                             fingerprint=fp, record=digest(record))
             obj = root / "videos" / fp / (digest(record) + ".json")
             assert obj.read_bytes() == canonical(record)
+            files.add(obj)
         else:
             token, item = events[rev]
             request = dict(op="quality.save", archive=archive, body=item)
@@ -116,9 +113,11 @@ def disk(work, archive, sources_by_rev, events, report):
         parent = sha(commit)
         receipt = root / "receipts" / name
         assert receipt.read_bytes() == canonical(dict(archive=archive, rev=rev, sha256=parent))
+        files.update((commit, receipt))
         report["disk"].append(dict(rev=rev, commit=parent, receipt=sha(receipt)))
-    assert len(objects) == len(events) == 42
+    assert len(objects) == len(events) == final - 2
     assert set(root.glob("videos/*/quality/*")) == objects
+    assert {work / p for p in snapshot(work) if p.parts[0] == "archive"} == files | objects
     assert not list(root.rglob("source.*")) and not list(work.glob("clip-*.mp4"))
 
 
@@ -163,6 +162,49 @@ def launch(base, command, timeout, data=b""):
     env.update(TEMP=str(base), TMP=str(base), PATH=str(Path(env["WINDIR"]) / "System32"))
     return subprocess.run(command, cwd=base, input=data, capture_output=True, env=env,
                           creationflags=subprocess.CREATE_NO_WINDOW, timeout=timeout)
+
+
+def recover_receipt(work, base, archive, fp, connection, check_status, run, request, full, capture, report):
+    """Separate a lost session reply from an explicitly missing archive receipt."""
+    relative = Path("archive/receipts/000000000044.json")
+    receipt = work / relative
+    commit = work / "archive/commits" / relative.name
+    original = canonical(dict(archive=archive, rev=44, sha256=sha(commit)))
+    assert receipt.read_bytes() == original
+    missing = full.copy()
+    expected = missing.pop(relative)
+    assert expected == sha256(original).hexdigest()
+    with connection() as writer:
+        check_status(writer, 44)
+        # Observe the real outcome of the interrupted host first.
+        run("restored", 44, reader=True, prior=request, action="trace")
+        capture("saved", full)
+        # Only the new disposable fixture is changed. The lock owner must
+        # issue no further commands until the read-only checks finish.
+        backup = receipt.rename(base / "receipt-44.json")
+        assert backup.read_bytes() == original
+        capture("removed", missing)
+        run("incomplete", 44, reader=True, prior=request, action="trace")
+        with connection() as reader:
+            state = reader.call("archive.status", {})
+            check_status_reply(state, archive, 44, 2, True)
+            assert reader.rev == 44
+            saved = decode_reply(request)
+            for op, token, body, revision in (
+                ("quality.lookup", saved["id"], saved["body"], saved["rev"]),
+                ("quality.history", key(), dict(fingerprint=fp, clip=CLIP, offset=0), 44),
+            ):
+                reply = reader.call(op, body, tag=token, revision=revision)
+                exact(reply, dict(id=token, ok=False, error="UNAVAILABLE", hint="archive", retry=True))
+                report.setdefault("incomplete", {})[op] = reply["error"]
+        capture("incomplete", missing)
+    capture("before-status", missing)
+    with connection() as writer:
+        check_status(writer, 44)
+        assert receipt.read_bytes() == backup.read_bytes() == original
+        check_change(missing, snapshot(work), added={relative: expected})
+        capture("repaired", full)
+    report["receipt44"] = expected
 
 
 def exercise(base, package, exe, report, deadline):
@@ -210,7 +252,7 @@ def exercise(base, package, exe, report, deadline):
         status = writer.call("archive.status", {})
         archive = writer.archive
         assert re.fullmatch("[0-9a-f]{32}", archive)
-        assert status["rev"] == 0 and not status["result"]["readOnly"]
+        check_status_reply(status, archive, 0, 0, False)
         writer.add(original, "reference", "added")
         assert writer.rev == 1
     baseline = snapshot(work)
@@ -218,31 +260,40 @@ def exercise(base, package, exe, report, deadline):
 
     def check_status(writer, rev):
         reply = writer.call("archive.status", {})
-        exact(reply["result"], dict(archive=archive, readOnly=False, recordings=1 if rev < 3 else 2))
+        check_status_reply(reply, archive, rev, 1 if rev < 3 else 2, False)
         assert writer.rev == rev
 
     pending_file = Path("quality-pending") / (archive + ".pending")
     active_file = Path("quality-pending-" + archive + ".active")
     pending_files = {pending_file, active_file}
 
-    def run(mode, rev, *, reader=False, prior=None, folder=base, identity=archive, repaired=None):
+    def run(mode, rev, *, reader=False, prior=None, folder=base, identity=archive, repaired=None,
+            action=None, predecessor=None):
         before = snapshot(folder / "work")
         count = 1 if rev < 3 else 2
         row = dict(mode=mode, revision=rev, recordings=count, reader=reader, passed=False,
                    before=digest(archive_files(before)), rejected=[])
         report["runs"].append(row)
-        result = launch(folder, [exe, package / "RallyLens.exe", mode, str(rev), str(count), str(reader)],
-                        min(60, remaining()), (fp + "\n" + identity + "\n").encode("ascii"))
-        if result.returncode or result.stderr:
+        command = [exe, package / "RallyLens.exe", mode, str(rev), str(count), str(reader)]
+        if action:
+            command.append(action)
+        result = launch(folder, command, min(60, remaining()), (fp + "\n" + identity + "\n").encode("ascii"))
+        row["exit"] = result.returncode
+        if result.returncode != {"before": 73, "reply": 74}.get(action, 0) or result.stderr:
             reason = result.stderr.decode("ascii", "replace").strip()
             if re.fullmatch(r"[A-Za-z.]+ [A-Za-z]+", reason):
                 row["failure"] = reason
             raise RuntimeError(mode, row.get("failure", "host process"))
         lines = result.stdout.decode("ascii").splitlines()
-        assert lines.pop() == "ok"
+        cut = action in ("before", "reply")
+        terminal = lines.pop()
+        assert terminal == ("cut " + action if cut else "ok")
+        row["terminal"] = terminal
         sample = request = None
         for line in lines:
             kind, details = line.split(" ", 1)
+            if action and kind in ("enter", "done"):
+                continue  # Validated as one exact transcript below.
             if kind == "sample":
                 assert sample is None
                 sample, size, output, phase = details.split()
@@ -258,6 +309,10 @@ def exercise(base, package, exe, report, deadline):
                 assert details != "CommitRestore" or mode == "transfer"
                 row["rejected"].append(details)
         assert bool(sample) == (mode in ("first", "second", "ordinary", "reader", "hidden", "labels", "legacy"))
+        if action:
+            assert request is not None
+            row.update(action=action, exchanges=exchange_log(action, mode, reader, result.returncode,
+                                                              result.stdout, request, predecessor))
         after = snapshot(folder / "work")
         row["after"] = digest(archive_files(after))
         committing = mode in ("first", "second", "restore", "transfer") and not reader
@@ -272,14 +327,16 @@ def exercise(base, package, exe, report, deadline):
             record = (work / pending_file).read_bytes()
             fields = archive.encode("ascii") + row["recordings"].to_bytes(4, "little")
             assert (work / active_file).stat().st_size == 32
-            row.update(pending=after[pending_file], witness=after[active_file])
+            row.update(pending=after[pending_file], witness=after[active_file],
+                       pending_size=len(record), prefix=sha256(record[:-32]).hexdigest(),
+                       witness_size=(work / active_file).stat().st_size)
             if mode == "transfer":
                 stage = pending_file.with_suffix(".stage")
                 row["predecessor"] = before[stage]
                 assert before[active_file] != after[active_file]
                 assert record[:-32] == b"RLQ3" + fields + bytes.fromhex(before[stage]) + request
-                predecessor, = (r for r in report["runs"] if r["mode"] == "publish")
-                assert before[stage] == predecessor["pending"] and before[active_file] == predecessor["witness"]
+                published, = (r for r in report["runs"] if r["mode"] == "publish")
+                assert before[stage] == published["pending"] and before[active_file] == published["witness"]
                 assert pending_file not in before and stage not in after
                 unaffected = {p: v for p, v in before.items() if p.parts[0] != "archive" and p not in {stage, active_file}}
                 assert {p: v for p, v in after.items() if p.parts[0] != "archive" and p not in pending_files} == unaffected
@@ -288,9 +345,20 @@ def exercise(base, package, exe, report, deadline):
                 assert record[:-32] == b"RLQ2" + fields + request
                 assert {p for p in after.keys() - before.keys() if p.parts[0] != "archive"} == pending_files
                 assert before.items() <= after.items()
-            if committing:
+            if cut:
+                assert mode == "transfer" and row["rejected"] == []
+                assert token != decode_reply(predecessor)["id"] and expected == decode_reply(predecessor)["body"]
+                assert row["pending"] != row["predecessor"]
+                if action == "before":
+                    assert archive_files(before) == archive_files(after)
+                else:
+                    check_transfer(archive_files(before), archive_files(after), archive, token, expected)
+                    events[rev + 1] = token, expected
+            elif committing:
                 refusals = ["Acknowledge", "CommitRestore"] if mode == "transfer" else ["Commit"]
                 assert row["rejected"] == refusals and row["before"] != row["after"]
+                if rev == 43:
+                    check_transfer(archive_files(before), archive_files(after), archive, token, expected)
                 events[rev + 1] = token, expected
             else:
                 assert row["before"] == row["after"]
@@ -298,12 +366,13 @@ def exercise(base, package, exe, report, deadline):
             assert request == prior
             expected = before | (repaired or {})
             assert archive_files(expected) == archive_files(after)
-            if reader:
-                assert row["rejected"] == ["Acknowledge"] and before == after
+            if reader or mode.startswith("hold-"):
+                assert row["rejected"] == (["Acknowledge"] if reader else [])
+                check_change(before, after)
             else:
-                removed = {pending_file.with_suffix(".stage"), active_file} if mode == "absent" else pending_files
-                assert removed <= expected.keys()
-                assert after == {p: v for p, v in expected.items() if p not in removed}
+                assert not row["rejected"]
+                removed = {pending_file.with_suffix(".stage"), active_file} if mode == "absent" and not action else pending_files
+                check_change(before, after, added=repaired, removed=removed)
         else:
             assert request is None and before == after
         row["passed"] = True
@@ -365,29 +434,76 @@ def exercise(base, package, exe, report, deadline):
     with connection() as writer:
         check_status(writer, 43)
         run("absent", 43, reader=True, prior=unsent)
-    if report["transfer"]:
-        restored = run("transfer", 43)
+    cut = report.get("cut")
+    target_revision = 43 if cut == "before" else 44
+    if cut:
+        restored = run("transfer", 43, action=cut, predecessor=unsent)
+        transfer = report["runs"][-1]
+        expected_files = snapshot(work)
+        checkpoints = report["checkpoints"] = []
+        # Only synthetic operation IDs, so a second verifier can reconstruct
+        # both requests after acknowledgement has removed their local files.
+        report["operations"] = [decode_reply(raw)["id"] for raw in (unsent, restored)]
+
+        def capture(stage, expected, *, cleared=False):
+            files = snapshot(work)
+            check_change(expected, files)
+            proof = None
+            if not cleared:
+                proof = evidence(work, archive, transfer["predecessor"], restored)
+                assert all(transfer[k] == v for k, v in proof.items())
+            else:
+                assert not (files.keys() & pending_files) and pending_file.with_suffix(".stage") not in files
+            other = {p.as_posix(): value for p, value in files.items()
+                     if p.parts[0] != "archive" and p not in pending_files}
+            checkpoints.append(dict(stage=stage, archive=digest(archive_files(files)), other=digest(other),
+                                    proof=proof, host_count=len(report["runs"])))
+
+        capture("interrupted", expected_files)
+        if cut == "reply":
+            recover_receipt(work, base, archive, fp, connection, check_status, run, restored,
+                            expected_files, capture, report)
+        observed = "absent" if cut == "before" else "restored"
         with connection() as writer:
-            check_status(writer, 44)
-            run("restored", 44, reader=True, prior=restored)
+            check_status(writer, target_revision)
+            run(observed, target_revision, reader=True, prior=restored, action="trace")
+            capture("reader", expected_files)
+        hold = "hold-absent" if cut == "before" else "hold-saved"
+        run(hold, target_revision, prior=restored, action="trace")
+        capture("held", expected_files)
+        run(observed, target_revision, prior=restored, action="trace")
+        capture("acknowledged", {p: v for p, v in expected_files.items() if p not in pending_files}, cleared=True)
     else:
-        run("absent", 43, prior=unsent)
-        restored = run("restore", 43)
-    assert decode_reply(unsent)["id"] != decode_reply(restored)["id"]
-    run("restored", 44, prior=restored)
+        if report["transfer"]:
+            restored = run("transfer", 43)
+            with connection() as writer:
+                check_status(writer, 44)
+                run("restored", 44, reader=True, prior=restored)
+        else:
+            run("absent", 43, prior=unsent)
+            restored = run("restore", 43)
+        assert decode_reply(unsent)["id"] != decode_reply(restored)["id"]
+        run("restored", 44, prior=restored)
     final = snapshot(work)
     with connection() as writer:
-        check_status(writer, 44)
+        check_status(writer, target_revision)
         history(writer, fp, events, report)
-        pending = decode_reply(unsent)
-        reply = writer.call("quality.lookup", pending["body"], tag=pending["id"], revision=pending["rev"])
-        exact(reply, dict(ok=True, id=pending["id"], rev=44, result=dict(state="absent", fingerprint=fp)))
+        report["resolution"] = []
+        for raw in (unsent, restored):
+            pending = decode_reply(raw)
+            reply = writer.call("quality.lookup", pending["body"], tag=pending["id"], revision=pending["rev"])
+            result = dict(state="absent", fingerprint=fp)
+            if raw == restored and target_revision == 44:
+                result.update(state="saved", version=44, recordings=2)
+            exact(reply, dict(ok=True, id=pending["id"], rev=target_revision, result=result))
+            report["resolution"].append(dict(request=sha256(raw).hexdigest(), state=reply["result"]["state"],
+                                              revision=reply["rev"]))
     assert final == snapshot(work) and baseline.items() <= final.items()
     assert not original.exists() and sha(moved) == fp and sha(another) == second
     assert len({row["output"] for row in report["runs"] if "output" in row}) == 1
     assert len({row["output"] for row in report["seed_samples"]}) == 1
     disk(work, archive, records, events, report)
-    report.update(final=digest(archive_files(final)), source_unchanged=True, desktop_commits=[2, 4, 44],
+    report.update(final=digest(archive_files(final)), source_unchanged=True, desktop_commits=[2, 4] if cut == "before" else [2, 4, 44],
                   core_seed_commits=39, original_files=len(baseline), final_files=len(final))
 
 
@@ -417,8 +533,9 @@ def run_bundle(base, report, deadline):
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--transfer"]):
-        raise SystemExit("optional argument: --transfer")
+    options = {"--transfer": None, "--transfer-before": "before", "--transfer-recovery": "reply"}
+    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1] not in options):
+        raise SystemExit("optional argument: --transfer | --transfer-before | --transfer-recovery")
     rl_files.require_local(AREA)
     with ExitStack() as stack:
         for directory in (*reversed(AREA.parents), AREA):
@@ -433,6 +550,8 @@ def main():
         report = dict(inputs=inputs(), transfer=bool(sys.argv[1:]), tools=rl_media._SHA, python=sys.version.split()[0],
                       interpreter=sha(Path(sys.executable)), synthetic=True, packaged=True, passed=False,
                       imports=[], runs=[], pages=[], rejections={}, seed_samples=[], disk=[])
+        if len(sys.argv) == 2 and options[sys.argv[1]]:
+            report["cut"] = options[sys.argv[1]]
         start = time.monotonic()
         try:
             run_bundle(base, report, start + 170)
