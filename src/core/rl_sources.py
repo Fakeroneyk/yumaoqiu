@@ -107,6 +107,57 @@ def _managed(stack, work, row):
     return folder / row["file"]
 
 
+def _registered(locks, work, archive, op, request_hash, row):
+    if row["mode"] == "reference":
+        path, check_mapping = _origin(locks, work, archive, op, request_hash, row)
+        ingest._parents(path, locks)
+    else:
+        path = _managed(locks, work, row)
+        check_mapping = None
+    source, size, check_source = _hold(locks, path, ("CONFLICT", "changed"))
+    if size != row["size"]:
+        raise LibraryError("CONFLICT", "changed")
+    return path, source, size, check_mapping, check_source
+
+
+def camera_stamp(source):
+    """Only for a file whose content was verified under the current protection."""
+    handle = ingest._handle(source)
+    identity = ingest._identity(handle)
+    try:
+        usn = ingest._read_usn(handle, identity)
+    except (OSError, ingest.IngestError):
+        # References can be opened even where change numbers are unavailable.
+        # Without two matching numbers we must check all bytes on each lookup.
+        usn = None
+    if ingest._identity(handle) != identity:
+        raise LibraryError("CONFLICT", "changed")
+    return identity, usn
+
+
+@contextmanager
+def hold_comparison(work, archive, op, request_hash, row, stamp, cancelled):
+    """Pin the same committed mapping and video for just this display request."""
+    argument(isinstance(work, Path) and work == Path.cwd() and valid_id(archive) and valid_id(op)
+             and valid_hash(request_hash) and _metadata(row) and callable(cancelled))
+    with ingest._translate(), ExitStack() as locks:
+        ingest._stop(cancelled)
+        _, source, size, mapping, current = _registered(locks, work, archive, op, request_hash, row)
+        identity, usn = camera_stamp(source)
+        if stamp[0] != identity:
+            raise LibraryError("CONFLICT", "changed")
+        if usn is None or stamp[1] is None:
+            if ingest._digest(source, size, cancelled, lambda *_: None, "hash") != row["fingerprint"]:
+                raise LibraryError("CONFLICT", "changed")
+        elif stamp[1] != usn:
+            raise LibraryError("CONFLICT", "changed")
+        ingest._stop(cancelled)
+        if mapping is not None:
+            mapping()
+        current()
+        yield
+
+
 @contextmanager
 def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect, camera=False, borrow_camera=False):
     argument(isinstance(work, Path) and work == Path.cwd() and valid_id(archive) and valid_id(op)
@@ -114,15 +165,7 @@ def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspe
              and callable(cancelled) and callable(progress))
     with ingest._translate(), ExitStack() as locks:
         ingest._stop(cancelled)
-        if row["mode"] == "reference":
-            path, check_mapping = _origin(locks, work, archive, op, request_hash, row)
-            ingest._parents(path, locks)
-        else:
-            path = _managed(locks, work, row)
-            check_mapping = None
-        source, size, check_source = _hold(locks, path, ("CONFLICT", "changed"))
-        if size != row["size"]:
-            raise LibraryError("CONFLICT", "changed")
+        path, source, size, check_mapping, check_source = _registered(locks, work, archive, op, request_hash, row)
 
         if inspect:
             from rl_inspection import describe

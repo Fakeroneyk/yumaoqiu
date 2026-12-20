@@ -239,6 +239,9 @@ class ImportSession:
     def camera_impact(self, ticket, change, cancelled, progress):
         return self._camera.impact(self, ticket, change, cancelled, progress)
 
+    def camera_impact_page(self, ticket, result, body, cancelled):
+        return self._camera.impact_page(self, ticket, result, body, cancelled)
+
     def camera_prepare(self, ticket, op, change, cancelled, progress):
         return self._camera.prepare(self, ticket, op, change, cancelled, progress)
 

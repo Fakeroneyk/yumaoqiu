@@ -250,15 +250,16 @@ def verify_all(catalog):
 class SourceLease:
     """One synchronous handoff. Only the already verified source can be retained."""
 
-    __slots__ = ("_pins",)
+    __slots__ = ("_pins", "stamp")
 
     def __init__(self):
-        self._pins = None
+        self._pins = self.stamp = None
 
     def handoff(self, target):
         """Transfer only after all archive callbacks and version checks have passed."""
         argument(type(target) is SourceLease and target._pins is None and self._pins is not None)
         target._pins, self._pins = self._pins, None
+        target.stamp, self.stamp = self.stamp, None
 
     def close(self):
         pins, self._pins = self._pins, None
@@ -395,7 +396,8 @@ def impact(catalog, intent, seen, change, cancelled, progress, lease=None):
     """Compare against the verified branch. No request, operation ID or publication."""
     import rl_camera_observation as observation
     archive, fp = intent.archive, intent.fingerprint
-    with _source(catalog, archive, fp, cancelled, progress, lease=lease) as (video, rotation, recheck):
+    with _source(catalog, archive, fp, cancelled, progress, borrow=True, lease=lease) as live:
+        video, rotation, recheck, source = live
         book, status, read, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
         scope = packed[0]
         del packed
@@ -406,7 +408,20 @@ def impact(catalog, intent, seen, change, cancelled, progress, lease=None):
             raise LibraryError("INVALID", "invalid") from None
         check_cancel(cancelled)
         recheck()
+        if lease is not None:
+            lease.stamp = rl_sources.camera_stamp(source)
         return result
+
+
+def pin_comparison(catalog, intent, stamp, cancelled, lease):
+    op, request_hash, row = catalog.recording(intent.fingerprint)
+    try:
+        with ExitStack() as pins:
+            pins.enter_context(rl_sources.hold_comparison(catalog.root.parent, intent.archive, op,
+                                                         request_hash, row, stamp, cancelled))
+            lease._pins = pins.pop_all()
+    except IngestError as exc:
+        raise LibraryError(exc.code, exc.hint) from None
 
 
 def prepare(catalog, archive, rev, op, fp, change, cancelled, progress, *, admitted=False, seen=None,

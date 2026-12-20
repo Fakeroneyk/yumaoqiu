@@ -543,6 +543,17 @@ class Archive:
         return result
 
     @checked
+    def _pin_comparison(self, ticket, stamp, cancelled, lease):
+        """Only the owning camera session supplies the retained file identity."""
+        import rl_camera_archive as camera
+        intent, seen = self._take_camera_intent(ticket)
+        argument(stamp is not None and lease is not None and intent.action is not camera.changes.Scan)
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
+            intent.verify_source(catalog, self._last)
+            camera.pin_comparison(catalog, intent, stamp, revoked, source)
+        self._camera_intent = ticket, intent, seen
+
+    @checked
     def camera_prepare_admitted(self, ticket, op, change, cancelled, progress, lease=None):
         """Burn exactly one matching grant before any call into media or user callbacks."""
         import rl_camera_archive as camera

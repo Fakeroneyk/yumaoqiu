@@ -3,11 +3,16 @@ from contextlib import closing, contextmanager
 from math import isfinite
 from threading import Event, Lock, current_thread
 
-from rl_library import LibraryError, argument, valid_id
+from rl_library import LibraryError, argument, check_cancel, valid_id
 
 
 _LIFETIME = 120
 _SCAN_LIMIT = 21600  # Same maximum as a source decode, separately from preparation.
+
+
+def _running(stop):
+    check_cancel(stop)
+    return False
 
 
 class _Request:
@@ -19,6 +24,7 @@ class _Request:
         self.owner = current_thread()
         self.ticket = object()
         self.intent = None
+        self.display = None
         self.revoked = Event()
         self.finished = Event()
         self.last = self.end = None
@@ -156,13 +162,46 @@ class CameraSession:
 
     def observe(self, session, ticket, keys, deliver, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
+        req.display = None
         return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_observe(
             req.intent, keys, deliver, stop, progress, lease), retain=True)
 
     def impact(self, session, ticket, change, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
-        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_impact(
-            req.intent, change, stop, progress, lease), retain=True)
+
+        def compare(stop, lease):
+            from rl_camera_impact_page import Index
+            result = req.archive.camera_impact(req.intent, change, stop, progress, lease)
+            index = Index(result, lambda: _running(stop))
+            req.display = (result, index, lease.stamp)
+            return result
+
+        req.display = None
+        return self._run(session, req, cancelled, compare, retain=True)
+
+    def impact_page(self, session, ticket, result, body, cancelled):
+        req = self._claim(session, ticket, opening=False)
+
+        def fetch(stop, lease):
+            from rl_camera_impact_page import PageSizeError
+            if req.display is None or req.display[0] is not result:
+                raise LibraryError("DENIED", "denied")
+            _, index, stamp = req.display
+            try:
+                reply = index.page(result, body, lambda: _running(stop))
+            except PageSizeError:
+                # Retain this very same preview for a smaller page. As with
+                # successful reads, revocation and expiry still take precedence.
+                reply = None
+            except ValueError:
+                raise LibraryError("INVALID", "invalid") from None
+            req.archive._pin_comparison(req.intent, stamp, stop, lease)
+            return reply
+
+        page = self._run(session, req, cancelled, fetch, retain=True)
+        if page is None:
+            raise LibraryError("INVALID", "partial")
+        return page
 
     def prepare(self, session, ticket, op, change, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
