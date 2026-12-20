@@ -115,7 +115,10 @@ def main():
         ('catalog-ui', ['node','tests/catalog/ui/browser.cjs'],{}),
         ('history-host', [*ISOLATED,'-W','error','tests/catalog/host/history.py']+
                          (['--timeout'] if flags.desktop else []),{}),
-        ('history-ui', ['node','tests/catalog/ui/history.cjs'],{})
+        ('history-ui', ['node','tests/catalog/ui/history.cjs'],{}),
+        ('quality-host', [*ISOLATED,'-W','error','tests/catalog/host/quality.py']+
+                         (['--links'] if flags.desktop else []),{}),
+        ('quality-session-pipe', [*ISOLATED,'-W','error','tests/catalog/quality_session.py'],{})
     ])
     if flags.desktop:
         checks.append(('catalog-window', [*ISOLATED,'-W','error','tests/catalog/window.py'],{}))

@@ -49,6 +49,23 @@ internal sealed class HistoryRow
     internal readonly string[] Answers = new string[4];
     internal readonly long[] Origins = new long[4];
 
+    // Only the host holds the binding. The UI may select a displayed row,
+    // never submit the archive, original-frame coordinates or answers to restore.
+    internal HistoryPage.Binding Source { get; private set; }
+    int index;
+
+    internal void Bind(HistoryPage.Binding page, int position)
+    {
+        if (Source != null) throw new InvalidOperationException();
+        Source = page;
+        index = position;
+    }
+
+    internal bool BelongsTo(StatusReply status, string recording)
+    {
+        return Source != null && Source.Matches(status, recording, index, this);
+    }
+
     internal void Validate()
     {
         // Revision zero initializes an empty archive. The recording must have
@@ -115,6 +132,40 @@ internal sealed class HistoryPage
     internal bool Supported;
     internal long Total;
     internal readonly List<HistoryRow> Rows = new List<HistoryRow>();
+
+    // One shared, bounded page. An identical row in a contradictory
+    // history must not authorize restoring a different view of the archive.
+    internal sealed class Binding
+    {
+        internal readonly HistoryPage Page;
+        internal readonly int Offset;
+        internal readonly HistoryClip Filter;
+        readonly string archive, fingerprint, rows;
+        readonly long revision, total;
+        readonly int recordings;
+
+        internal Binding(HistoryPage page, StatusReply status, string recording, HistoryClip filter, int offset)
+        {
+            Page = page;
+            Offset = offset;
+            Filter = filter;
+            archive = status.ArchiveId;
+            revision = status.Revision;
+            recordings = status.RecordingCount;
+            fingerprint = recording;
+            total = page.Total;
+            rows = page.RowsJson();
+            for (int i = 0; i < page.Rows.Count; i++) page.Rows[i].Bind(this, i);
+        }
+
+        internal bool Matches(StatusReply status, string recording, int index, HistoryRow row)
+        {
+            return status.ArchiveId == archive && status.Revision == revision && status.RecordingCount == recordings &&
+                fingerprint == recording &&
+                Page.Supported && Page.Hint == null && total == Page.Total && index < Page.Rows.Count &&
+                Page.Rows[index] == row && row.Clip != null && rows == Page.RowsJson();
+        }
+    }
 
     internal string RowsJson()
     {
@@ -262,6 +313,23 @@ internal sealed class HistoryPage
             if (before < 0 || after < 0) throw new InvalidDataException();
         }
 
+        // Ascend from the earliest possible check (revision two). Between
+        // a known revision and its stated predecessor there is no room for
+        // another version of this clip. An inferred, unseen row can have
+        // unknown predecessors, except where other clips own the revisions.
+        internal void CheckCapacity(HistoryClip clip, long total)
+        {
+            long possible = 0, prior = 1, occupied = 0;
+            foreach (var fact in facts)
+            {
+                if (!clip.Same(fact.Value.Clip)) { occupied++; continue; }
+                possible += fact.Value.Row == null ? fact.Key - prior - occupied : 1;
+                prior = fact.Key;
+                occupied = 0;
+            }
+            if (total > possible) throw new InvalidDataException();
+        }
+
         internal void CheckSlots(HistoryPage full, int fullOffset, HistoryPage filtered, int offset, HistoryClip clip)
         {
             int matching = full.Rows.FindAll(row => row.Clip.Same(clip)).Count;
@@ -316,6 +384,36 @@ internal sealed class HistoryPage
         }
     }
 
+    internal void CheckRestore(HistoryRow target)
+    {
+        var source = target.Source;
+        if (source == null || Rows.Count == 0 || !Supported) throw new InvalidDataException();
+        var links = new RevisionLinks();
+        links.Add(source.Page);
+        links.Add(this);
+        links.CheckOrder();
+        links.CheckPage(source.Page, source.Offset, source.Filter);
+        links.CheckPage(this, 0, target.Clip);
+        links.CheckCapacity(target.Clip, Total);
+        if (source.Filter == null)
+        {
+            links.CheckSlots(source.Page, source.Offset, this, 0, target.Clip);
+            return;
+        }
+        if (!target.Clip.Same(source.Filter) || Total != source.Page.Total)
+            throw new InvalidDataException();
+        if (source.Offset == 0)
+        {
+            if (RowsJson() != source.Page.RowsJson()) throw new InvalidDataException();
+            return;
+        }
+        var oldest = Rows[Rows.Count-1];
+        var prior = source.Page.Rows[0];
+        long gap = source.Offset - Rows.Count;
+        if (gap == 0) oldest.CheckPrevious(prior);
+        else if (oldest.Previous - prior.Version < gap) throw new InvalidDataException();
+    }
+
     internal static void CheckSelection(HistoryPage full, int fullOffset, HistoryPage filtered,
                                         int offset, HistoryClip clip)
     {
@@ -356,7 +454,9 @@ internal static partial class DesktopProtocol
                                             string fingerprint, HistoryClip clip, int offset)
     {
         CheckHistory(id, status, fingerprint, offset);
-        return new StatusReader(ReadLine(stream)).History(id, status.Revision, fingerprint, clip, offset);
+        var page = new StatusReader(ReadLine(stream)).History(id, status.Revision, fingerprint, clip, offset);
+        if (page.Rows.Count != 0) new HistoryPage.Binding(page, status, fingerprint, clip, offset);
+        return page;
     }
 
     sealed partial class StatusReader

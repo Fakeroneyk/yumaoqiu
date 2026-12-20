@@ -80,7 +80,9 @@ internal sealed class SamplePlayback
     readonly List<SampleResource> streams = new List<SampleResource>();
     Delivery delivering;
     SampleAction pending;
-    SampleReply ready;
+    SampleReply ready, firstFrame;
+    bool delivered;
+    TaskCompletionSource<SampleReply> reviewClose;
     int lastSerial;
     long busyUntil, prepareUntil, closeUntil, expires, idle, nextCheck;
     volatile bool stopped;
@@ -130,9 +132,34 @@ internal sealed class SamplePlayback
 
     internal bool Available { get { return ready != null && Valid() && active(); } }
 
+    // Called on the playback thread before revocation. A regular close never
+    // creates a review. Resolve only after the original pump has surrendered
+    // the pipe, including any final closing -> poll -> closed exchange.
+    internal Task<SampleReply> CloseForReview(int sequence, int inspection,
+        Action<SampleReply,SampleReply> capture)
+    {
+        if (Sequence != sequence || Inspection != inspection || !Available || !delivered ||
+            firstFrame == null || reviewClose != null || finished) throw new InvalidOperationException();
+        capture(ready, firstFrame);
+        reviewClose = new TaskCompletionSource<SampleReply>();
+        Cancel(null);
+        return reviewClose.Task;
+    }
+
     internal void Cancel(string hint)
     {
-        if (stopped) return;
+        if (stopped)
+        {
+            // A previously started frame lookup or lease check may fail
+            // after local revocation. Still drain close, but never validate it.
+            if (reviewClose != null && hint != null && reason == null)
+            {
+                reason = hint;
+                try { Notice("failed", ",\"hint\":\"" + reason + "\""); }
+                catch (Exception) { Abort(); }
+            }
+            return;
+        }
         stopped = true;
         reason = hint;
         closeUntil = clock() + 18000;
@@ -159,6 +186,7 @@ internal sealed class SamplePlayback
     {
         if (finished) return;
         finished = true;
+        if (reviewClose != null) reviewClose.TrySetCanceled();
         broken();
     }
 
@@ -171,6 +199,7 @@ internal sealed class SamplePlayback
             Cancel("timeout");
             Abort();
         }
+        else if (stopped) return; // Local revocation is not a failed lease check.
         else if (!active()) Cancel(null);
         else if (ready == null && now >= prepareUntil) Cancel("timeout");
         else if (ready != null && !Valid()) Cancel("expired");
@@ -178,7 +207,7 @@ internal sealed class SamplePlayback
 
     internal void Frame(SampleAction action)
     {
-        if (action.Kind != "library.frame" || action.Sequence != Sequence || ready == null || !active() ||
+        if (stopped || action.Kind != "library.frame" || action.Sequence != Sequence || ready == null || !active() ||
             action.Parent <= lastSerial || action.Value.Value > 2 * (ready.StopTicks - ready.StartTicks)) return;
         long now = clock();
         if (!ValidAt(now)) { Cancel("expired"); return; }
@@ -296,6 +325,7 @@ internal sealed class SamplePlayback
         if (!Available) { Cancel("expired"); return; }
         nextCheck = clock() + 1000;
         delivering.Finish(body);
+        delivered = true;
         delivering = null;
     }
 
@@ -305,11 +335,12 @@ internal sealed class SamplePlayback
         pending = null;
         var r = await Task.Run(() => Call(SampleRequest.Frame(Id(), status, ready, intent.Value.Value)));
         if (!Available || lastSerial != intent.Parent) return;
+        if (r.Ticks == 0 && r.Pts == ready.FirstPts) firstFrame = r;
         Notice("frame", ",\"serial\":" + N(intent.Parent) + ",\"ticks\":" + N(r.Ticks) +
             ",\"stream\":" + N(r.Stream) + ",\"pts\":\"" + N(r.Pts) + "\"");
     }
 
-    async Task Release()
+    async Task<SampleReply> Release()
     {
         var response = await Task.Run(() => Call(SampleRequest.Close(Id(), status, operation)));
         while (response.State == "closing" && !finished)
@@ -318,7 +349,8 @@ internal sealed class SamplePlayback
             await Task.Delay(35);
             response = await Task.Run((Func<SampleReply>)Poll);
         }
-        if (response.State != "closed") throw new InvalidDataException();
+        if (response.State != "closed" || clock() >= closeUntil) throw new InvalidDataException();
+        return response;
     }
 
     internal async void Start()
@@ -344,12 +376,22 @@ internal sealed class SamplePlayback
                 }
             }
             catch (Rejected error) { Cancel(error.Hint); }
-            catch (OperationCanceledException) { Cancel("expired"); }
+            catch (OperationCanceledException)
+            {
+                // Local revocation deliberately makes range assembly abort.
+                // A core rejection instead arrives through Rejected above.
+                if (!stopped) Cancel("expired");
+            }
             if (finished) return;
-            if (opened) await Release();
+            var closed = opened ? await Release() : null;
             if (finished) return;
             if (reason == null) Notice("closed");
             complete();
+            if (reviewClose != null)
+            {
+                if (closed != null && reason == null && active()) reviewClose.TrySetResult(closed);
+                else reviewClose.TrySetCanceled();
+            }
             finished = true;
         }
         catch (Exception)

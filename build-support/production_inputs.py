@@ -21,7 +21,8 @@ def required_sample(root):
     return [*required_media(root), root / "src/core/rl_sample_job.py", root / "src/core/rl_quality.py",
             *(root / "src/desktop" / name for name in
               ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
-               "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs"))]
+               "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs",
+               "QualityProtocol.cs", "QualityPending.cs", "QualitySession.cs"))]
 
 
 def snapshot(root, digest):

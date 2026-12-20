@@ -19,6 +19,7 @@ REQUIRED = ["components/" + f for f in MEDIA] + [
     "src/core/rl_sample_job.py", "src/core/rl_quality.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
     "src/desktop/HistoryProtocol.cs", "src/desktop/HistoryController.cs",
+    "src/desktop/QualityProtocol.cs", "src/desktop/QualityPending.cs", "src/desktop/QualitySession.cs",
     "src/desktop/SamplePlayback.cs", "src/desktop/SampleResource.cs", "src/desktop/SampleWeb.cs",
 ]
 
@@ -92,6 +93,7 @@ class BundleInputs(unittest.TestCase):
         scripts = test_m0.scripts()
         paths = [ROOT / "tests/sample/fixtures.py", ROOT / "tests/inspection/media_cases.py",
                  ROOT / "tests/imports/roundtrip.py"]
+        paths.extend(f for f in (ROOT / "tests/catalog").rglob("*") if f.suffix in (".py", ".cs", ".cjs"))
         paths.extend(p for p in Path(__file__).parent.glob("*") if p.suffix in (".py", ".cs"))
         paths.extend(f for f in (ROOT / "tests/sample_window").rglob("*") if f.suffix in (".py", ".cs", ".cjs"))
         for path in paths:
