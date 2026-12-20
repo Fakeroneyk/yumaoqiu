@@ -1,0 +1,146 @@
+{
+  "acceptance": "f85b210ce178fa0b9360dfc7f7b4cbc3061ec64e4c6bfb1111a9930c019f2f39",
+  "base": "c5b649c2146b78e342ba7981b931cf886b0ee0e4",
+  "desktop": false,
+  "development": {
+    "batch": "tmpag6i88lw",
+    "count": 30,
+    "damaged": "e7b82de6b6e7b31b5c45f9f04b3c57af06a3d13f1a7c1786ee3fdfd41a6f5ee1",
+    "head16": "e8ed312899ed0227036610c00c8d3b06ce882d7a9a127c836b24c71620e34f8d",
+    "head17": "a4a162a28955509a421be798833da50beef7c16846a135224ebae636f06f8bb4",
+    "log": "33a0fb93fedaf5c35ada50c032e624b424d511bcfb2fd5637a57803a20732fd0",
+    "names": "187ec5e28fef130a2d5bff481ed4b80b7d79803bfc62ea95efc85860f836dd3f",
+    "original": "711cd2ea1949c73a84d618894e4c1a8c8ab592f558ecfb9530271181bb688de0"
+  },
+  "fixture": {
+    "denominator": "60000",
+    "events_per_recording": [
+      11,
+      2
+    ],
+    "files_offline": 54,
+    "links": 1,
+    "reference_clips": 2,
+    "summary_end_pts": "214000"
+  },
+  "format": "camera-host-read-1",
+  "host_writes": false,
+  "independent": {
+    "batch": "tmpdx3m82vd",
+    "count": 30,
+    "damaged": "9aba294f61d9b081f69cbc55c3f8e3e5a2c315417e8382aed461813e04125c14",
+    "head16": "7314483dd6939828b34aa53b9c6ba266624ac1bca6cf9eb668fa89749a138823",
+    "head17": "dda892e42b532e1fbe5f821a2bcfb33a211225eb3dda325fa773e93a5b6f6ab8",
+    "log": "2c4f99902f1fc5e65c537aef6203b5ac7c374e0f5cdb828889f4a8874a916937",
+    "names": "187ec5e28fef130a2d5bff481ed4b80b7d79803bfc62ea95efc85860f836dd3f",
+    "original": "16e3530062c797fe2a3ea6f4386cd29cb27e615c30376e0a4a81f626da81ae1c"
+  },
+  "initial_logs": {
+    "dev01": "b73132fdd338c6ddc9141f5d06cce767323ea7d61c8d2ecd3d2c68268b119ea8",
+    "dev02": "94b79a94a46b54f9ed8663fb2e99d4e8e4c08c47e7b6368270a49400683d01b4",
+    "large01": "23eb44b8e773d00af841571a3392f10309e7b30ea5a6b22440a0a0b403ed21f9",
+    "sample-pipe01": "f8234a8488af5c8742ab0b33b6ae3c577ca0392b2336899846d4b84d4232f02d",
+    "session01": "51a543a763c12c8161dd23839c4f412d0505ce75b404acb529d9d88d560ead1e",
+    "start-before": "9ffb6a6d8c8d3ad0ec16254ef9b74062c291e0a9ad907d24c71a51376f3c8319",
+    "terminal-after": "c9db9cd3d4a4529dfb46b63c945d774ef0c1646234dedce92eed32f99d3a8f42",
+    "terminal-before": "8a93c93e3b0e35962076d0a453b42ebe0d5e521434ef56e151be1c8ed1895821"
+  },
+  "inputs": {
+    "build-support/production_inputs.py": "0f29471851ccf7225cfd49d62214b2cdedcb399494b72fde0e3ae16e72175ded",
+    "src/core/rl_archive.py": "755fa12ce1cc8e8113b5e687d0b255591ad44df53f07041f3ec352f21acb9507",
+    "src/core/rl_camera_page.py": "ef914966c6804dced68f322050daf150b6fde9512238175b617be2c417f4e1b9",
+    "src/core/rl_imports.py": "e49bb6d6ed233556558d1b97568f46a48fcaf4672eb1cd94a93c905444b39d19",
+    "tests/camera_host/channel.py": "f8c22b93670b103cc1b24dfdfe531f9cd7d31d7c525991e7654887bec14601d5",
+    "tests/camera_host/long_pipe.py": "0b587bcaec09da2f60878eb9b49a20f5b5d04459b389d00dc896cd87cd9124c6",
+    "tests/camera_host/seed.py": "913299f97156e0e98e8b0997107f602dd9aa0af118ed463304ebfd8e2f780956",
+    "tests/camera_host/test_projection.py": "373d1c6a0f17d007d2e9d24934f3d4a85f4304c478c1cbcb3645871cb36dd23b",
+    "tests/camera_host/test_service.py": "7aadd3b784723b1207b11f78065825652115e8d89f3660d75aa92eb8591a0820",
+    "tests/camera_host/test_session.py": "a0d03ca0533160a727c4b014e16bfec7a944f4003dee342528181aa8014c4606"
+  },
+  "integration": {
+    "batch": "tmp1tx0wycb",
+    "count": 30,
+    "damaged": "3ff0d07908ae59f7af2c9a4fcba1d57facac449c0f9e66d89d62425896b78ee5",
+    "head16": "3f287c418ff72c7ff3c4992f5bf82375219e95b42874e4f6c22fe0e5a9d05655",
+    "head17": "ebebd11f9573da2854fa100fdf5a38556a556396930b74d89e274888bc9664e2",
+    "log": "36968fc519a6acd3f76e9e565c0ab2feaf736c329afac3c79b13343cd71ee612",
+    "names": "187ec5e28fef130a2d5bff481ed4b80b7d79803bfc62ea95efc85860f836dd3f",
+    "original": "c0abe4f4ee5f0a12992a258c21582b7359a083a9120f7d53f273c621bdc63085"
+  },
+  "maximum": {
+    "axis": "59f152595e0a1f58ea97dbd9815980be137e1681abb9051db69dec52335835f1",
+    "bytes": 160666751,
+    "cancel_ms": 50,
+    "close_ms": 52,
+    "frames": 20000000,
+    "head": "86985b89594d60047499b2e00f94de3a341ce9eb2f6b7741ac68966e8a704083",
+    "initial_ms": 2,
+    "log": "8fdca0b455d23274159147688c08e3dd192bab3baf0e5a88ac6614d1c1b1754d",
+    "pipe": "src/core/main.py",
+    "read_ms": 15975,
+    "setup": "generated_timeline_with_stubbed_source_observation"
+  },
+  "mode": "source_process_standard_io",
+  "packaged": false,
+  "production_sha256": "16d8bdd0f95cb5cf0e1e3993e5fc01e88ace5fcabea5e54a9933f04bcf6e2682",
+  "production_source_count": 85,
+  "regression": {
+    "camera-archive01": {
+      "count": 35,
+      "log": "5cd7f374262cbef957af3c32b46713fbd4d61fd209340a35e2ac05210c5c6ff4",
+      "names": "e212f7b6891c7cbdeb76e626fd3bcdde1b6d6482be31733d535bd7f0d4ae723d"
+    },
+    "camera01": {
+      "count": 30,
+      "log": "298a40f94436097ac92378d987b1e9bdbc5d6fd0731bce1bc5b6a676c12194a1",
+      "names": "4f1f779f6767fa8c953fe84e516a2f76a01ed9f6048f1b961a1e209ea525b22f"
+    },
+    "catalog01": {
+      "count": 41,
+      "log": "5eb4dc2bfea65aba62f6d7235689dadc56ddad2b6369bd0a21f53888a4e80e3b",
+      "names": "e7ee5f08e32f3b0548b0aac1d2bec558aa3c90b2cad119d928193e0f2b45a1ce"
+    },
+    "compat01": {
+      "count": 13,
+      "log": "69ed71de3eddbf6b299155afe60753c05361dadc317f478bff200a6f7dd8171b",
+      "names": "d384347b7af284cd09e3c04f5369dab93e65cd29b8961aaaf1ad72b111545d9a"
+    },
+    "history01": {
+      "count": 37,
+      "log": "fc7719f2ad66f49d6655193ceaf29b34a18a86042a6cc3cc03b6329460affc7d",
+      "names": "6fdd693cc52ba40dd363644fe270ab59590a91efd57be11ef3cf4d626ee9c076"
+    },
+    "imports01": {
+      "count": 14,
+      "log": "6cd91c92296dbce5bb52139377521a8df352a4d9504f043f1fd98f6d2707785c",
+      "names": "3fc4ef88d795c925fb3cd04592ac94d4d9d3c9ea237931b513d7f690e88c4aca"
+    },
+    "inspection01": {
+      "count": 27,
+      "log": "780cd7eaa37a95b3d553d7dcf89ea7aa1fc8626f5e874d344e9f0210bfc0452b",
+      "names": "48b288348a4680dbd663e3581ae28d47e60cc8d5c2ba1daeb984b1335ab9aab8"
+    },
+    "library01": {
+      "count": 29,
+      "log": "21d1ff83486e0e670e12d277e7ec9fbd5ef4bd7b9b67e1947fd28ed29f0f0d78",
+      "names": "b8b88ebb736e2a2b83b3c88c858d23fdbd69a993b5008666664b40179b1994f9"
+    },
+    "relink01": {
+      "count": 15,
+      "log": "d8274afda3617d6c3e1e6a770991edaa91d06f2d6a147c5438e23523c285e4cf",
+      "names": "3e70fdf65c7992b48380369b1eeb2d612630b4fe3ada3ab75e28ba1bc8d75b28"
+    },
+    "sample-pipe02": {
+      "count": 38,
+      "log": "e91004cb62ea550f42189793483c1f9e6871a47124119d7d5a07dd2b1b58b53e",
+      "names": "cbbd566f31dbd52f44d4623c1e83477f4f0d23e10b493361740906cde62c9201"
+    }
+  },
+  "regression_fixture": {
+    "log": "389b63482e9c576aebc026be688f11e3558b31adf5f5aa070ffa978885644bd2",
+    "required": 47,
+    "tests/sample_pipe/test_inputs.py": "d97c79cbc7d0f9f8914be4bb2242125c0e5e1e925f9d16a1318d6bda730b3084"
+  },
+  "review": "aa3904df71ec218c7967f3582622c1d0bdeae1c8f7aec7aa46ab997245e27369",
+  "synthetic": true
+}

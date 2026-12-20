@@ -9,13 +9,25 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / s) for s in ("build-support", "tools")]
 import assemble
 import test_m0
+from production_inputs import required_sample
 
 MEDIA = ["rl_capture.py", "rl_sample.py"]
 for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
     MEDIA.extend(f"{name}/{p.name}" for p in sorted((ROOT / "components" / name).glob("*.py")))
 
 
+# Independent expectations. A missing component must fail even when the
+# build and test inventories are generated from the same reduced source tree.
+for package, modules in (
+    ("rl_camera", ("__init__", "calibration", "intervals", "plane")),
+    ("rl_camera_history", ("__init__", "changes", "codec", "journal", "legacy", "review")),
+    ("rl_camera_store", ("__init__", "axis", "detached")),
+):
+    MEDIA.extend(f"{package}/{name}.py" for name in modules)
+
+
 REQUIRED = ["components/" + f for f in MEDIA] + [
+    "src/core/rl_camera_archive.py", "src/core/rl_camera_page.py",
     "src/core/rl_sample_job.py", "src/core/rl_quality.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
     "src/desktop/HistoryProtocol.cs", "src/desktop/HistoryController.cs",
@@ -29,7 +41,8 @@ class BundleInputs(unittest.TestCase):
     def test_samples_in_build_and_test_inventory(self):
         actual = assemble.source_snapshot()
         self.assertEqual(actual, test_m0.sources())
-        self.assertGreaterEqual(len(MEDIA), 16)
+        self.assertCountEqual(REQUIRED, [p.relative_to(ROOT).as_posix() for p in required_sample(ROOT)])
+        self.assertGreaterEqual(len(MEDIA), 29)
         for rel in REQUIRED:
             with self.subTest(source=rel):
                 self.assertIn(rel, actual)

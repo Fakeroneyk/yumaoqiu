@@ -335,6 +335,43 @@ class Archive:
                 self._camera_busy = False
 
     @checked
+    def camera_page(self, archive, rev, body, cancelled):
+        """Only the asynchronous reader uses this path. Never initialize or repair."""
+        import rl_camera_page
+        argument(valid_id(archive) and type(rev) is int and 0 <= rev < 10**12 and callable(cancelled))
+        rl_camera_page.validate(body)
+        with ExitStack() as pins:
+            current, info, catalog = self._replay(pins, inspection_cancelled=cancelled,
+                                                 require_receipts=True)
+            if archive != info["archive"]:
+                raise LibraryError("DENIED", "denied")
+            if current != rev:
+                raise LibraryError("STALE", "stale")
+            _require(info["recordings"] == len(catalog.rows))
+            fp = body["fingerprint"]
+            catalog.recording(fp)
+            history = None
+            if catalog.cameras is not None:
+                import rl_camera_archive as camera
+                history = camera.history(catalog, fp, cancelled)
+            result = rl_camera_page.page(body, history, catalog.cameras is not None, cancelled)
+            check_cancel(cancelled)
+            self.camera_current(rev)
+            return result
+
+    @checked
+    def camera_current(self, rev):
+        """Pinned append-only log. Probe one successor without replaying on the command reader."""
+        _require(not self._closed and self._last is not None)
+        if self._last[0] == rev:
+            path = self._root / "commits" / f"{rev + 1:012}.json"
+            try:
+                files.native(path).lstat()
+            except FileNotFoundError:
+                return
+        raise LibraryError("STALE", "stale")
+
+    @checked
     def camera_history(self, archive, rev, fingerprint, cancelled=lambda: False):
         """Read historical notes and references only. Does not grant access to media."""
         import rl_camera_archive as camera

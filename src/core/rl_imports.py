@@ -65,6 +65,11 @@ def parse(raw):
     op, body = obj["op"], obj["body"]
     _require(type(obj["v"]) is int and obj["v"] == 1 and _identifier(obj["id"])
              and _identifier(obj["archive"]) and _number(obj["rev"]))
+    if op == "camera.history":
+        from rl_camera_page import validate
+        _require(obj["rev"] < 10**12)
+        validate(body)
+        return obj
     if op in _QUALITY:
         _require(obj["rev"] < 10**12)
         if op == "quality.history":
@@ -208,6 +213,7 @@ class ImportSession:
         self.lock = Lock()
         self.last = None
         self.terminal = None
+        self.deadline = None
         self.closed = False
         self.sample = None
         self.review = None
@@ -230,6 +236,7 @@ class ImportSession:
             self.sample.cancel()
         # Never release the writer lease while a publishing worker still owns it.
         self.wait()
+        self.job = self.terminal = None
 
     def _progress(self, phase, done, total):
         _require(phase in _PHASES and _number(done) and _number(total) and done <= total)
@@ -266,7 +273,13 @@ class ImportSession:
             return saved
 
         try:
-            if task["op"] in ("library.verify", "library.inspect"):
+            if task["op"] == "camera.history":
+                def interrupted():
+                    return self.stop.is_set() or self.clock() >= self.deadline
+
+                page = self.archive.camera_page(task["archive"], rev, task["body"], interrupted)
+                answer = _ok(key, rev, dict(page, operation=key, archive=task["archive"]))
+            elif task["op"] in ("library.verify", "library.inspect"):
                 inspecting = task["op"] == "library.inspect"
                 read = self.archive.library_inspect if inspecting else self.archive.library_verify
                 item = read(task["archive"], rev, task["body"]["fingerprint"], self.stop.is_set, self._progress)
@@ -312,8 +325,26 @@ class ImportSession:
         with self.lock:
             # Publishing a terminal reply also promises that the next query
             # can run. A worker may still be unwinding after storing its answer.
-            answer = self.last if self.busy else self.terminal
-            return dict(answer, id=key)
+            if self.busy:
+                return dict(self.last, id=key)
+            answer = self.terminal
+        if task["op"] == "camera.history":
+            # One delivery only. Cancellation also discards an uncollected page.
+            worker, stop, deadline = self.worker, self.stop, self.deadline
+            self.job = self.terminal = None
+            if answer["ok"] and not stop.is_set() and self.clock() < deadline:
+                try:
+                    self.archive.camera_current(task["rev"])
+                except Exception as exc:
+                    answer = _problem(key, exc)
+            # Even the single successor probe can cross the delivery deadline.
+            if self.closed or self.worker is not worker or self.stop is not stop:
+                return error(key, "DENIED")
+            if stop.is_set():
+                return _ok(key, task["rev"], dict(state="cancelled"))
+            if self.clock() >= deadline:
+                return _failure(key, "UNAVAILABLE", "timeout")
+        return dict(answer, id=key)
 
     def _query(self, key, rev, status, offset, filters=None):
         if filters is None:
@@ -454,12 +485,14 @@ class ImportSession:
             return self._poll(req)
         if self.busy:
             return error(key, "BUSY")
+        if self.job is not None and self.job["op"] == "camera.history":
+            self.job = self.terminal = None
         if op in _QUALITY and self.grant is not None:
             return error(key, "BUSY")
         if op not in _QUALITY and op != "library.query":
             self.review = None
         try:
-            if op == "library.inspect":
+            if op in ("library.inspect", "camera.history"):
                 # status() may perform synchronous archive recovery. Inspect
                 # validates the archive and revision in a read-only worker.
                 if self.grant is not None:
@@ -532,18 +565,26 @@ class ImportSession:
         if key in self.issued:
             return error(key, "DENIED")
         self.issued.add(key)
+        self.worker = self.terminal = None
         self.job = req
-        self.terminal = None
-        self.stop = Event()
-        self._progress("waiting", 0, 0)
-        initial = self.last
-        self.worker = Thread(target=self._run, args=(selection, request_hash))
         try:
+            self.deadline = self.clock() + 120 if req["op"] == "camera.history" else None
+            self.stop = Event()
+            self._progress("waiting", 0, 0)
+            initial = self.last
+            self.worker = Thread(target=self._run, args=(selection, request_hash))
             self.worker.start()
-        except RuntimeError:
-            self.worker = self.job = None
+        except Exception:
+            if self.worker is not None and self.worker.ident is not None:
+                # The thread actually started. Never abandon a potential writer
+                # or lose its durable result if startup reports an error late.
+                self.stop.set()
+                self.worker.join()
+                if req["op"] != "camera.history" and self.terminal is not None:
+                    return self.terminal
+            self.worker = self.job = self.terminal = None
             return error(key, "UNAVAILABLE")
-        if req["op"] == "library.inspect":
+        if req["op"] in ("library.inspect", "camera.history"):
             # Publish the initial ID even if the worker finished immediately.
             return initial
         return self._poll(dict(op="library.progress", archive=req["archive"], rev=req["rev"],
