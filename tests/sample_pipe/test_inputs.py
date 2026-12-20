@@ -20,6 +20,7 @@ REQUIRED = ["components/" + f for f in MEDIA] + [
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
     "src/desktop/HistoryProtocol.cs", "src/desktop/HistoryController.cs",
     "src/desktop/QualityProtocol.cs", "src/desktop/QualityPending.cs", "src/desktop/QualitySession.cs",
+    "src/desktop/QualityReview.cs", "src/desktop/QualityDialog.cs", "src/desktop/QualityStudio.cs",
     "src/desktop/SamplePlayback.cs", "src/desktop/SampleResource.cs", "src/desktop/SampleWeb.cs",
 ]
 

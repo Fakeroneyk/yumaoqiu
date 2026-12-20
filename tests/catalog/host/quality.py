@@ -16,10 +16,14 @@ PROTOCOL = ("DesktopProtocol", "ImportProtocol", "HistoryProtocol", "QualityProt
 SUITES = {
     "QualityProtocolTests": PROTOCOL,
     "QualityPendingTests": ("QualityPending",),
+    "QualityDialogTests": (*PROTOCOL, "SampleProtocol", "SampleRange", "SampleResource", "SamplePlayback",
+                           "QualityPending", "CoreClient", "QualitySession", "QualityDialog"),
+    "QualityReviewTests": (*PROTOCOL, "SampleProtocol", "SampleRange", "SampleResource", "SamplePlayback",
+                           "QualityPending", "CoreClient", "QualitySession", "QualityReview"),
     "QualitySessionTests": (*PROTOCOL, "SampleProtocol", "SampleRange", "SampleResource", "SamplePlayback",
                             "QualityPending", "CoreClient", "QualitySession"),
 }
-GROUPS = ["gates", "comparison", "restore", "cancel", "restart", "absent", "late", "handoff", "receipt-boundary", "joined"]
+GROUPS = ["gates", "comparison", "restore", "cancel", "before-send", "refresh-bounds", "restart", "absent", "late", "handoff", "receipt-boundary", "joined"]
 
 
 def sha(p):
@@ -27,7 +31,8 @@ def sha(p):
 
 
 def files(name):
-    return [*(ROOT / "src/desktop" / (base + ".cs") for base in SUITES[name]), HERE / (name + ".cs")]
+    base_dir = ROOT / "tests/sample_window" if name == "QualityDialogTests" else HERE
+    return [*(ROOT / "src/desktop" / (base + ".cs") for base in SUITES[name]), base_dir / (name + ".cs")]
 
 
 def inputs():
@@ -72,14 +77,17 @@ def main():
             folder.mkdir()
             check_dir(folder)
             exe = run / (suite + ".exe")
+            refs = ["/r:System.Windows.Forms.dll", "/r:System.Drawing.dll"] if suite == "QualityDialogTests" else []
             diagnostics = exercise(folder, suite + "-compile", [
                 CSC, "/nologo", "/platform:x64", "/langversion:5", "/codepage:65001", "/checked+",
-                "/warnaserror", "/utf8output", "/out:" + str(exe), *files(suite)])
+                "/warnaserror", "/utf8output", "/out:" + str(exe), *refs, *files(suite)])
             if diagnostics:
                 raise ValueError("compiler diagnostics")
             options = sys.argv[1:] if suite == "QualityPendingTests" else []
             lines = exercise(folder, suite, [exe, *options])
             groups = GROUPS if suite == "QualitySessionTests" else []
+            if suite == "QualityDialogTests":
+                groups = ["comparison", "ticks", "receipts", "gestures"]
             if (not lines or lines[:-1] != groups or not re.fullmatch(r"checks=[1-9][0-9]*", lines[-1])):
                 raise ValueError("missing checks")
             report["suites"][suite] = dict(checks=int(lines[-1][7:]), groups=groups)

@@ -19,6 +19,13 @@ internal sealed partial class CoreClient
     }
 }
 
+// Distinguish ordinary non-writable comparisons from corrupt history.
+internal sealed class QualityUnavailable : InvalidOperationException
+{
+    internal readonly string Hint;
+    internal QualityUnavailable(string hint) { Hint = hint; }
+}
+
 internal sealed class QualityComparison
 {
     internal readonly QualityWrite Write;
@@ -54,7 +61,7 @@ internal sealed class QualityOutcome
     internal readonly long Revision;
     internal readonly string Fingerprint;
     internal readonly HistoryClip Clip;
-    internal readonly long Version, Restore;
+    internal readonly long Version, Restore, BaseRevision;
     readonly string[] choices;
     internal string[] Choices { get { return choices == null ? null : (string[])choices.Clone(); } }
 
@@ -67,6 +74,7 @@ internal sealed class QualityOutcome
         Hint = receipt.Hint;
         Clip = request.Clip;
         Version = request.Version;
+        BaseRevision = request.Revision;
         Restore = request.Restore;
         Fingerprint = request.Fingerprint;
         choices = request.Answers;
@@ -124,6 +132,36 @@ internal sealed class QualitySession
         lock (gate) phase = Phase.Done;
     }
 
+    // A refresh during the final status query or pending-file publication
+    // can still revoke the write. After the send boundary the UI must drain it.
+    internal bool CancelBeforeSend()
+    {
+        lock (gate)
+        {
+            if (phase == Phase.Sending || phase == Phase.Answered || phase == Phase.Done) return false;
+            phase = Phase.Done;
+            return true;
+        }
+    }
+
+    internal StatusReply Refresh(QualityOutcome seen)
+    {
+        lock (gate)
+        {
+            Require(Phase.Answered);
+            if (seen != answer) throw new InvalidOperationException();
+        }
+        if (!Monitor.TryEnter(owner)) throw new InvalidOperationException();
+        try
+        {
+            var status = Fresh(false);
+            lock (gate) Require(Phase.Answered);
+            if (status.Revision < seen.Revision) throw new InvalidDataException();
+            return status;
+        }
+        finally { Monitor.Exit(owner); }
+    }
+
     void Require(Phase expected)
     {
         if (phase != expected) throw new InvalidOperationException();
@@ -155,7 +193,7 @@ internal sealed class QualitySession
     void CheckTime()
     {
         long now = clock();
-        if (sample != null && (now < started || now - started >= 120000)) throw new InvalidOperationException();
+        if (sample != null && (now < started || now - started >= 120000)) throw new QualityUnavailable("expired");
     }
 
     bool Matches(SampleReply reply, string state, string operation)
@@ -229,16 +267,20 @@ internal sealed class QualitySession
     {
         // The visible recording page may contain no row for this exact clip.
         var page = history(basis, fingerprint, clip, 0);
-        if (page == null || !String.IsNullOrEmpty(page.Hint) || !page.Supported)
-            throw new InvalidOperationException();
+        if (page == null || !String.IsNullOrEmpty(page.Hint))
+            throw new QualityUnavailable(page != null && page.Hint == "stale" ? "stale" : "archive");
+        if (!page.Supported) throw new QualityUnavailable("unsupported");
         page.Validate(basis.Revision, clip, 0);
         var current = page.Total == 0 ? null : page.Rows[0];
         if (current != null && (!current.BelongsTo(basis, fingerprint) ||
             current.Source.Page != page || current.Source.Offset != 0 || !clip.Same(current.Source.Filter)))
             throw new InvalidDataException();
         long version = current == null ? 0 : current.Version;
+        if (target == null && version == 0 && !Array.Exists(selection,v => v == "good" || v == "adjust"))
+            throw new QualityUnavailable("unchanged");
         if (target != null)
         {
+            if (target.Version == version && target.Json() == current.Json()) throw new QualityUnavailable("current");
             if (target.Version >= version || !target.BelongsTo(basis, fingerprint) ||
                 !target.Clip.Same(clip)) throw new InvalidDataException();
             page.CheckRestore(target);

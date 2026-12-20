@@ -22,7 +22,8 @@ def required_sample(root):
             *(root / "src/desktop" / name for name in
               ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
                "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs",
-               "QualityProtocol.cs", "QualityPending.cs", "QualitySession.cs"))]
+               "QualityProtocol.cs", "QualityPending.cs", "QualitySession.cs",
+               "QualityReview.cs", "QualityDialog.cs", "QualityStudio.cs"))]
 
 
 def snapshot(root, digest):

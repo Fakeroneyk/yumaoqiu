@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-quality-dirty="false">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -49,6 +49,17 @@
         导入录像
       </button>
     </div>
+    <section id="qualityUpdates" aria-label="拍摄核对进度" hidden>
+      <div id="qualityNotice" tabindex="-1" role="status" aria-atomic="true"></div>
+      <button type="button" id="qualityLookup" aria-haspopup="dialog" hidden>查证上次核对</button>
+    </section>
+    <dialog id="qualityProgress" aria-labelledby="qualityStep" aria-describedby="qualityWait">
+      <div class="panel-head"><h2 id="qualityStep"></h2></div>
+      <div class="panel-body"><p id="qualityWait" role="status"></p></div>
+      <div class="panel-actions">
+        <button type="button" class="secondary" id="qualityCancel" autofocus>取消</button>
+      </div>
+    </dialog>
     <section id="importPanel" aria-label="导入状态" hidden>
       <div class="import-info">
         <div role="status" aria-atomic="true">
@@ -150,7 +161,8 @@
                 </details>
                 <span class="digest" id="historyDigest"></span>
               </div>
-              <p id="historyScope">只读 · 仅显示档案中的人工记录，不含本窗口草稿。</p>
+              <p id="historyScope"></p>
+              <p id="historyReview" class="review-message" role="status" hidden></p>
               <div class="history-line" role="status" aria-atomic="true">
                 <strong id="historyStatus"></strong>
                 <span id="historyRange"></span>
@@ -218,6 +230,7 @@
                     </div>
                     <div id="qualitySaved" role="group" aria-label="重看本窗口暂存的片段" hidden></div>
                   </div>
+                  <p id="qualityFeedback" class="review-message" role="status" hidden></p>
                   <div id="samplePlayer" hidden>
                     <div id="sampleStage"></div>
                     <div class="sample-transport">
@@ -244,9 +257,10 @@
                     </div>
                     <p id="qualityContext"></p>
                     <p id="qualityInterval"></p>
-                    <p>只核对能判断的项目。结果暂存在本窗口，退出后不保留。</p>
+                    <p id="qualityGuide"></p>
                     <p id="qualityRestoreNote" hidden></p>
                     <button type="button" id="qualityRestore" class="secondary" hidden>带回本段草稿</button>
+                    <button type="button" id="qualitySkipMotion" class="secondary" hidden>本次不改抖动</button>
                     <div class="quality-fields">
                       <fieldset data-quality="court" aria-describedby="courtTip">
                         <legend>全场</legend>
@@ -258,6 +272,7 @@
                         </div>
                         <div class="quality-row">
                           <span data-result="court">待核</span>
+                          <button type="button" class="secondary" data-withdraw="court" aria-label="撤回已有全场判断">撤回原判断</button>
                           <button type="button" class="secondary" data-undo="court" aria-label="撤销全场选择" disabled>撤销</button>
                         </div>
                       </fieldset>
@@ -271,6 +286,7 @@
                         </div>
                         <div class="quality-row">
                           <span data-result="feet">待核</span>
+                          <button type="button" class="secondary" data-withdraw="feet" aria-label="撤回已有脚底判断">撤回原判断</button>
                           <button type="button" class="secondary" data-undo="feet" aria-label="撤销脚底选择" disabled>撤销</button>
                         </div>
                       </fieldset>
@@ -284,6 +300,7 @@
                         </div>
                         <div class="quality-row">
                           <span data-result="far">待核</span>
+                          <button type="button" class="secondary" data-withdraw="far" aria-label="撤回已有远端球员判断">撤回原判断</button>
                           <button type="button" class="secondary" data-undo="far" aria-label="撤销远端球员选择" disabled>撤销</button>
                         </div>
                       </fieldset>
@@ -300,14 +317,17 @@
                         </div>
                         <div class="quality-row">
                           <span data-result="shake">待核</span>
+                          <button type="button" class="secondary" data-withdraw="shake" aria-label="撤回已有抖动判断">撤回原判断</button>
                           <button type="button" class="secondary" data-undo="shake" aria-label="撤销抖动选择" disabled>撤销</button>
                         </div>
                       </fieldset>
                     </div>
                     <p id="qualityAdvice"></p>
                     <p id="qualitySummary"></p>
+                    <p id="qualityPreviewNote"></p>
                     <div class="quality-row quality-actions">
-                      <button type="button" id="qualityConfirm" aria-describedby="qualitySummary" disabled>确认本次核对</button>
+                      <button type="button" id="qualityConfirm" class="secondary" aria-describedby="qualitySummary" disabled>确认本次核对</button>
+                      <button type="button" id="qualityPreview" aria-describedby="qualityPreviewNote" aria-haspopup="dialog" disabled>查看保存内容</button>
                       <button type="button" id="qualityDiscard" class="secondary" hidden>放弃本段核对</button>
                     </div>
                   </div>

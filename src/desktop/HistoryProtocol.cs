@@ -330,6 +330,12 @@ internal sealed class HistoryPage
             if (total > possible) throw new InvalidDataException();
         }
 
+        internal void CheckGap(long higher, long lower, int slots)
+        {
+            foreach (var fact in facts)
+                if (fact.Key < higher && fact.Key > lower && --slots < 0) throw new InvalidDataException();
+        }
+
         internal void CheckSlots(HistoryPage full, int fullOffset, HistoryPage filtered, int offset, HistoryClip clip)
         {
             int matching = full.Rows.FindAll(row => row.Clip.Same(clip)).Count;
@@ -382,6 +388,43 @@ internal sealed class HistoryPage
             else upper = Math.Min(upper, filtered.Total - matching - 1);
             if (lower > upper) throw new InvalidDataException();
         }
+    }
+
+    // Reconcile the bounded set of exact-clip pages read during binary
+    // search. Repeated references must agree even across unvisited gaps.
+    internal static void CheckReadPages(SortedDictionary<int,HistoryPage> pages, long revision, HistoryClip clip)
+    {
+        HistoryPage previous = null;
+        int prior = 0;
+        var links = new RevisionLinks();
+        foreach (var entry in pages)
+        {
+            var page = entry.Value;
+            if (page.Rows.Count == 0) throw new InvalidDataException();
+            if (previous != null)
+            {
+                if (page.Total != previous.Total) throw new InvalidDataException();
+                int gap = entry.Key - prior - previous.Rows.Count;
+                if (gap == 0) CheckAdjacent(previous,page,revision,clip,prior);
+                else if (gap < 0 || previous.Rows[previous.Rows.Count-1].Previous - page.Rows[0].Version < gap)
+                    throw new InvalidDataException();
+            }
+            links.Add(page);
+            previous = page;
+            prior = entry.Key;
+        }
+        links.CheckOrder();
+        previous = null;
+        foreach (var entry in pages)
+        {
+            links.CheckPage(entry.Value,entry.Key,clip);
+            if (previous != null)
+                links.CheckGap(previous.Rows[previous.Rows.Count-1].Version,entry.Value.Rows[0].Version,
+                    entry.Key-prior-previous.Rows.Count);
+            previous = entry.Value;
+            prior = entry.Key;
+        }
+        links.CheckCapacity(clip,pages[0].Total);
     }
 
     internal void CheckRestore(HistoryRow target)

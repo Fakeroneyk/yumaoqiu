@@ -76,7 +76,8 @@
     // untyped archive envelope may settle that request.
     if (data && typeof data === 'object' && Object.hasOwn(data,'type')) {
       if (ready) {
-        if (['library','import','catalog','history','source','sample'].includes(data.type)) imports.receive(data)
+        if (['library','import','catalog','history','source','sample','quality','qualityReturn'].includes(data.type))
+          imports.receive(data)
         else privacy.receive(data)
       }
       return
@@ -186,6 +187,7 @@
     const busy = () => !['closed','initial','idle'].includes(stage)
     function controls(value) {
       stage = value
+      get('qualityLookup').disabled = stage !== 'idle'
       pick.disabled = stage !== 'idle' || previous.readOnly
       prev.disabled = stage !== 'idle' || offset === 0
       next.disabled = stage !== 'idle' || offset + pageSize >= (search?.matchesCount() ?? previous.recordings)
@@ -373,6 +375,166 @@
     const qualityLabel = (key,value)=>value === 'unknown' ? '待核' :
       key === 'shake' ? (value === 'good' ? '稳定' : '有抖动') : value === 'good' ? '看得清' : '需要调整'
 
+    const clipKeys = ['stream','startTicks','stopTicks','firstPts','frames']
+    function validClip(c) {
+      if (!matches(c,clipKeys) || !nonnegative(c.stream) || c.stream > 31 ||
+          !nonnegative(c.frames) || c.frames < 1 || c.frames > 1024 ||
+          !decimal(c.startTicks) || !decimal(c.stopTicks) || !decimal(c.firstPts,true)) return false
+      const begin = BigInt(c.startTicks), width = BigInt(c.stopTicks)-begin, pts = BigInt(c.firstPts)
+      return width >= BigInt(c.frames) && width <= 600000n && pts-begin >= -limit && pts+width <= limit
+    }
+
+    // Only the native host can compare revisions and take final confirmation.
+    // Keep one request while its underlying page is inert. No page message
+    // authorizes a commit or includes an operation ID or original-file path.
+    function reviewTools() {
+      const dialog = get('qualityProgress')
+      const cancel = get('qualityCancel')
+      const lookup = get('qualityLookup')
+      const notice = get('qualityNotice')
+      const updates = get('qualityUpdates')
+      const wait = get('qualityWait')
+      const titles = {preview:'正在核对保存内容',restore:'正在对照旧版',lookup:'正在查证上次核对'}
+      const reasons = {
+        busy:'档案正忙，请稍后再试。', stale:'档案已有更新，请刷新录像库。',
+        expired:'对照已过期，请重新核对。', invalid:'未能核实本次操作，请刷新后查证。',
+        archive:'未能核实档案，请刷新录像库。', readonly:'只读窗口不能保存或确认清理。',
+        unsupported:'此档案不支持保存拍摄核对。', unchanged:'本次判断与档案相同，无需保存。',
+        current:'所选已是本段现版。', conflict:'档案中的操作尚待查证，请返回录像库。'
+      }
+      let next = 0
+      let task = null
+      let unresolved = false
+
+      function announce(text, outstanding, warning = false) {
+        unresolved = outstanding
+        lookup.hidden = !outstanding
+        const extra = outstanding ? '上次核对仍待查证，暂不能保存新核对。' : ''
+        notice.textContent = text + extra
+        updates.dataset.warning = String(outstanding || warning)
+        updates.hidden = !notice.textContent
+      }
+
+      function valid(data) {
+        if (!matches(data,['type','seq','state','hint','pending','rev','version','generation']) ||
+            !['saved','failed','cancelled','none','returned','discarded','pending'].includes(data.state) ||
+            typeof data.hint !== 'string' || data.hint && !Object.hasOwn(reasons,data.hint) ||
+            typeof data.pending !== 'boolean' || !nonnegative(data.rev) ||
+            data.rev < previous.rev || data.rev >= 1e12) return false
+        if (data.state === 'saved') {
+          if (!task || !nonnegative(data.version) || data.version < 2 || data.version > data.rev || data.hint ||
+              !task.cancelled && document.documentElement.dataset.qualityRequest !== task.command ||
+              task.kind === 'preview' && !task.sample.verifiedClose) return false
+          if (task.kind === 'lookup') return data.generation === 0 && !task.offered &&
+            (!previous.readOnly || data.pending)
+          return data.rev === previous.rev+1 && data.version === data.rev &&
+            data.generation === (task.draft?.generation ?? 0)
+        }
+        if (data.rev !== previous.rev || data.version !== 0 || data.generation !== 0 ||
+            data.state === 'pending' && !data.pending || data.state === 'none' && data.pending) return false
+        if (!task) return data.rev === previous.rev && ['pending','none'].includes(data.state)
+        if (task.kind === 'lookup') {
+          if (data.state === 'returned') return task.received && !data.pending && !data.hint
+          if (task.offered) return data.pending && ['failed','cancelled','pending'].includes(data.state)
+          if (data.state === 'discarded') return !previous.readOnly && !data.pending
+          return true
+        }
+        return data.rev === previous.rev && ['cancelled','pending','failed'].includes(data.state)
+      }
+
+      function settle(data) {
+        const current = task
+        clearTimeout(current.timer)
+        task = null
+        delete document.documentElement.dataset.qualityRequest
+        delete document.documentElement.dataset.qualityHandoff
+        dialog.close()
+        const saved = data.state === 'saved'
+        const updated = previous.rev !== data.rev
+        const result = {
+          saved:(current.kind === 'restore' ? '已恢复，另存为修订 ' : '拍摄核对已保存，修订 ')+data.version+'。',
+          cancelled:'已取消。', none:'没有待查的核对。', pending:'',
+          returned:'已取回上次的选择，请在对应录像中重新核对。', discarded:'已放弃未发布的核对。',
+          failed:'未能核实本次操作，请刷新后查证。'
+        }
+        const text = current.offered && data.hint === 'conflict' ?
+          '未能取回选择。请先核实同段草稿，已有草稿未被覆盖。' : reasons[data.hint] || result[data.state]
+        announce(text,data.pending,data.state === 'failed')
+        if (current.kind === 'lookup') controls('idle')
+        current.finish?.(saved && !current.cancelled, notice.textContent, updated)
+        if (updated) {
+          previous = {...previous,rev:data.rev}
+          if (search && previous.recordings) search.refreshQuality()
+          else reveal(notice)
+        } else if (current.kind === 'lookup') reveal(notice)
+      }
+
+      function failed() {
+        settle({state:'failed',hint:'invalid',version:0,rev:previous.rev,pending:true})
+      }
+
+      function receive(data) {
+        if (!task) {
+          if (data.type === 'quality' && data.seq === 0 && ['none','pending'].includes(data.state) &&
+              valid(data)) announce(reasons[data.hint] || '',data.pending)
+          return
+        }
+        if (data.seq !== task.seq) return
+        if (data.type === 'qualityReturn') {
+          if (task.kind !== 'lookup' || task.offered || task.cancelled) return
+          task.offered = true
+          task.received = !previous.readOnly && document.documentElement.dataset.qualityRequest === task.command &&
+            search?.takeDraft(data)
+          if (task.received) document.documentElement.dataset.qualityHandoff = String(task.seq)
+          try { bridge.postMessage((task.received ? 'quality.received:' : 'quality.conflict:')+task.seq) }
+          catch { failed() }
+          return
+        }
+        if (valid(data)) settle(data)
+        else failed()
+      }
+
+      function start(kind,values=[],details={}) {
+        if (task || next >= 2147483647 || (kind !== 'lookup' && (previous.readOnly || unresolved))) return
+        task = {kind,seq:++next,...details}
+        task.command = ['quality.'+kind,task.seq,...values].join(':')
+        if (kind === 'lookup') controls('lookup')
+        task.prepare?.()
+        document.documentElement.dataset.qualityRequest = task.command
+        get('qualityStep').textContent = titles[kind]
+        wait.textContent = kind === 'lookup' ? '只查证上次的操作，不会重新发送。' :
+          '请在桌面对照窗口中确认。取消会保留草稿，已提交的操作需等待结果。'
+        cancel.disabled = false
+        dialog.showModal()
+        cancel.focus()
+        try { bridge.postMessage(task.command) }
+        catch { failed() }
+      }
+
+      function stop() {
+        if (!task || task.cancelled) return
+        task.cancelled = true
+        delete document.documentElement.dataset.qualityRequest
+        cancel.disabled = true
+        wait.textContent = '正在取消。若已提交，请等待核实结果。'
+        // A lost notification must not lock this page forever. Never infer
+        // success or start a new write while the previous outcome is unknown.
+        const cancelled = task
+        task.timer = setTimeout(()=>{ if (task === cancelled) failed() },60000)
+        try { bridge.postMessage('quality.cancel:'+task.seq) }
+        catch { failed() }
+      }
+
+      cancel.addEventListener('click',stop)
+      dialog.addEventListener('cancel',event=>{ event.preventDefault(); stop() })
+      lookup.addEventListener('click',()=>{
+        if (stage === 'idle' && unresolved) start('lookup')
+      })
+      return {start,receive,stop,busy:()=>!!task,pending:()=>unresolved,
+        reset(){ updates.hidden = true }}
+    }
+    const review = reviewTools()
+
     // A sample is valid only inside the inspection which supplied its row.
     // Keep 64-bit source ticks as integers; only the small playback window uses seconds.
     function sampleTools(nextSequence, invalidate) {
@@ -413,6 +575,9 @@
         const restore = get('qualityRestore')
         const discard = get('qualityDiscard')
         const confirm = get('qualityConfirm')
+        const preview = get('qualityPreview')
+        const skipMotion = get('qualitySkipMotion')
+        const feedback = get('qualityFeedback')
         const leave = get('qualityLeave')
         const saved = get('qualitySaved')
         const scope = get('inspectScope')
@@ -421,22 +586,25 @@
         const keys = Object.keys(titles)
         const groups = keys.map(key=>{
           const group = body.querySelector('[data-quality="'+key+'"]')
-          return {key, radios:group.querySelectorAll('input[type="radio"]'),
+          return {key, radios:group.querySelectorAll('input[type="radio"]'), withdraw:group.querySelector('[data-withdraw]'),
             undo:group.querySelector('[data-undo]'), result:group.querySelector('[data-result]')}
         })
         let session = null
         let question = null
-        const blank = ()=>({value:'unknown', confirmed:false})
+        let generation = 0
+        const blank = ()=>({value:'unknown', withdrawn:false, confirmed:false})
         const perKey = init=>Object.fromEntries(keys.map(k=>[k,init(k)]))
         const label = qualityLabel
-        const summary = rows=>keys.map(k=>titles[k]+' · '+label(k,rows[k].value)).join('，')
+        const summary = rows=>keys.map(k=>titles[k]+' · '+
+          (rows[k].withdrawn ? '撤回至待核' : label(k,rows[k].value))).join('，')
         const access = ()=>previous.readOnly ? '只读窗口，核对结果不会保存。' : '仅在本窗口暂存，尚未保存到档案。'
         const current = ()=>session && session.active && job && !job.closing && job.video &&
           job.seq === session.seq && inspected?.seq === session.inspection && !inspected.invalid &&
           inspected.rev === previous.rev && inspected.archive === previous.archive && stage === 'source'
-        const editable = ()=>current() && !session.waiting && !session.prior &&
+        const editable = ()=>current() && !review.busy() && !session.waiting && !session.prior &&
           !job.seeking && !job.video.seeking && !leave.open && !body.hidden
         const known = item=>item.value !== 'unknown'
+        const edited = item=>known(item) || item.withdrawn
         const observed = ()=>session.continuous && motion.checked
 
         function updateLedger() {
@@ -446,7 +614,7 @@
           hint.textContent = ledger.size ? '本窗口有 '+ledger.size+' 段未保存的拍摄核对，可在对应录像中找回。' : ''
         }
 
-        function shortcuts() {
+        function shortcuts(focus) {
           saved.replaceChildren()
           saved.hidden = true
           if (job || !inspected || inspected.invalid) return
@@ -458,22 +626,96 @@
             link.className = 'secondary'
             link.textContent = '重新核对 · '+item.interval
             link.addEventListener('click',()=>{
-              if (!saved.contains(link) || saved.hidden || job) return
+              if (review.busy() || !saved.contains(link) || saved.hidden || job) return
               if (item.position !== 'end') start.value = item.position
               begin(item.position === 'end')
             })
             saved.append(link)
             saved.hidden = false
+            if (item === focus) reveal(link)
           }
         }
 
         function record() {
           const s = session
-          if (s.reference || keys.some(k=>known(s.rows[k]) || s.history[k].length)) {
-            ledger.set(s.id,{...s.descriptor,rows:perKey(k=>({...s.rows[k]})),reference:s.reference})
+          if (s.reference || keys.some(k=>edited(s.rows[k]) || s.history[k].length)) {
+            ledger.set(s.id,{...s.descriptor,rows:perKey(k=>({...s.rows[k]})),reference:s.reference,
+              generation:++generation})
           } else ledger.delete(s.id)
           updateLedger()
           render()
+        }
+
+        function takeDraft(data) {
+          if (!matches(data,['type','seq','fingerprint','clip','choices']) ||
+              typeof data.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(data.fingerprint) ||
+              !validClip(data.clip) || !Array.isArray(data.choices) || data.choices.length !== keys.length ||
+              !keys.every((_,i)=>['keep','unknown','good','adjust'].includes(data.choices[i])) ||
+              data.choices.every(choice=>choice === 'keep')) return false
+          const {fingerprint,choices,clip} = data
+          const {stream,startTicks,stopTicks,firstPts,frames} = clip
+          const {archive} = previous
+          const id = [archive,fingerprint,stream,firstPts,startTicks,stopTicks,frames].join('/')
+          if (ledger.has(id)) return false
+          const rows = perKey(k=>{
+            const value = choices[keys.indexOf(k)]
+            return value === 'keep' ? blank() : {value,withdrawn:value === 'unknown',confirmed:false}
+          })
+          if (frames === 1 && known(rows.shake)) return false
+          const ms = (BigInt(startTicks)+59n)/60n
+          // An input in milliseconds is just a shortcut. Only the matching
+          // first PTS, exact ticks, stream and frame count can retrieve it.
+          const position = ms*60n >= BigInt(stopTicks) ? 'end' :
+            String(ms/1000n)+'.'+String(ms%1000n).padStart(3,'0')
+          const clock = tick=>tick === '0' ? '00:00:00.000' : durationText(BigInt(tick)/60n)
+          const interval = clock(startTicks)+' – '+clock(stopTicks)+' · '+frames+' 帧'
+          ledger.set(id,{archive,fingerprint,stream,interval,position,rows,reference:null,generation:++generation})
+          updateLedger()
+          return true
+        }
+
+        function canPreview() {
+          if (!editable() || previous.readOnly || review.pending() || session.reference) return false
+          const draft = ledger.get(session.id)
+          return draft && draft.generation <= 2147483647 &&
+            keys.some(k=>edited(session.rows[k])) &&
+            keys.every(k=>!edited(session.rows[k]) || session.rows[k].confirmed) &&
+            (!known(session.rows.shake) || observed())
+        }
+
+        function compare() {
+          if (!canPreview()) return
+          const {id,seq,inspection} = session
+          const draft = ledger.get(id)
+          const choices = keys.map(k=>edited(draft.rows[k]) ? draft.rows[k].value : 'keep')
+          review.start('preview',[seq,inspection,draft.generation,choices.join(','),Number(known(draft.rows.shake))],{
+            draft,sample:job,
+            prepare() {
+              // Native PrepareAsync needs the still-valid lease. Revoke the
+              // renderer immediately, but let the host own this one close.
+              job.closing = true
+              clear(job)
+              show('closing','正在关闭样片，草稿已保留…')
+              arm(job,20000)
+            },
+            finish(success,text,updated) {
+              const closed = !job
+              if (!closed && job.seq === seq) {
+                job.closing = false
+                release()
+              }
+              if (closed && success && ledger.get(id) === draft) {
+                ledger.delete(id)
+                updateLedger()
+              }
+              if (!updated) {
+                feedback.hidden = false
+                feedback.textContent = text+' 草稿已保留。重新核对后可再次对照。'
+                if (closed) shortcuts(draft)
+                else status.focus()
+              }
+            }
+          })
         }
 
         function render() {
@@ -483,7 +725,7 @@
           const can = editable()
           const loaded = ledger.has(s.id)
           const waiting = s.waiting && active
-          const pending = keys.filter(k=>known(s.rows[k]) && !s.rows[k].confirmed)
+          const pending = keys.filter(k=>edited(s.rows[k]) && !s.rows[k].confirmed)
           const checked = keys.filter(k=>s.rows[k].confirmed)
           const state = !active ? '样片已关闭，原选择仅供复核。' : waiting ? '正在核对当前画面…' :
             s.prior ? '本段有未保存的核对，请选择是否带回。' : pending.length ? '草稿 · '+pending.length+' 项待确认。' :
@@ -500,19 +742,25 @@
           get('qualityReturn').disabled = !active
           restore.hidden = !s.prior || !active
           restore.disabled = !!waiting
+          skipMotion.hidden = !s.reference || !active || previous.readOnly
+          skipMotion.disabled = !can
           discard.hidden = !loaded
           motion.disabled = !can || !s.continuous
           get('qualityMotionHint').textContent = !active ? '重开同一段样片后再观察。' : !s.continuous ?
             '请保持画面可见并连续播放。静帧不能判断抖动。' : '请确认看到了连续动作。无法判断时保留待核。'
-          for (const {key,radios,undo,result} of groups) {
+          for (const {key,radios,undo,result,withdraw} of groups) {
             const row = s.rows[key]
             for (const radio of radios) {
-              radio.checked = radio.value === row.value
+              radio.checked = !row.withdrawn && radio.value === row.value
               radio.disabled = !can || key === 'shake' && radio.value !== 'unknown' && !observed()
             }
             const last = s.history[key].at(-1)
             undo.disabled = !can || !last || key === 'shake' && known(last.row) && !observed()
-            result.textContent = row.confirmed ? '已核对' : known(row) ? '待确认' : '待核'
+            withdraw.hidden = previous.readOnly
+            withdraw.disabled = !can || row.withdrawn
+            withdraw.setAttribute('aria-pressed',String(row.withdrawn))
+            result.textContent = (row.withdrawn ? '撤回 · ' : '')+
+              (row.confirmed ? '已核对' : edited(row) ? '待确认' : '待核')
           }
           get('qualitySummary').textContent = summary(s.rows)
           const needs = keys.filter(k=>s.rows[k].value === 'adjust')
@@ -520,6 +768,14 @@
             needs.map(k=>titles[k]).join('、')+'需调整。建议移到端线中点后方，抬高并固定机位，避开逆光和遮挡后重拍。无法重拍时可只回看清晰片段或记笔记。' :
             '按这一段实际画面判断。远端无人经过或看不清时，可以保留待核。'
           confirm.disabled = !can || !pending.length
+          preview.hidden = previous.readOnly
+          preview.disabled = !canPreview()
+          get('qualityGuide').textContent = previous.readOnly ? '只核对能判断的项目。退出后不保留本窗草稿。' :
+            '选择“待核”会沿用已有判断。要改回待核，请点“撤回原判断”。'
+          get('qualityPreviewNote').textContent = previous.readOnly ? '' : review.pending() ?
+            '上次核对待查证。请先在录像库查证。' : s.reference ?
+            '请重新判断抖动，或选择“本次不改抖动”。' :
+            '查看保存内容会关闭样片，保留草稿。在对照窗口中确认后才写入档案。'
         }
 
         // Only after the matching, validated native frame lookup.
@@ -551,6 +807,8 @@
           if (leave.open) leave.close()
           question = null
           session = null
+          feedback.hidden = true
+          feedback.textContent = ''
           motion.checked = false
           root.hidden = body.hidden = saved.hidden = true
           saved.replaceChildren()
@@ -605,20 +863,21 @@
           session.last = ticks
         }
 
-        function change(key,value) {
+        function change(key,value,withdrawn = false) {
           if (!editable() || !['unknown','good','adjust'].includes(value)) return
           if (key === 'shake' && value !== 'unknown' && !observed()) return
           const row = session.rows[key]
-          if (row.value === value) return
+          if (row.value === value && row.withdrawn === withdrawn && !(key === 'shake' && session.reference)) return
           // Replacing an old motion reference is itself reversible. Retain
           // it alongside that row only, never as current viewing evidence.
           session.history[key].push({row,reference:key === 'shake' ? session.reference : null})
-          session.rows[key] = {value,confirmed:false}
-          if (key === 'shake' && value !== 'unknown') session.reference = null
+          session.rows[key] = {value,withdrawn,confirmed:false}
+          if (key === 'shake') session.reference = null
           record()
         }
 
         function ask(done) {
+          if (review.busy()) return true
           if (!session || !ledger.has(session.id)) return false
           if (leave.open) return true
           if (current() && !job.video.paused) job.video.pause()
@@ -654,7 +913,10 @@
           else (root.hidden ? open : toggle).focus()
         }
 
-        for (const {key,radios,undo} of groups) {
+        for (const {key,radios,undo,withdraw} of groups) {
+          withdraw.addEventListener('click',()=>{
+            if (!previous.readOnly && !withdraw.disabled) change(key,'unknown',true)
+          })
           for (const radio of radios) radio.addEventListener('change',()=>{
             if (radio.checked && !radio.disabled) change(key,radio.value)
           })
@@ -680,14 +942,19 @@
         confirm.addEventListener('click',()=>{
           if (!editable()) return
           for (const key of keys) {
-            if (known(session.rows[key]) && (key !== 'shake' || observed())) session.rows[key].confirmed = true
+            const row = session.rows[key]
+            if (edited(row) && (key !== 'shake' || !known(row) || observed())) row.confirmed = true
           }
           record()
+        })
+        preview.addEventListener('click',compare)
+        skipMotion.addEventListener('click',()=>{
+          if (session?.reference) change('shake','unknown')
         })
         restore.addEventListener('click',()=>{
           if (!current() || session.waiting || !session.prior || leave.open || body.hidden) return
           const {rows,reference} = session.prior
-          session.rows = perKey(k=>k === 'shake' ? blank() : {value:rows[k].value,confirmed:false})
+          session.rows = perKey(k=>k === 'shake' && known(rows[k]) ? blank() : {...rows[k],confirmed:false})
           session.reference = known(rows.shake) ? rows.shake.value : reference
           session.prior = null
           record()
@@ -715,7 +982,7 @@
         },true)
         window.addEventListener('blur',interrupt)
         updateLedger()
-        return {frame,playing,observeFrame,seeking,interrupt,freeze,reset,shortcuts,ask}
+        return {frame,playing,observeFrame,seeking,interrupt,freeze,reset,shortcuts,ask,takeDraft}
       }
 
       const quality = qualityTools()
@@ -827,7 +1094,7 @@
         send('library.release:' + job.seq)
       }
 
-      function reset() {
+      function reset(revoked = false) {
         if (!inspected) return
         const current = job
         job = null
@@ -837,7 +1104,9 @@
             try { bridge.postMessage('library.release:' + current.seq) } catch { invalidate() }
           }
         }
-        try { bridge.postMessage('library.dismiss:' + inspected.seq) } catch { invalidate() }
+        if (!revoked) {
+          try { bridge.postMessage('library.dismiss:' + inspected.seq) } catch { invalidate() }
+        }
         quality.reset()
         inspected = null
         panel.hidden = player.hidden = true
@@ -845,7 +1114,7 @@
       }
 
       function begin(last) {
-        if (job || !inspected || inspected.invalid || stage !== 'source' || !get('sourceDialog').open) return
+        if (review.busy() || job || !inspected || inspected.invalid || stage !== 'source' || !get('sourceDialog').open) return
         let position = 'end'
         if (!last) {
           const parts = /^([0-9]{1,13})(?:\.([0-9]{1,3}))?$/.exec(start.value.trim())
@@ -1038,7 +1307,10 @@
 
       function receive(data) {
         if (!job || data.seq !== job.seq) return
-        if (data.state === 'closed' && matches(data,baseKeys)) return finish(job.problem)
+        if (data.state === 'closed' && matches(data,baseKeys)) {
+          job.verifiedClose = true
+          return finish(job.problem)
+        }
         if (data.state === 'failed' && matches(data,[...baseKeys,'hint']) &&
             typeof data.hint === 'string' && (Object.hasOwn(hints,data.hint) || Object.hasOwn(guidance,data.hint)))
           return finish(data.hint)
@@ -1101,8 +1373,8 @@
       document.addEventListener('visibilitychange',()=>{ if (document.hidden) release() })
       seek.addEventListener('input',()=>seekTo(seek.valueAsNumber))
       seek.addEventListener('change',()=>seekTo(seek.valueAsNumber))
-      window.addEventListener('pagehide',reset)
-      return {bind,receive,reset,ask:quality.ask}
+      window.addEventListener('pagehide',()=>{ review.stop(); reset() })
+      return {bind,receive,reset,ask:quality.ask,takeDraft:quality.takeDraft}
     }
 
     // Keep playback metadata separate from an original-file verification or
@@ -1195,9 +1467,9 @@
         if (inspect) send('inspect')
       }
 
-      function reset() {
+      function reset(revoked = false) {
         clearTimeout(timer)
-        sample.reset()
+        sample.reset(revoked)
         card = task = null
         if (box.open) {
           box.close()
@@ -1405,7 +1677,7 @@
       stop.addEventListener('click',()=>abort())
       back.addEventListener('click',close)
       box.addEventListener('cancel',event=>{ event.preventDefault(); close() })
-      return {open,reset,receive}
+      return {open,reset,receive,takeDraft:sample.takeDraft}
     }
 
     // History reads have their own page binding. Neither a draft nor a media
@@ -1414,25 +1686,17 @@
       const box = get('historyDialog')
       const body = box.querySelector('.panel-body')
       const status = get('historyStatus')
+      const feedback = get('historyReview')
       const rows = get('historyRows')
       const newer = get('historyNewer')
       const older = get('historyOlder')
       const all = get('historyAll')
       const fields = Object.keys(qualityTitles)
-      const clipKeys = ['stream','startTicks','stopTicks','firstPts','frames']
       const same = (a,b)=>clipKeys.every(key=>a[key] === b[key])
       let card = null
       let page = null
       let pendingRead = null
       let timer
-
-      function validClip(c) {
-        if (!matches(c,clipKeys) || !nonnegative(c.stream) || c.stream > 31 ||
-            !nonnegative(c.frames) || c.frames < 1 || c.frames > 1024 ||
-            !decimal(c.startTicks) || !decimal(c.stopTicks) || !decimal(c.firstPts,true)) return false
-        const begin = BigInt(c.startTicks), width = BigInt(c.stopTicks)-begin, pts = BigInt(c.firstPts)
-        return width >= BigInt(c.frames) && width <= 600000n && pts-begin >= -limit && pts+width <= limit
-      }
 
       function validRow(row) {
         if (!matches(row,['clip','version','previous','restore','answers','origins','observed',
@@ -1576,12 +1840,12 @@
       }
 
       function entry(row, index) {
-        const {version,clip,previous,restore,answers,origins} = row
+        const {version,clip,previous:priorVersion,restore,answers,origins} = row
         const item = document.createElement('li')
         const line = span('','history-line')
         line.append(span('修订 '+version,'historyVersion'))
         if (page.clip && !page.offset && !index) line.append(span('本段最新','history-latest'))
-        line.append(span(previous ? '前版 '+previous : '本段首版','history-link'))
+        line.append(span(priorVersion ? '前版 '+priorVersion : '本段首版','history-link'))
         if (restore) line.append(span('恢复自修订 '+restore,'history-link'))
         if (!page.clip) {
           const versions = document.createElement('button')
@@ -1594,6 +1858,30 @@
           })
           line.append(versions)
         }
+        if (!previous.readOnly && !(page.clip && !page.offset && !index)) {
+          const compare = document.createElement('button')
+          compare.type = 'button'
+          compare.className = 'secondary historyRestore'
+          compare.textContent = '对照后恢复'
+          compare.setAttribute('aria-label','对照后恢复修订 '+version)
+          compare.setAttribute('aria-haspopup','dialog')
+          compare.disabled = review.pending()
+          compare.addEventListener('click',()=>{
+            if (stage !== 'history' || pendingRead || !rows.contains(compare) || page?.rows[index] !== row) return
+            review.start('restore',[page.seq,index],{
+              finish(success,text,updated) {
+                if (updated) return
+                feedback.hidden = false
+                feedback.textContent = text
+                if (review.pending()) {
+                  for (const button of rows.querySelectorAll('.historyRestore')) button.disabled = true
+                  reveal(get('historyBack'))
+                } else reveal(compare)
+              }
+            })
+          })
+          line.append(compare)
+        }
         const clock = ticks=>ticks === '0' ? '00:00:00.000' : durationText(BigInt(ticks)/60n)
         const range = document.createElement('h3')
         range.textContent = clock(clip.startTicks)+' – '+clock(clip.stopTicks)+' · '+clip.frames+' 帧'
@@ -1601,7 +1889,7 @@
         exact.textContent = '主流 '+clip.stream+' · 刻度 '+clip.startTicks+' – '+clip.stopTicks+
           ' · 首帧 PTS '+clip.firstPts
         const checks = document.createElement('dl')
-        const prior = page.rows.find(r=>r.version === previous)
+        const prior = page.rows.find(r=>r.version === priorVersion)
         for (const key of fields) {
           const group = document.createElement('div')
           const name = document.createElement('dt')
@@ -1617,7 +1905,7 @@
             result.append(span(label+origin,'history-origin'))
           } else if (!restore && prior?.origins[key]) {
             result.append(span('已撤回','history-origin'))
-          } else if (!restore && previous && !prior) {
+          } else if (!restore && priorVersion && !prior) {
             result.append(span('需对照前版','history-origin'))
           }
           group.append(name,result)
@@ -1629,6 +1917,9 @@
 
       function clear() {
         rows.replaceChildren()
+        delete rows.dataset.page
+        feedback.hidden = true
+        feedback.textContent = ''
         get('historyRange').textContent = ''
         get('historyUnits').hidden = newer.hidden = older.hidden = all.hidden = true
       }
@@ -1670,6 +1961,7 @@
           get('historyRange').textContent += ' · 已到翻页上限'
         }
         newer.disabled = data.offset === 0
+        rows.dataset.page = String(data.seq)
         rows.replaceChildren(...data.rows.map(entry))
         if (back) {
           reveal(rows.children[card.returnTo.index].querySelector('.historyVersions'))
@@ -1678,7 +1970,7 @@
       }
 
       function read(op,index) {
-        if (stage !== 'history' || pendingRead || !card || (!page && op !== 'history')) return
+        if (review.busy() || stage !== 'history' || pendingRead || !card || (!page && op !== 'history')) return
         const id = nextSequence()
         const task = {id,op,clip:page?.clip ?? null,offset:page?.offset ?? 0,total:page?.total}
         let binding = page?.seq ?? card.grant
@@ -1714,6 +2006,10 @@
         if (!grant || card || stage !== 'idle') return
         card = {row,button,grant}
         controls('history')
+        get('historyScope').textContent = previous.readOnly ?
+          '此窗口只读，仅显示已保存的核对记录，不含本窗口草稿。' :
+          '原有记录只读。恢复旧版会追加一条新记录，保留本窗口草稿。'+
+          (review.pending() ? '请先在录像库查证上次核对。' : '')
         get('historyFile').open = false
         get('historyName').textContent = row.name
         get('historyDigest').textContent = 'SHA-256  '+row.fingerprint.slice(0,6)+'…'+row.fingerprint.slice(-6)
@@ -1730,7 +2026,7 @@
       }
 
       function close() {
-        if (stage !== 'history' || !card) return
+        if (review.busy() || stage !== 'history' || !card) return
         const origin = card.button
         reset()
         controls('idle')
@@ -1919,7 +2215,7 @@
 
       function present(data, wanted) {
         if (data.offset && !data.rows.length) {
-          find(wanted.filters,0,null,wanted.saved,wanted.linked)
+          find(wanted.filters,0,null,wanted.saved,wanted.linked,wanted.quality)
           return
         }
         grant = data.seq
@@ -1934,7 +2230,7 @@
         summary.dataset.active = 'true'
         summary.textContent = '匹配 ' + data.matched + ' 段，共 ' + data.recordings + ' 段'
         announce(note,wanted.linked ? '已重新关联原片。' : wanted.saved ? '录像资料已保存。' : '')
-        if (!wanted.open) setInputs(filters,wanted.filters)
+        if (!wanted.open && !wanted.quality) setInputs(filters,wanted.filters)
         controls('idle')
         if (wanted.open) {
           const index = wanted.open.index
@@ -1942,6 +2238,8 @@
           const kind = wanted.open.source
           if (kind) openAction(kind,data.rows[index],index,line.querySelector('.'+kind+'Button'))
           else openEditor(data.rows[index],index,line.querySelector('.infoButton'))
+        } else if (wanted.quality) {
+          reveal(get('qualityNotice'))
         } else if (wanted.linked) {
           reveal(note)
         } else if (wanted.saved && data.rows.some(row=>row.fingerprint === wanted.saved)) {
@@ -1991,13 +2289,13 @@
         catch { stop('archive') }
       }
 
-      function find(labels, page, open = null, saved = '', linked = false) {
+      function find(labels, page, open = null, saved = '', linked = false, quality = false) {
         grant = 0
         controls('finding')
         if (open?.source !== 'inspect') panel.hidden = true
         announce(note,linked ? '已重新关联原片，正在更新列表…' : saved ? '已保存，正在更新列表…' : '正在查找…')
         transmit('library.find:' + (++sequence) + ':' + page + ':' + encode(labels),
-          {filters:labels,offset:page,open,saved,linked})
+          {filters:labels,offset:page,open,saved,linked,quality})
       }
 
       function receive(data) {
@@ -2161,6 +2459,12 @@
       })
       return {
         legacy, decorate, lock, receive, source:source.receive, history:history.receive,
+        takeDraft:source.takeDraft,
+        refreshQuality() {
+          source.reset(true)
+          history.reset()
+          find(view?.filters ?? blank,offset,null,'',false,true)
+        },
         matchesCount: ()=>view?.matched,
         turnTo: page=>find(view.filters,page),
         reset() {
@@ -2329,6 +2633,7 @@
       reset() {
         clearTimeout(listTimer)
         search?.reset()
+        review.reset()
         stage = 'closed'
         selection = null
         button.disabled = false
@@ -2343,11 +2648,12 @@
       },
       receive(data) {
         if (pending || stage === 'closed') return
-        if (data.type === 'catalog') search?.receive(data)
+        if (data.type === 'quality' || data.type === 'qualityReturn') review.receive(data)
+        else if (data.type === 'catalog') search?.receive(data)
         else if (data.type === 'library') showList(data)
         else if (data.type === 'history') search?.history(data)
         else if (data.type === 'source' || data.type === 'sample') search?.source(data)
-        else if (!['finding','editing','saving','source','history'].includes(stage)) update(data)
+        else if (!['finding','editing','saving','source','history','lookup'].includes(stage)) update(data)
       }
     }
   }

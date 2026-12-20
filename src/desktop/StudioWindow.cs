@@ -101,15 +101,16 @@ internal sealed partial class StudioWindow : Form
         watchdog.Tick += delegate {
             if (ended) return;
             if (playback != null) playback.Tick();
+            ReviewTick();
             if (ended) return;
             if (Expired()) Finish("TIMEOUT");
             else if (client != null && !client.IsRunning) Finish("CORE");
-            else if (refreshQueued && playback == null && requestDeadline == 0 && imports != null && !imports.Busy)
+            else if (refreshQueued && review == null && playback == null && requestDeadline == 0 && imports != null && !imports.Busy)
             {
                 refreshQueued = false;
                 RefreshArchive();
             }
-            else if (refreshQueued && elapsed.ElapsedMilliseconds >= refreshDeadline)
+            else if (refreshQueued && review == null && elapsed.ElapsedMilliseconds >= refreshDeadline)
             {
                 // A delayed list still owns the pipe. A refresh must not hang
                 // indefinitely, or open a second writer to the same archive.
@@ -235,6 +236,7 @@ internal sealed partial class StudioWindow : Form
             json => view.CoreWebView2.PostWebMessageAsJson(json),
             waiting => requestDeadline = waiting ? elapsed.ElapsedMilliseconds + 15000 : 0,
             () => Finish("CHANNEL"), client.History);
+        InspectPending();
         imports.Open(previous);
     }
 
@@ -246,11 +248,22 @@ internal sealed partial class StudioWindow : Form
         catch (ArgumentException) { return; }
         var browser = view.CoreWebView2;
         if (Expired()) { Finish("TIMEOUT"); return; }
+        var quality = QualityAction.Parse(message);
+        if (quality != null)
+        {
+            if (e.Source == DesktopProtocol.Origin && SampleActive()) HandleReview(quality);
+            return;
+        }
         var sample = SampleAction.Parse(message);
         if (sample != null)
         {
             if (e.Source == DesktopProtocol.Origin && Trusted())
             {
+                if (review != null)
+                {
+                    if (sample.Kind != "library.frame") CancelReview();
+                    return;
+                }
                 HandleSample(sample);
                 // A draft can outlive the sample, its inspection and even an
                 // archive refresh. Arm only after the host grants a sample.
@@ -273,6 +286,7 @@ internal sealed partial class StudioWindow : Form
         }
         if (DesktopProtocol.LibraryAction(message))
         {
+            if (review != null) { CancelReview(); return; }
             if (playback != null)
             {
                 // No second reader. Drop the inspected row before draining a
@@ -293,12 +307,13 @@ internal sealed partial class StudioWindow : Form
         {
             if (ready && privacy != null)
             {
-                if ((requestDeadline != 0 || (imports != null && imports.Listing)) &&
+                if ((review != null || requestDeadline != 0 || (imports != null && imports.Listing)) &&
                     message == "privacy.set:off") privacy.Poll(true);
                 else privacy.Handle(message);
             }
             return;
         }
+        if (review != null) CancelReview();
         if (imports != null) imports.DismissHistory();
         if (playback != null)
         {
@@ -306,7 +321,7 @@ internal sealed partial class StudioWindow : Form
             afterPlayback = null;
             playback.Cancel(null);
         }
-        if (playback != null || (imports != null && imports.Busy))
+        if (review != null || playback != null || (imports != null && imports.Busy))
         {
             if (!refreshQueued) refreshDeadline = elapsed.ElapsedMilliseconds + 8000;
             refreshQueued = true;
@@ -356,7 +371,11 @@ internal sealed partial class StudioWindow : Form
             }
             browser.PostWebMessageAsJson(reply.Json);
             if (privacy != null) privacy.Poll(true);
-            if (reply.Ok && imports != null) imports.Open(reply);
+            if (reply.Ok && imports != null)
+            {
+                InspectPending();
+                imports.Open(reply);
+            }
         }
         catch (Exception) { Finish("CHANNEL"); }
     }
@@ -382,7 +401,8 @@ internal sealed partial class StudioWindow : Form
         var result = await view.ExecuteScriptAsync(
             "(()=>{const d=document.documentElement.dataset.qualityDirty;" +
             "return d==='true'?true:d==='false'?false:null})()");
-        return Trusted() ? result : null;
+        if (!Trusted()) return null;
+        return qualityPending && result == "false" ? "pending" : result;
     }
 
     bool CanCheckExit()
@@ -392,12 +412,13 @@ internal sealed partial class StudioWindow : Form
 
     void CancelExitPrompt()
     {
+        CancelReview(true);
         if (exitPrompt != null && !exitPrompt.IsDisposed) exitPrompt.DialogResult = DialogResult.Cancel;
     }
 
     bool ConfirmExit(bool dirty)
     {
-        using (exitPrompt = new QualityExitConfirmation(this, dirty))
+        using (exitPrompt = new QualityExitConfirmation(this, dirty, qualityPending, qualityExit.PendingOnly))
         {
             try { return exitPrompt.ShowDialog(this) == DialogResult.Yes; }
             finally { exitPrompt = null; }
@@ -426,6 +447,14 @@ internal sealed partial class StudioWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (!e.Cancel && CanCheckExit() && review != null && e.CloseReason == CloseReason.UserClosing)
+        {
+            // A close during review is cancellation, never approval. Once the
+            // write has started let the pipe drain before another exit request.
+            e.Cancel = true;
+            CancelReview();
+            return;
+        }
         if (!e.Cancel && CanCheckExit() && qualityExit.Defer(e.CloseReason))
         {
             e.Cancel = true;
@@ -468,6 +497,7 @@ internal sealed class QualityExit
 {
     bool armed, permit;
     internal bool Pending { get; private set; }
+    internal bool PendingOnly { get; private set; }
 
     internal void Arm() { armed = true; }
 
@@ -508,6 +538,7 @@ internal sealed class QualityExit
             string result = completed == request && watch.ElapsedMilliseconds < timeout ? await request : null;
             if (result != "false")
             {
+                PendingOnly = result == "pending";
                 try { if (!confirm(result == "true")) return; }
                 catch (Exception) { return; }
             }
@@ -515,13 +546,13 @@ internal sealed class QualityExit
             permit = true;
             close();
         }
-        finally { Pending = permit = false; }
+        finally { Pending = PendingOnly = permit = false; }
     }
 }
 
 internal sealed class QualityExitConfirmation : Form
 {
-    internal QualityExitConfirmation(Form owner, bool dirty)
+    internal QualityExitConfirmation(Form owner, bool dirty, bool pending = false, bool pendingOnly = false)
     {
         Name = "QualityExitConfirmation";
         Text = "退出羽迹？";
@@ -540,7 +571,10 @@ internal sealed class QualityExitConfirmation : Form
         };
         body.Controls.Add(new Label {
             AutoSize = true, MaximumSize = new Size(360, 0), Margin = new Padding(0, 0, 0, 18),
-            Text = (dirty ? "本窗口有尚未保存的拍摄核对。" : "未能确认本窗口是否有尚未保存的拍摄核对。") +
+            Text = pendingOnly ? "有一笔拍摄核对待查。退出会保留记录，重新打开羽迹后可查证。" :
+                   (pending ? "有一笔拍摄核对待查。退出后记录保留，可重开查证。\r\n\r\n" : "") +
+                   (dirty ? "本窗口有尚未保存的拍摄核对。" : pending ? "请检查本窗口是否还有草稿。" :
+                    "未能确认本窗口是否有尚未保存的拍摄核对。") +
                    "\r\n\r\n退出后将丢失本窗口所有未保存的核对结果。"
         }, 0, 0);
         var buttons = new FlowLayoutPanel {
@@ -553,7 +587,7 @@ internal sealed class QualityExitConfirmation : Form
         };
         buttons.Controls.Add(keep);
         buttons.Controls.Add(new Button {
-            Name = "DiscardQualityDrafts", Text = "放弃并退出", DialogResult = DialogResult.Yes,
+            Name = "DiscardQualityDrafts", Text = pendingOnly ? "保留待查并退出" : "放弃并退出", DialogResult = DialogResult.Yes,
             AutoSize = true, Padding = new Padding(8, 4, 8, 4), TabIndex = 1
         });
         body.Controls.Add(buttons, 0, 1);

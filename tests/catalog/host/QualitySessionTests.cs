@@ -239,6 +239,61 @@ static class QualitySessionTests
         Console.WriteLine("cancel");
     }
 
+    static void CancelBeforeSend()
+    {
+        var c = new Case();
+        using (var entered = new ManualResetEventSlim())
+        using (var resume = new ManualResetEventSlim())
+        {
+            var s = new QualitySession(c.Work,c.Current,() => {
+                entered.Set();
+                if (!resume.Wait(5000)) throw new TimeoutException();
+                return c.Current;
+            },c.Page,c.Send,() => c.Now);
+            s.Begin(c.Ready,c.Frame,Choices,false);
+            var comparison = s.AfterClose(c.Closed);
+            var writing = Task.Run(() => s.Commit(comparison));
+            Check(entered.Wait(5000));
+            try { Check(s.CancelBeforeSend()); }
+            finally { resume.Set(); }
+            Reject(() => writing.GetAwaiter().GetResult());
+            Check(c.Saves == 0 && c.Disk.Read() == null);
+        }
+        var sending = c.Begin();
+        c.DuringSend = () => Check(!sending.CancelBeforeSend());
+        var result = sending.Commit(sending.AfterClose(c.Closed));
+        Check(c.Saves == 1 && result.State == "saved" && c.Disk.Read() != null);
+        Check(!sending.CancelBeforeSend());
+        sending.Acknowledge(result);
+        Check(c.Disk.Read() == null);
+        Console.WriteLine("before-send");
+    }
+
+    static void RefreshBounds()
+    {
+        foreach (bool before in new[]{true,false})
+        {
+            var c = new Case { Lose = true };
+            var s = c.Begin();
+            Reject(() => s.Commit(s.AfterClose(c.Closed)));
+            c.Lose = false;
+            c.Current.Revision = 100;
+            s = c.Start();
+            var seen = s.Lookup();
+            Check(seen.Revision == 6);
+            c.Current.Revision = before ? 96 : 110;
+            if (before) Reject(() => s.Refresh(seen));
+            else
+            {
+                Check(s.Refresh(seen).Revision == 110);
+                c.Current.Revision = 105;
+                Reject(() => s.Acknowledge(seen));
+            }
+            Check(c.Disk.Read() != null);
+        }
+        Console.WriteLine("refresh-bounds");
+    }
+
     static void Durable()
     {
         var c = new Case { Lose=true };
@@ -501,7 +556,7 @@ static class QualitySessionTests
         {
             if (Directory.GetCurrentDirectory().IndexOf(@"\.local\",StringComparison.OrdinalIgnoreCase)<0 ||
                 Directory.GetFileSystemEntries(".").Length!=0) return 1;
-            Guard(); Compare(); History(); Cancelled(); Durable(); Unconfirmed(); InFlight(); Handoff(); ReceiptBoundary(); Joined();
+            Guard(); Compare(); History(); Cancelled(); CancelBeforeSend(); RefreshBounds(); Durable(); Unconfirmed(); InFlight(); Handoff(); ReceiptBoundary(); Joined();
             Console.WriteLine("checks="+checks);
             return 0;
         }
