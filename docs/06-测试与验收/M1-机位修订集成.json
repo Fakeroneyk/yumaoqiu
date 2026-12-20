@@ -1,0 +1,72 @@
+{
+  "development": {
+    "integration": "82d5314e3daccc2389eaca8f440e467f74958c403e1a73765d76c70c8b3a65db",
+    "units": "13c83c1516ac57d81b8886febf2d55f629e7d1abb679f5161e6c76611ca1e21c"
+  },
+  "independent": {
+    "integration": "4c4ce729401f01cb2c5d8b41cd98037b1c9546fdd7ec55b34a42a017bffea9ce",
+    "units": "fc7719f2ad66f49d6655193ceaf29b34a18a86042a6cc3cc03b6329460affc7d"
+  },
+  "inputs": {
+    "components/rl_camera/__init__.py": "b7cb1d3148c38dfaa39b31a524f90137512a6722a3bd703a30011c322dd4b3fc",
+    "components/rl_camera/calibration.py": "e3d493866119c5d4b92b9ec72f3cae7dfddcfe29feb9e3929d2605894e8cb89d",
+    "components/rl_camera/intervals.py": "16f62198a74d9711a0c6e14add680ecac4c0220efa05584e77d982c5583262cc",
+    "components/rl_camera/plane.py": "5b2841b663130602d907e68c01f3e30a0fd94d86804c51347a8e02c6d2893d25",
+    "components/rl_camera_history/__init__.py": "e48dce8ab0844083cc31fd45d0d815c6878b5ec10dd41db1f022f33872662fb3",
+    "components/rl_camera_history/changes.py": "172cdf96b2a394086dabc2a3a99093622ae6172b9deaceea32cc50b3f2cca333",
+    "components/rl_camera_history/codec.py": "a68684f0b5a2873bd89cb976e9a35ab38d59d34370e2ce4c5b0b2ecbf92f1e4f",
+    "components/rl_camera_history/journal.py": "81bc720ca35edee5c0b97f2515a4b89a4dea43c2f3a4d280d289d6c4002b1f03",
+    "components/rl_camera_history/legacy.py": "3cd851895d6cecc6ff7d04712fa15550724a09ddeff6527471b93a9a03b1fc30",
+    "components/rl_camera_history/review.py": "759dfa7b2089ee5afc83c59372cfbc9bc9d68ac46c6af5cee208fea338189293",
+    "components/rl_sample.py": "3772c195dfff40f5da9b38997d1a5dd17582e1c0a75bb56b4a690f2aae7cd872",
+    "components/rl_timeline/index.py": "6d1068d6da632c52e22cec41bd0e837b42d32679f1d5019f0daf135e3ff37ea6",
+    "docs/07-算法实验/EXP-025.json": "8834a200951a7fe7a451a396e46b257b133d184c021d2b7bfa6a038454433248",
+    "src/core/rl_archive.py": "f75f8181aae2817513546557533690a83e8564f4f9c3c87e4a4f2ad8a5f12d32",
+    "src/core/rl_library.py": "02d5cccb44d19d0ace7e71bd90f58cc81e1c8455633264426eddd1bcc9e90d97",
+    "src/core/rl_quality.py": "698ec63ca9facd240f3449fcc67230dacb72fb02ac3e7fd1271d62d20577bc12",
+    "src/core/rl_sample_job.py": "8d80cff425715d71678755b8f5b93c3a5a9a847c988fc8b5484a0e349da64a61",
+    "tests/camera_history/archive_check.py": "e635f78d0e063b653f1655ed9769702df347ea311d735a5d5eee5a2fa9936893",
+    "tests/camera_history/test_codec.py": "b59452d56de0d749fbe8a864318b2b531750eb047ed8b99c8b8174d6f9566489",
+    "tests/camera_history/test_journal.py": "bcaeb08d48faf1a17330140ff8b0cd26ae20b3fe8b48aff78dc5c26cff86c142",
+    "tests/camera_history/test_legacy.py": "2a544e77f7922fa676380ccd1f432084486633546743fb052abb2fb760925f6e",
+    "tests/camera_history/test_links.py": "d834ed1656ceba87b71ddc7f00d314c5683c272adf612766708a8461d8bb6120",
+    "tests/camera_history/test_replay.py": "f1021c4f260056ff1cb56321b2143fc5b30e24a7e15070a1ead922afb9013890",
+    "tests/camera_history/test_review.py": "4ac570f95e5f64f901acfc3544fa6677d54bb56583c7bd6e861586a2212c87fd"
+  },
+  "integration": {
+    "integration": "12efa87e2bcb3344a3dd9ffa5822e6e9107e8d515bfffef77fc38a40926645b7",
+    "units": "d7784d98863743106102f56c2acc3585816c859d0c3faf056677eb8ff83bcc30"
+  },
+  "outputs": {
+    "archive_objects": 15,
+    "associations": 3,
+    "events": 11,
+    "frames": 41,
+    "old_mapping": false,
+    "quality": 3,
+    "reopened": true,
+    "revision": 4
+  },
+  "pre_review": {
+    "archive-dev01.log": "8da37d3fe69befdc264c19a428f922a0f73fc4bccba628c5c677c30a5e18bdb8",
+    "dev01.log": "91eefb43532eca96aed787148871f2e8b7a524d52efe108b408af6051eff3abb",
+    "dev02.log": "aa5c10d1ab068e1b9f99b718666ad868e3f1ce8db28cb05f1f364a349da9fbc0",
+    "dev03.log": "68814766ebb12595760be1cbdb7ab7e29f5290d8b3aa14c8b0f73cf9dceb76cf",
+    "red-review01.log": "ef8c9beee8e8a98d47d9db2673bbcb46507b39766a05f152489e5c52abb8b826",
+    "red01.log": "e6abc3273137f65d85b940014628001d282a9655db187e705e5cc0779af3220b",
+    "red02.log": "352232910ffa9a8d1986f9e34c3eeb0e8c9f35def71bc6cd736c512dd364c5a6"
+  },
+  "production_enabled": false,
+  "protocol": "camera-review-test-1",
+  "regress_counts": {
+    "camera": 30,
+    "quality": 27
+  },
+  "regressions": {
+    "camera": "04ceab2d37a6b9e7664be98ea1c2df436c4edab0840721a97cccc915b7d8a20b",
+    "quality": "cf1c486274c1dfdc02495fe3c2270b8eef812fcfb6efed439e5e446556c6ec91"
+  },
+  "review": "be70cca44c041e19fd990bef3652757e5477a33ecfccad957e26e2620c6a627a",
+  "synthetic": true,
+  "tests": 37
+}
