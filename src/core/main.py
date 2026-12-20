@@ -21,8 +21,15 @@ def dispatch(archive, data, session=None):
         except (ValueError, RecursionError):
             return error(None, "INVALID")
         return session.handle(command)
-    if session is not None and session.busy:
-        return error(token, "BUSY")
+    if session is None:
+        return _status(archive, token)
+    with session.command() as available:
+        if not available or session.busy:
+            return error(token, "BUSY")
+        return _status(archive, token)
+
+
+def _status(archive, token):
     try:
         rev, result = archive.status()
         return {"id": token, "ok": True, "rev": rev, "result": result}

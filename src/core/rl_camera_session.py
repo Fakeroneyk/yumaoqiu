@@ -1,0 +1,148 @@
+"""One internal camera preparation per connection. Never decode or authorize wire data here."""
+from contextlib import contextmanager
+from math import isfinite
+from threading import Event, Lock, current_thread
+
+from rl_library import LibraryError, argument, valid_id
+
+
+_LIFETIME = 120
+
+
+class _Request:
+    """Private to the connection. Only the unrelated ticket leaves this module."""
+
+    def __init__(self, archive, rev):
+        self.archive = archive
+        self.revision = rev
+        self.owner = current_thread()
+        self.ticket = object()
+        self.intent = None
+        self.revoked = Event()
+        self.finished = Event()
+        self.last = self.end = None
+
+    def stopped(self, session, cancelled):
+        if self.revoked.is_set() or cancelled() is not False:
+            self.revoked.set()
+            return True
+        now = session.clock()
+        if not isfinite(now) or session.closed or self.archive is not session.archive:
+            self.revoked.set()
+        elif self.last is None:
+            self.last, self.end = now, now + _LIFETIME
+        elif not self.last <= now < self.end:
+            self.revoked.set()
+        else:
+            self.last = now
+        return self.revoked.is_set()
+
+
+class CameraSession:
+    """No waiting or application callbacks while holding the connection lock."""
+
+    def __init__(self):
+        self._lock = Lock()
+        self._commands = 0
+        self._pending = self._active = None
+
+    @property
+    def busy(self):
+        return self._active is not None
+
+    def wait(self, timeout):
+        with self._lock:
+            work = self._active
+            if work is None or work.owner is current_thread():
+                return
+            finished = work.finished
+        finished.wait(timeout)
+
+    def _cancel(self):
+        self._pending = None
+        if self._active is not None:
+            self._active.revoked.set()
+
+    def cancel(self):
+        with self._lock:
+            self._cancel()
+
+    @contextmanager
+    def command(self):
+        # A new ordinary command (including a status refresh) changes context.
+        with self._lock:
+            self._cancel()
+            self._commands += 1
+            available = self._active is None
+        try:
+            yield available
+        finally:
+            with self._lock:
+                self._commands -= 1
+
+    def _claim(self, session, ticket=None, *, opening, rev=None):
+        with self._lock:
+            if session.closed:
+                raise LibraryError("DENIED", "denied")
+            if (self._commands or session.busy or session.grant is not None
+                    or session.sample is not None):
+                raise LibraryError("BUSY", "busy")
+            if opening:
+                req = _Request(session.archive, rev)
+            else:
+                req = self._pending
+                if req is None or ticket is not req.ticket or req.owner is not current_thread():
+                    raise LibraryError("DENIED", "denied")
+                req.finished = Event()
+            self._pending = None
+            self._active = req
+            return req
+
+    def _run(self, session, req, cancelled, operation, *, opening):
+        # The last check and handoff are serialized against close, cancel and
+        # rebind. Check the clock before any caller-supplied cancellation hook.
+        try:
+            argument(callable(cancelled))
+            if req.stopped(session, lambda: False):
+                raise LibraryError("DENIED", "expired")
+
+            def revoked():
+                return req.stopped(session, cancelled)
+
+            result = operation(revoked)
+            # Hold the archive revision across the final connection check.
+            # No caller code runs after the writer and revision are checked.
+            ticket = result if opening else None
+            with req.archive._camera_delivery(req.revision, ticket, revoked), self._lock:
+                if req.revoked.is_set() or session.closed or req.archive is not session.archive:
+                    raise LibraryError("DENIED", "cancelled")
+                if opening:
+                    req.intent = result
+                    self._pending = req
+                    result = req.ticket
+                self._active = None
+                req.finished.set()
+                return result
+        finally:
+            with self._lock:
+                if self._active is req:
+                    self._active = None
+                    req.finished.set()
+
+    def begin(self, session, archive, rev, fp, head, kind, cancelled):
+        req = self._claim(session, opening=True, rev=rev)
+        return self._run(session, req, cancelled, lambda stop: req.archive.camera_admit(
+            archive, rev, fp, head, kind, stop), opening=True)
+
+    def prepare(self, session, ticket, op, change, cancelled, progress):
+        req = self._claim(session, ticket, opening=False)
+
+        def prepare_admitted(stop):
+            argument(type(op) is str and valid_id(op))
+            # Picker, sample and history job IDs may never have reached the
+            # durable operation table. The connection still owns those IDs.
+            if op in session.issued:
+                raise LibraryError("DENIED", "denied")
+            return req.archive.camera_prepare_admitted(req.intent, op, change, stop, progress)
+
+        return self._run(session, req, cancelled, prepare_admitted, opening=False)

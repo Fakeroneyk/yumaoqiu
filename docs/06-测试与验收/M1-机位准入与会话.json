@@ -1,0 +1,329 @@
+{
+  "acceptance_sha256": "382262123483a09b90d1c0515ec1f3515ea0137668853beeea68a16f396177cd",
+  "archive_defaults_changed": false,
+  "base": "24e2fc1ab90ea9d96e04715215cbce910526eef7",
+  "boundary": "Internal preparation only. Existing desktop read-only checks are regressions.",
+  "date": "2026-12-21",
+  "defects": {
+    "368": "late close or unrelated commit",
+    "369": "reuse of a cancelled picker operation",
+    "370": "expiry during final probe",
+    "371": "copied lease owners"
+  },
+  "development": {
+    "admission-dev/green01.log": {
+      "batches": [
+        "tmp80whlpp8"
+      ],
+      "log_sha256": "a8ff0db405b42a7a9e6c7fcf33ba3eb1604cb6077444db48fbeaa6baf77add86",
+      "seconds": 6.524,
+      "success": true,
+      "tests": 14
+    },
+    "admission-dev/red01.log": {
+      "batches": [
+        "tmpc6wu7_0f"
+      ],
+      "log_sha256": "606a6e0f251ba09fe357d12a73215ccbfae3050335c4775d0a93d93bbd8315a2",
+      "seconds": 3.111,
+      "success": false,
+      "tests": 14
+    },
+    "session-dev/red01.log": {
+      "batches": [
+        "tmpeeqqekkq"
+      ],
+      "log_sha256": "623603561d86ea0c9e7a9f056f42dbc39d802ae89914e83bc0ebdfb79c229856",
+      "seconds": 1.536,
+      "success": false,
+      "tests": 13
+    },
+    "session-dev/red02.log": {
+      "batches": [
+        "tmp_p0c3e2f"
+      ],
+      "log_sha256": "93e210f623c8a8829a34b89ced21c59c87733a2c0a7e7b8054eb2b3c5516686b",
+      "seconds": 2.375,
+      "success": false,
+      "tests": 14
+    },
+    "session-dev/red03.log": {
+      "batches": [
+        "tmpx3a3zhut",
+        "tmpkvjak91c"
+      ],
+      "log_sha256": "98ad52a9b7ecb92d9ca422c99bb6cf3659ca99fb68160c31bb40c0589c5c18de",
+      "seconds": 2.066,
+      "success": false,
+      "tests": 3
+    },
+    "session-dev/review01.log": {
+      "batches": [
+        "tmpxs415wdr",
+        "tmp6zrypszt"
+      ],
+      "log_sha256": "966c4dce33630f2ba158de48214d67e5c39f61a3e2785565ac76cbbea9faae55",
+      "seconds": 9.52,
+      "success": false,
+      "tests": 22
+    },
+    "work/delivery-dev03.log": {
+      "batches": [
+        "tmpx923xfyc"
+      ],
+      "log_sha256": "bc4ded166637575bfb0c50c3029b164c5c74152899070eb63135f4e4634371e7",
+      "seconds": 1.69,
+      "success": true,
+      "tests": 2
+    },
+    "work/delivery-red01.log": {
+      "batches": [
+        "tmp_kqajowz"
+      ],
+      "log_sha256": "289bacff058edc3abc1c4fe36689de8ec9b4e51d7b22780bcb48edde5512b00b",
+      "seconds": 1.698,
+      "success": false,
+      "tests": 2
+    },
+    "work/inventory-dev02.log": {
+      "batches": [],
+      "log_sha256": "9edd27a328cfd32a2270139c2257270cc0e3d48bc5c23592771603d6598bb29b",
+      "seconds": 4.422,
+      "success": true,
+      "tests": 4
+    },
+    "work/inventory-dev03.log": {
+      "batches": [],
+      "log_sha256": "21020ce4c5bb731625edf898b41acc92e6c71bfafee5aa0e6e8e44ccbb15bce6",
+      "seconds": 4.386,
+      "success": true,
+      "tests": 4
+    },
+    "work/session-dev02.log": {
+      "batches": [
+        "tmp2mai58r3",
+        "tmpehqeoq5o"
+      ],
+      "log_sha256": "a6c70c5508dfcc8bea300b1eb6e05dde2a37a11cec9379892144000c53770543",
+      "seconds": 9.145,
+      "success": true,
+      "tests": 22
+    },
+    "work/session-dev03.log": {
+      "batches": [
+        "tmp0bnrv7ia",
+        "tmpi2d0_sjl"
+      ],
+      "log_sha256": "b3a046f09e7527010b686803f912ca928deb74eb707c5462c05699d3895d849c",
+      "seconds": 9.108,
+      "success": true,
+      "tests": 22
+    },
+    "work/target-dev02.log": {
+      "batches": [
+        "tmp_605qyh0"
+      ],
+      "log_sha256": "e6a51a9b824b061086c605ff3b91aed52ef97cff01458bd205b288fd4d8dd016",
+      "seconds": 6.491,
+      "success": true,
+      "tests": 14
+    },
+    "work/target-dev03.log": {
+      "batches": [
+        "tmpfu3b__vf"
+      ],
+      "log_sha256": "1e17e771473724372b71507a4453f54702cddf0489461ba39794d2646fd0c67a",
+      "seconds": 6.511,
+      "success": true,
+      "tests": 14
+    }
+  },
+  "external_camera_writes": false,
+  "included_in_integration": {
+    "camera_archive": 73,
+    "new_tests_within_camera_archive": 38,
+    "unittest_total": 338
+  },
+  "independent": {
+    "extra.log": {
+      "batches": [
+        "tmpxnzuvw9s"
+      ],
+      "log_sha256": "120d34fc61e58ddc16850dac99c1e17d8307ad3b504b9061bcfaf8f1460cea01",
+      "seconds": 3.671,
+      "success": true,
+      "tests": 4
+    },
+    "test_admission.log": {
+      "batches": [
+        "tmpvlcdkvwe"
+      ],
+      "log_sha256": "0a2cefb15d5c99c3fad96b69c4c55a8cc926cd72108193612304821cd42faa7e",
+      "seconds": 6.603,
+      "success": true,
+      "tests": 14
+    },
+    "test_camera_session.log": {
+      "batches": [
+        "tmp2a324lsm",
+        "tmpk8q9iulc"
+      ],
+      "log_sha256": "dc58fa8a13042f601f59c86de5140047b9cdcf2e04b1339ce0d8ed35ec366b6f",
+      "seconds": 9.035,
+      "success": true,
+      "tests": 22
+    },
+    "test_delivery.log": {
+      "batches": [
+        "tmpqikb750c"
+      ],
+      "log_sha256": "7242b32631164a117177b7e3481f5e3871915ce386cd63b841e1e57a5d945732",
+      "seconds": 1.686,
+      "success": true,
+      "tests": 2
+    }
+  },
+  "inputs": {
+    "build-support/production_inputs.py": "bed1c3a949abbe7eb75aab804cf812a9b4d327ea2c1531fe60bc2b52ffda4646",
+    "src/core/main.py": "d9d9567327b917927e1dfa12e6eab9eacbf8bd7895bd73b684881467717c8aa2",
+    "src/core/rl_archive.py": "87c57011e7559e781aa8a1458abcc71beb06e62e27d2cefdf30268feae2b2d88",
+    "src/core/rl_camera_archive.py": "e5e036d3ca277cc248d1360b68c0ae501d9f93c385be0a6f9afbd1821ec3ec38",
+    "src/core/rl_camera_session.py": "c76daa2adc15b0ce8359d8aa77b4d6ee334fc1faaf7d63033391a6074f07fe96",
+    "src/core/rl_imports.py": "b0f6d88a533e0ebb88acbece9617e6e7b1b34d08191116481fe8f765a0680abe",
+    "tests/camera_archive/test_admission.py": "1edc92d3b8c11a362482da50a4d63df6f538e9993d5a00826a88422207046a16",
+    "tests/camera_archive/test_camera_session.py": "c973fb5843d3afaeb8d8a19d0a1efed7e3ce35fe749f75a0e2fdf688a90c2eda",
+    "tests/camera_archive/test_delivery.py": "5f8e32ab03c91aa33f3cc6005dddb752da142661ce8931a289cb6f00e8ff9cdb",
+    "tests/sample_pipe/test_inputs.py": "6379bdc6d517e720819f0484b62d0f45b4bfc8dd3f6ea045a6a25dd64331caa6"
+  },
+  "integration": {
+    "archive": {
+      "batches": [
+        "tmp3wqiifcz",
+        "tmp6j8jfm_v",
+        "tmplbxzzh_2",
+        "tmpp2w49ak4",
+        "tmptmub1h1u",
+        "tmp7cjy2mro",
+        "tmpnlhsi1wj"
+      ],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_archive -v",
+      "log_sha256": "81a4dc4889310055871ebfbc9528cd950be4619f7451bbfb1ec453d25ef29f34",
+      "seconds": 58.509,
+      "success": true,
+      "tests": 73
+    },
+    "camera-host": {
+      "batches": [
+        "tmpnk2bq9kp"
+      ],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_host -v",
+      "log_sha256": "7dbe514b51f264f801fc3b79086a69d482d3ed99600a7580359bc6d379d1f450",
+      "seconds": 43.394,
+      "success": true,
+      "tests": 43
+    },
+    "catalog": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/catalog -v",
+      "log_sha256": "2ebdc3956c371432c6b5cd3254d7a4b15217340e633c8d97f0b05dc40faef9d1",
+      "seconds": 15.041,
+      "success": true,
+      "tests": 41
+    },
+    "controller": {
+      "batch": "tmps0vou1dy",
+      "command": "python -I -B -X utf8 -W error tests/camera_controller/check.py",
+      "input_count": 12,
+      "input_sha256": "468f05475e7aede292fe2ada887d77829ffe408aeeb9e3c6cd5c38056058c4de",
+      "log_sha256": "93c468d245721bb457240bfde8dab3583a019e8a38fd48388dfd38f47e291dd9",
+      "result_sha256": "3ef209ecb7abfb6502eb2407e1840128601d37a3818bba5fddd3bbc0342a0106",
+      "success": true
+    },
+    "core": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/core -v",
+      "log_sha256": "53bf3d61a7ae67d3c33a7704bad8a14442c8a5689a1c02e1d34bdd5a1613ebcb",
+      "seconds": 7.084,
+      "success": true,
+      "tests": 37
+    },
+    "history": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_history -v",
+      "log_sha256": "8106d31cca9417d0c92d0febe4ae2bb9c6f5952803eba0af9abc6dafaed298cf",
+      "seconds": 0.082,
+      "success": true,
+      "tests": 37
+    },
+    "imports": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/imports -v",
+      "log_sha256": "aa55a3845b43670010418ec7a8929b46ce440da3923354e0d84c8682535cbccc",
+      "seconds": 0.574,
+      "success": true,
+      "tests": 14
+    },
+    "inspection": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/inspection -v",
+      "log_sha256": "09ddff3393448701f0da9eafe73f74fd94712eebc2bec3ebc5226d4f8e3619e5",
+      "seconds": 15.64,
+      "success": true,
+      "tests": 27
+    },
+    "legacy": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_history_compat -v",
+      "log_sha256": "9f03953e09d268b8ded8dde33d9acc867b38e3e1bca550aa37e65710dc647a87",
+      "seconds": 0.285,
+      "success": true,
+      "tests": 13
+    },
+    "relink": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/relink -p test_relink.py -v",
+      "log_sha256": "5172c39a89deea92cd119bc3517bf314389d916cb28e0f849b231e98b3b57cac",
+      "seconds": 3.674,
+      "success": true,
+      "tests": 15
+    },
+    "sample": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/sample_pipe -v",
+      "log_sha256": "e9bb3e37e0ba7adf63c1d6b35030457f75119592d63c5610bfdbd0e706984b89",
+      "seconds": 5.002,
+      "success": true,
+      "tests": 38
+    },
+    "window": {
+      "batch": "tmpjhaqhbzm",
+      "cases": [
+        "offline",
+        "reopen",
+        "advance",
+        "broken",
+        "unsupported",
+        "empty",
+        "shutdown",
+        "disconnect"
+      ],
+      "command": "python -I -B -X utf8 -W error tests/camera_window/window.py",
+      "exit_ms": {
+        "disconnect": 44,
+        "shutdown": 61
+      },
+      "input_count": 82,
+      "input_sha256": "9947e42f4b0fc37313a0b97ca2377d9841283651ffce0e08757d7524e0de50da",
+      "log_sha256": "066b778905348996dc644a61c15fda778fdf4adbcc34717612e0b23a03820f74",
+      "result_sha256": "11f6a9eec7c8e3c17303aae7f78622f40bbdecfbde57269d8696f3cf41077490",
+      "success": true
+    }
+  },
+  "packaged": false,
+  "production_count": 91,
+  "production_sha256": "5e204e978a6340c949d8e5f7411882b6b8aaaf6fac6f5dd3b147a3ae06629562",
+  "python": "python -I -B -X utf8 -W error",
+  "review_sha256": "c0531a18c991350f1261187a280395ace6c8460e69d3a81c44997cc105160ce7",
+  "scope": "TEST-225A / M1.74–75 / TASK-109B3e d11c",
+  "synthetic_only": true
+}

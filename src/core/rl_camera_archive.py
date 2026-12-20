@@ -26,6 +26,47 @@ from rl_camera_store import axis, detached
 from rl_timeline.index import FrameKey
 
 
+# Only an internal service may pair an operation family with the displayed
+# revision. A page number, raw event, sample or quality review is never a grant.
+_ACTIONS = {
+    "scan": changes.Scan, "adopt": changes.Adopt, "edit": changes.Edit,
+    "adjust": changes.Adjust, "undo": changes.Undo, "confirm": changes.Confirm,
+    "survey": changes.Survey, "remove": changes.Remove, "link": changes.Link,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Intent:
+    archive: str
+    revision: int
+    seal: str
+    fingerprint: str
+    head: Head | None
+    action: type
+
+    def verify(self, catalog, last, change):
+        argument(any(type(change) is cls for cls in _ACTIONS.values()))
+        if type(change) is not self.action:
+            raise LibraryError("DENIED", "denied")
+        catalog.recording(self.fingerprint)
+        branch = catalog.cameras.get(self.fingerprint)
+        if last != (self.revision, self.seal) or (branch.head if branch else None) != self.head:
+            raise LibraryError("STALE", "stale")
+
+
+def admit(catalog, archive, last, rev, fp, head, kind, cancelled):
+    argument(type(kind) is str and kind in _ACTIONS and type(head) is int and 0 <= head < 10**12)
+    if rev != last[0]:
+        raise LibraryError("STALE", "stale")
+    catalog.recording(fp)
+    branch = catalog.cameras.get(fp)
+    if head != (branch.head.revision if branch else 0):
+        raise LibraryError("STALE", "stale")
+    # Never grant from cached presentation rows or a partial history.
+    prior = history(catalog, fp, cancelled)
+    return Intent(archive, rev, last[1], fp, prior.head if prior else None, _ACTIONS[kind])
+
+
 @dataclass
 class Branch:
     scope: axis.Scope

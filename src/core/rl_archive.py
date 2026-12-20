@@ -124,6 +124,7 @@ class Archive:
     def __init__(self, *, create_camera=False):
         argument(type(create_camera) is bool)
         self._create_camera = create_camera
+        self._camera_intent = None
         self._camera_busy = False
         self._page_cache = None
         self._page_owner = None
@@ -134,9 +135,16 @@ class Archive:
         self._lock = RLock()
         self._closed = False
 
+    def __copy__(self):
+        raise TypeError("cannot copy a live session or its leases")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("cannot copy a live session or its leases")
+
     def close(self):
         with self._lock:
             self._closed = True
+            self._camera_intent = None
             self._page_cache = None
             self._page_owner = None
             self._pins.close()
@@ -404,6 +412,83 @@ class Archive:
             if hit:
                 camera.history(catalog, fingerprint, lambda: False)
             return hit
+
+    @contextmanager
+    def _camera_admission(self, archive, cancelled):
+        """Already-open writer only. No initialization or missing-receipt repair."""
+        if self._closed or not self._writer:
+            raise LibraryError("DENIED", "denied")
+        if self._camera_busy:
+            raise LibraryError("BUSY", "busy")
+        argument(callable(cancelled))
+
+        def revoked():
+            if self._closed or not self._writer:
+                return True
+            stopped = cancelled()
+            return stopped is not False or self._closed or not self._writer
+
+        self._camera_busy = True
+        try:
+            with ExitStack() as pins:
+                rev, info, catalog = self._replay(pins, inspection_cancelled=revoked, require_receipts=True)
+                if info["archive"] != archive or info["readOnly"] or catalog.cameras is None:
+                    raise LibraryError("DENIED", "denied")
+                _require(info["recordings"] == len(catalog.rows))
+                yield catalog, revoked
+                check_cancel(revoked)
+                self.camera_current(rev)
+        finally:
+            self._camera_busy = False
+
+    @checked
+    def camera_admit(self, archive, rev, fp, head, kind, cancelled):
+        """Capture the exact global and per-recording tips in this writer only."""
+        import rl_camera_archive as camera
+        argument(type(archive) is str and valid_id(archive) and type(fp) is str and valid_hash(fp)
+                 and type(rev) is int and 0 <= rev < 10**12 - 1)
+        with self._camera_admission(archive, cancelled) as (catalog, revoked):
+            self._camera_intent = None
+            intent = camera.admit(catalog, archive, self._last, rev, fp, head, kind, revoked)
+        token = object()
+        self._camera_intent = token, intent
+        return token
+
+    @contextmanager
+    def _camera_delivery(self, revision, ticket, revoked):
+        # A connection can wait for another archive operation between preparing
+        # the request and returning it. Do not run outside hooks after checking.
+        with self._lock:
+            if self._closed or not self._writer:
+                raise LibraryError("DENIED", "denied")
+            self.camera_current(revision)
+            # The successor probe can block. Sample the clock after that I/O,
+            # then check for reentrant changes without another external call.
+            check_cancel(revoked)
+            if self._closed or not self._writer:
+                raise LibraryError("DENIED", "denied")
+            if self._last[0] != revision:
+                raise LibraryError("STALE", "stale")
+            if ticket is not None and (self._camera_intent is None or ticket is not self._camera_intent[0]):
+                raise LibraryError("DENIED", "denied")
+            yield
+
+    @checked
+    def camera_prepare_admitted(self, ticket, op, change, cancelled, progress):
+        """Burn exactly one matching grant before any call into media or user callbacks."""
+        import rl_camera_archive as camera
+        if self._camera_busy:
+            raise LibraryError("BUSY", "busy")
+        if self._camera_intent is None or ticket is not self._camera_intent[0]:
+            raise LibraryError("DENIED", "denied")
+        _, intent = self._camera_intent
+        self._camera_intent = None
+        argument(type(op) is str and valid_id(op) and callable(progress))
+        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+            intent.verify(catalog, self._last, change)
+            raw = camera.prepare(catalog, intent.archive, intent.revision, op, intent.fingerprint,
+                                 change, revoked, progress)
+        return raw
 
     @checked
     def camera_prepare(self, archive, rev, op, fingerprint, change, cancelled, progress):

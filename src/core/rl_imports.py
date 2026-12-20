@@ -13,6 +13,7 @@ import re
 from threading import Event, Lock, Thread
 import time
 
+from rl_camera_session import CameraSession
 from rl_wire import decode, error
 import rl_labels
 import rl_quality
@@ -217,18 +218,41 @@ class ImportSession:
         self.closed = False
         self.sample = None
         self.review = None
+        self._camera = CameraSession()
+
+    def __copy__(self):
+        raise TypeError("cannot copy a live session or its leases")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("cannot copy a live session or its leases")
+
+    # Internal only. The command parser accepts only camera.history.
+    def camera_begin(self, archive, rev, fp, head, kind, cancelled):
+        return self._camera.begin(self, archive, rev, fp, head, kind, cancelled)
+
+    def camera_prepare(self, ticket, op, change, cancelled, progress):
+        return self._camera.prepare(self, ticket, op, change, cancelled, progress)
+
+    def camera_cancel(self):
+        self._camera.cancel()
+
+    def command(self):
+        return self._camera.command()
 
     @property
     def busy(self):
-        return self.worker is not None and self.worker.is_alive()
+        return self._camera.busy or (self.worker is not None and self.worker.is_alive())
 
     def wait(self, timeout=None):
-        if self.worker is not None:
+        if self._camera.busy:
+            self._camera.wait(timeout)
+        elif self.worker is not None:
             self.worker.join(timeout)
         return not self.busy
 
     def close(self):
         self.closed = True
+        self.camera_cancel()
         self.grant = None
         self.review = None
         self.stop.set()
@@ -468,6 +492,12 @@ class ImportSession:
         return _ok(key, req["rev"], result)
 
     def handle(self, req):
+        with self.command() as available:
+            if not available:
+                return error(req["id"], "BUSY")
+            return self._handle(req)
+
+    def _handle(self, req):
         key, op, body = req["id"], req["op"], req["body"]
         if self.closed:
             return error(key, "DENIED")
