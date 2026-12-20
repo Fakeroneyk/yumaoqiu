@@ -7,6 +7,7 @@ from threading import RLock
 from uuid import uuid4
 
 import rl_files as files
+import rl_quality as quality
 from rl_library import (
     ID as _ID, HASH as _HASH, Catalog, LibraryError, argument, checked, check_cancel,
     digest as _digest, encode as _encode, read_json as _read_json,
@@ -33,7 +34,7 @@ def _initialize(root):
     files.native(stage).mkdir()
     with files.pin(stage):
         archive = uuid4().hex
-        manifest = _encode({"archive": archive, "format": 1, "features": ["recordingLabels"]})
+        manifest = _encode({"archive": archive, "format": 1, "features": ["recordingLabels", "recordingQuality"]})
         _write_new(stage / "manifest.json", manifest)
         _write_new(stage / "writer.lock", b"\x00")
         state = {"archive": archive, "format": 1, "rev": 0, "parent": _digest(manifest),
@@ -90,9 +91,11 @@ def _check_revision(envelope, archive, rev, parent, catalog, previous_count, ver
     _require(_digest(_encode(state)) == envelope["sha256"] and state["parent"] == parent)
     _require(type(state["rev"]) is int and state["rev"] == rev and state["archive"] == archive)
     _require(type(state["format"]) is int)
-    if state["format"] in (2, 3):
+    if state["format"] in (2, 3, 4):
         _require(rev > 0 and previous_count == len(catalog.rows))
-        if state["format"] == 3:
+        if state["format"] == 4:
+            catalog.apply_quality(state, protect)
+        elif state["format"] == 3:
             catalog.apply_annotation(state, protect)
         else:
             catalog.apply(state, verify_copy, protect)
@@ -151,7 +154,7 @@ class Archive:
         with ExitStack() as pins:
             return self._replay(pins)
 
-    def _replay(self, pins, *, inspection_cancelled=None):
+    def _replay(self, pins, *, inspection_cancelled=None, require_receipts=False):
         _require(not self._closed)
         # Inspection reads only an already-open, fully receipted archive.
         # Normal status/refresh owns initialization and crash recovery.
@@ -167,7 +170,9 @@ class Archive:
         if "videos" in layout:
             protect(root / "videos", directory=True)
         meta, parent = _read_json(protect(root / "manifest.json"))
-        editable = meta.keys() == {"archive", "format", "features"} and meta["features"] == ["recordingLabels"]
+        declared = meta.keys() == {"archive", "format", "features"}
+        reviews = declared and meta["features"] == ["recordingLabels", "recordingQuality"]
+        editable = reviews or (declared and meta["features"] == ["recordingLabels"])
         _require(editable or meta.keys() == {"archive", "format"})
         _require(type(meta["format"]) is int and meta["format"] == 1)
         archive = meta["archive"]
@@ -178,12 +183,12 @@ class Archive:
             # Another process can advance the revision during the two listings.
             commits = _names(root / "commits")
         _require(commits and len(commits) - len(receipts) in (0, 1))
-        if inspection_cancelled is not None:
+        if inspection_cancelled is not None or (require_receipts and not self._writer):
             _require(len(commits) == len(receipts))
         if self._last:
             old_rev, _ = self._last
             _require(len(commits) > old_rev)
-        catalog = Catalog(root, editable_labels=editable)
+        catalog = Catalog(root, editable_labels=editable, editable_quality=reviews)
         count = 0
         for rev, name in enumerate(commits):
             if inspection_cancelled is not None:
@@ -207,10 +212,11 @@ class Archive:
         self._last = rev, digest
         return rev, {"archive": archive, "readOnly": not self._writer, "recordings": count}, catalog
 
-    def _current(self, archive, *, inspection_cancelled=None):
+    def _current(self, archive, *, inspection_cancelled=None, require_receipts=False):
         argument(valid_id(archive))
         with ExitStack() as pins:
-            rev, info, catalog = self._replay(pins, inspection_cancelled=inspection_cancelled)
+            rev, info, catalog = self._replay(pins, inspection_cancelled=inspection_cancelled,
+                                               require_receipts=require_receipts)
         if archive != info["archive"]:
             raise LibraryError("DENIED", "denied")
         # M0 never published recordings. Synthetic legacy snapshots may have a
@@ -251,7 +257,46 @@ class Archive:
             body = dict(item, labels=clean(item["labels"]))
         except ValueError:
             raise LibraryError("INVALID", "invalid") from None
-        return self._commit(archive, rev, op, annotation_hash(archive, body), body, lambda: False, annotation=True)
+        return self._commit(archive, rev, op, annotation_hash(archive, body), body, lambda: False, kind=3)
+
+    @staticmethod
+    def _quality_input(body, *, reading=False):
+        try:
+            if reading:
+                quality.query(body)
+            else:
+                quality.validate(body)
+        except ValueError:
+            raise LibraryError("INVALID", "invalid") from None
+
+    @checked
+    def quality_history(self, archive, rev, body):
+        argument(type(rev) is int and 0 <= rev < 10**12)
+        self._quality_input(body, reading=True)
+        current, catalog = self._current(archive, require_receipts=True)
+        if current != rev:
+            raise LibraryError("STALE", "stale")
+        catalog.recording(body["fingerprint"])
+        return catalog.quality.page(body, catalog.editable_quality)
+
+    @checked
+    def quality_find(self, archive, op, body):
+        self._quality_input(body)
+        argument(valid_id(op) and op != body["sample"])
+        _, catalog = self._current(archive, require_receipts=True)
+        result = catalog.find(op, quality.request_hash(archive, body))
+        if result is not None and result[1].get("state") != "saved":
+            raise LibraryError("CONFLICT", "conflict")
+        return result
+
+    @checked
+    def quality_save(self, archive, rev, op, body):
+        self._quality_input(body)
+        argument(valid_id(archive) and valid_id(op) and op != body["sample"])
+        # Snapshot the validated nested maps before the first filesystem call.
+        body = dict(body, clip=body["clip"].copy(), answers=body["answers"].copy())
+        return self._commit(archive, rev, op, quality.request_hash(archive, body), body,
+                            lambda: False, kind=4)
 
     def _reference(self, archive, rev, fingerprint):
         argument(valid_hash(fingerprint) and type(rev) is int and 0 <= rev < 10**12)
@@ -310,19 +355,21 @@ class Archive:
                 or item.get("fingerprint") != fingerprint):
             raise LibraryError("CONFLICT", "changed")
         request = relink_hash(archive, selection, fingerprint)
-        return self._commit(archive, rev, op, request, item, cancelled, annotation=False, target=fingerprint)
+        return self._commit(archive, rev, op, request, item, cancelled, kind=2, target=fingerprint)
 
     @checked
     def library_commit(self, archive, rev, op, request_hash, item, cancelled):
-        return self._commit(archive, rev, op, request_hash, item, cancelled, annotation=False)
+        return self._commit(archive, rev, op, request_hash, item, cancelled, kind=2)
 
-    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, annotation, target=None):
+    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, kind, target=None):
         argument(type(rev) is int and 0 <= rev < 10 ** 12 and callable(cancelled))
         current, catalog = self._current(archive)
         if not self._writer:
             raise LibraryError("DENIED", "denied")
         hit = catalog.find(op, request_hash)
         if hit is not None:
+            if kind == 4 and hit[1].get("state") != "saved":
+                raise LibraryError("CONFLICT", "conflict")
             return hit
         if current != rev:
             raise LibraryError("STALE", "stale")
@@ -335,10 +382,12 @@ class Archive:
                 raise LibraryError("CONFLICT", "changed")
         next_rev = rev + 1
         _require(next_rev < 10 ** 12)
-        state = dict(archive=archive, rev=next_rev, format=3 if annotation else 2, parent=self._last[1],
+        state = dict(archive=archive, rev=next_rev, format=kind, parent=self._last[1],
                      operation=op, request=request_hash)
         with ExitStack() as pins:
-            if annotation:
+            if kind == 4:
+                result = catalog.prepare_quality(pins, state, item)
+            elif kind == 3:
                 result = catalog.prepare_annotation(pins, state, item)
             else:
                 if target is not None:

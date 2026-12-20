@@ -39,6 +39,20 @@ def key():
     return uuid4().hex
 
 
+def decode_reply(raw):
+    def unique(fields):
+        result = dict(fields)
+        if len(result) != len(fields):
+            raise ValueError("duplicate reply field")
+        return result
+
+    def invalid(_):
+        raise ValueError("non-integral reply value")
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+                      parse_float=invalid, parse_constant=invalid)
+
+
 class Pipe:
     def __init__(self, command, directory, evidence):
         env = {k:os.environ[k] for k in ("WINDIR","SystemRoot")}
@@ -74,7 +88,7 @@ class Pipe:
         self.proc.stdin.flush()
         raw = self.proc.stdout.readline(1048578)
         assert raw.endswith(b"\n") and len(raw) <= 1048577 and b"private" not in raw
-        reply = json.loads(raw)
+        reply = decode_reply(raw)
         assert reply["id"] == command["id"]
         if opening:
             self.archive = reply["result"]["archive"]

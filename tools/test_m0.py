@@ -150,6 +150,8 @@ def main():
     checks.append(('playback-ui', ['node','tests/sample_window/ui/browser.cjs'],{}))
     checks.append(('quality-ui', ['node','tests/sample_window/ui/quality.cjs'],{}))
     checks.append(('quality-exit', [*ISOLATED,'-W','error','tests/sample_window/quality_exit.py'],{}))
+    checks.append(('quality-session', [*ISOLATED,'-W','error','tests/sample_pipe/test_review_session.py'],{}))
+    checks.append(('quality-wire', [*ISOLATED,'-W','error','tests/sample_pipe/quality_wire.py','--packaged'],{}))
     for name in ('encoding','markers','sound'):
         checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/test_'+name+'.py'],{}))
     if flags.desktop:

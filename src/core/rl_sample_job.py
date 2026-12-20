@@ -1,5 +1,7 @@
 """Keep one verified camera sample on its owning thread until revocation."""
 import base64
+from bisect import bisect_left
+from dataclasses import dataclass
 from fractions import Fraction
 from threading import Condition, Event, Thread
 
@@ -9,6 +11,7 @@ from rl_library import LibraryError
 _IDLE = 30
 _LIFETIME = 120
 _REPLY_TIMEOUT = 15
+_REVIEW_LIFETIME = 120
 
 
 def _ticks(value):
@@ -16,6 +19,53 @@ def _ticks(value):
     if exact.denominator != 1 or not 0 <= exact < 2**63:
         raise LibraryError("INVALID", "format")
     return str(exact.numerator)
+
+
+@dataclass(frozen=True)
+class _Review:
+    """Identity only. No sample, source, image or caller-provided time."""
+    archive: str
+    revision: int
+    operation: str
+    fingerprint: str
+    clip: dict
+    expires: float
+
+    def matches(self, req):
+        body = req["body"]
+        return (req["archive"] == self.archive and req["rev"] == self.revision
+                and body["sample"] == self.operation and body["fingerprint"] == self.fingerprint
+                and body["clip"] == self.clip)
+
+
+class _ObservedFrames:
+    """A seen frame at start covers every tick from start through its last lookup."""
+
+    def __init__(self):
+        self.starts = [0]
+        self.ends = {0: 0}
+        self.held = 0
+
+    def accepts(self, start, at, width, count):
+        # At most 1024 distinct starts per sample, regardless of query count.
+        i = bisect_left(self.starts, start)
+        new = start not in self.ends
+        if new and (len(self.starts) >= count or self.ends[self.starts[i - 1]] >= start):
+            return False
+        following = i if new else i + 1
+        if following < len(self.starts) and at >= self.starts[following]:
+            return False
+        # Each known held tick excludes one possible start from the remaining
+        # timeline. Even disjoint ranges can leave too few places for unseen frames.
+        old = self.ends.get(start, start)
+        held = self.held + max(0, at - old)
+        if width - held < count:
+            return False
+        if new:
+            self.starts.insert(i, start)
+        self.ends[start] = max(old, at)
+        self.held = held
+        return True
 
 
 class SampleJob:
@@ -34,6 +84,9 @@ class SampleJob:
         self._waiting = self._answer = None
         self._failure = None
         self._done = False
+        self._clip = self._review = None
+        self._observed = _ObservedFrames()
+        self._read = self._first = self._invalid = False
         self.thread = Thread(target=self._run, name="camera-sample")
 
     def matches(self, req):
@@ -55,10 +108,24 @@ class SampleJob:
 
     def cancel(self):
         with self._changed:
+            self._review = None
             self._cancel()
+
+    def take_review(self):
+        with self._changed:
+            if not self._done or self.thread.is_alive():
+                return None
+            review, self._review = self._review, None
+            return review
 
     def _terminal(self, op):
         if op == "sample.close":
+            if (not self._done and not self._stop.is_set() and not self._invalid
+                    and self._read and self._first):
+                now = self._clock()
+                if now < min(self._end, self._idle):
+                    self._review = _Review(self._archive, self._revision, self._operation,
+                                           self._fingerprint, self._clip, now + _REVIEW_LIFETIME)
             self._cancel()
         elif op == "sample.poll":
             if self._failure and not self._stop.is_set():
@@ -67,6 +134,34 @@ class SampleJob:
             raise LibraryError("DENIED", "expired")
         # A closed reply promises the pipe can accept a new job immediately.
         return self.state("closing" if self.thread.is_alive() else "closed")
+
+    def _observe(self, answer):
+        # Only count successful handoffs to the pipe reader. Poll also looks up
+        # the first frame internally, which is not itself a caller's frame check.
+        if answer["state"] == "ready":
+            clip = {k: answer[k] for k in ("stream", "startTicks", "stopTicks", "firstPts", "frames")}
+            if self._clip is not None and self._clip != clip:
+                self._cancel()
+                raise LibraryError("INVALID", "format")
+            self._clip = clip
+        elif self._clip is not None:
+            if answer["state"] == "block":
+                self._read = True
+            elif answer["state"] == "frame":
+                # Source ticks are twice as long as preview ticks. Clamp the
+                # endpoint to the final in-range tick, allowing held frames
+                # only when the remaining duration can fit the other starts.
+                width = int(self._clip["stopTicks"]) - int(self._clip["startTicks"])
+                frames, ticks = self._clip["frames"], answer["ticks"]
+                at = min(ticks // 2, width - 1)
+                offset = int(answer["pts"]) - int(self._clip["firstPts"])
+                if not (answer["stream"] == self._clip["stream"] and 0 <= ticks <= width * 2
+                        and 0 <= offset <= at and (frames > 1 or offset == 0)
+                        and offset >= frames - (width - at)
+                        and self._observed.accepts(offset, at, width, frames)):
+                    self._cancel()
+                    raise LibraryError("INVALID", "format")
+                self._first |= offset == 0
 
     def exchange(self, req):
         op = req["op"]
@@ -97,10 +192,13 @@ class SampleJob:
                 if self._failure:
                     raise LibraryError(*self._failure)
                 if isinstance(self._answer, LibraryError):
+                    # A bad range needn't end playback, but cannot authorize a save.
+                    self._invalid = True
                     raise self._answer
                 if self._answer is None:
                     raise LibraryError("UNAVAILABLE", "archive")
                 self._idle = now + _IDLE
+                self._observe(self._answer)
                 return self._answer
             finally:
                 self._answer = self._waiting = None
@@ -121,6 +219,8 @@ class SampleJob:
         if op == "sample.read":
             offset, count = body["offset"], body["count"]
             data = sample.read(offset, count)
+            if len(data) != count:
+                raise LibraryError("UNAVAILABLE", "tool")
             return self.state("block", offset=offset, count=count,
                               data=base64.b64encode(data).decode("ascii"))
         if op == "sample.frame":
@@ -163,6 +263,7 @@ class SampleJob:
 
     def _run(self):
         failure = None
+        released = False
         try:
             from rl_capture import open_sample
             end = self._position == "end"
@@ -170,12 +271,15 @@ class SampleJob:
             with open_sample(self._db, self._archive, self._revision, self._fingerprint,
                              position, self._cancelled, at_end=end) as sample:
                 self._serve(sample)
+            released = True
         except Exception as exc:
             # Save fixed tokens only. The caller's normal problem mapper checks
             # the allowlist; never keep the traceback or media in the job.
             failure = getattr(exc, "code", "UNAVAILABLE"), getattr(exc, "hint", "archive")
         finally:
             with self._changed:
+                if not released:
+                    self._review = None
                 self._done = True
                 self._failure = ("DENIED", "expired") if self._expired() else failure
                 self._changed.notify_all()

@@ -15,6 +15,7 @@ import time
 
 from rl_wire import decode, error
 import rl_labels
+import rl_quality
 from rl_library import relink_hash
 
 
@@ -22,6 +23,7 @@ _ID = re.compile(r"[0-9a-f]{32}")
 _MAX = (1 << 53) - 1
 _MODES = ("managed", "reference")
 _PHASES = ("waiting", "probe", "copy", "hash", "verify", "retry", "commit")
+_QUALITY = ("quality.history", "quality.save", "quality.lookup")
 _CODES = ("INVALID", "STALE", "CONFLICT", "BUSY", "NO_SPACE", "MISSING", "DENIED", "UNAVAILABLE")
 _HINTS = ("busy", "space", "missing", "denied", "format", "changed", "expired", "archive",
           "stale", "conflict", "tool", "timeout", "invalid", "partial", "cancelled", "origin")
@@ -63,6 +65,14 @@ def parse(raw):
     op, body = obj["op"], obj["body"]
     _require(type(obj["v"]) is int and obj["v"] == 1 and _identifier(obj["id"])
              and _identifier(obj["archive"]) and _number(obj["rev"]))
+    if op in _QUALITY:
+        _require(obj["rev"] < 10**12)
+        if op == "quality.history":
+            rl_quality.query(body)
+        else:
+            rl_quality.validate(body)
+            _require(body["sample"] != obj["id"])
+        return obj
     _require(isinstance(op, str) and op in _FIELDS and isinstance(body, dict)
              and (body.keys() == _FIELDS[op] or
                   (op == "library.query" and body.keys() == {"offset", "filters"})))
@@ -200,6 +210,7 @@ class ImportSession:
         self.terminal = None
         self.closed = False
         self.sample = None
+        self.review = None
 
     @property
     def busy(self):
@@ -213,6 +224,7 @@ class ImportSession:
     def close(self):
         self.closed = True
         self.grant = None
+        self.review = None
         self.stop.set()
         if self.sample is not None:
             self.sample.cancel()
@@ -360,6 +372,47 @@ class ImportSession:
                  and _number(item["recordings"]) and item["recordings"] > 0)
         return _ok(key, rev, item)
 
+    def _quality(self, req, current):
+        key, archive, rev = req["id"], req["archive"], req["rev"]
+        body, op = req["body"], req["op"]
+        if op == "quality.history":
+            if current != rev:
+                return _failure(key, "STALE", "stale")
+            result = self.archive.quality_history(archive, rev, body)
+            return _ok(key, rev, result)
+
+        # The archive owns durable IDs. Find a previous commit even after a
+        # restart, a later revision or loss of the short-lived sample evidence.
+        saved = self.archive.quality_find(archive, key, body)
+        if saved is None:
+            if op == "quality.lookup":
+                return _ok(key, current, dict(state="absent", fingerprint=body["fingerprint"]))
+            if current != rev:
+                return _failure(key, "STALE", "stale")
+            if key in self.issued:
+                return error(key, "DENIED")
+            if not body["restore"]:
+                if self.review is None or not self.review.matches(req):
+                    return error(key, "DENIED")
+                if self.clock() >= self.review.expires:
+                    self.review = None
+                    return _failure(key, "DENIED", "expired")
+            try:
+                saved = self.archive.quality_save(archive, rev, key, body)
+            except Exception:
+                # Receipt publication can fail after the immutable commit.
+                # Resolve this request once and never start another write here.
+                saved = self.archive.quality_find(archive, key, body)
+                if saved is None:
+                    raise
+            self.review = None
+        rev, item = saved
+        _require(item.keys() == {"state", "fingerprint", "version", "recordings"}
+                 and item["state"] == "saved" and item["fingerprint"] == body["fingerprint"]
+                 and _number(rev) and _number(item["version"]) and item["version"] == rev
+                 and rev > body["version"] and _number(item["recordings"]) and item["recordings"] > 0)
+        return _ok(key, rev, item)
+
     def _sample(self, req):
         from rl_sample_job import SampleJob
 
@@ -369,6 +422,8 @@ class ImportSession:
                 return error(key, "BUSY")
             if key in self.issued:
                 return error(key, "DENIED")
+            self.review = None
+            self.sample = None
             self.issued.add(key)
             job = SampleJob(self.archive, req, self.clock)
             job.thread.start()
@@ -393,11 +448,16 @@ class ImportSession:
         if self.sample is not None:
             if self.busy:
                 return error(key, "BUSY")
+            self.review = self.sample.take_review()
             self.sample = None
         if op in ("library.cancel", "library.progress"):
             return self._poll(req)
         if self.busy:
             return error(key, "BUSY")
+        if op in _QUALITY and self.grant is not None:
+            return error(key, "BUSY")
+        if op not in _QUALITY and op != "library.query":
+            self.review = None
         try:
             if op == "library.inspect":
                 # status() may perform synchronous archive recovery. Inspect
@@ -408,10 +468,17 @@ class ImportSession:
             if op in ("library.prepare", "library.locate"):
                 self.grant = None
             rev, status = self.archive.status()
+            # An earlier save may have committed even if receipt recovery
+            # failed. Never retain evidence from a superseded revision.
+            if self.review is not None and self.review.revision != rev:
+                self.review = None
             if (req["archive"] != status["archive"] or
-                    status["readOnly"] and op not in ("library.query", "library.verify")):
+                    status["readOnly"] and op not in ("library.query", "library.verify",
+                                                       "quality.history", "quality.lookup")):
                 self.grant = None
                 return error(key, "DENIED")
+            if op in _QUALITY:
+                return self._quality(req, rev)
             if op == "library.annotate":
                 return self._annotate(key, req["archive"], req["rev"], body)
             if op in ("library.import", "library.relink"):

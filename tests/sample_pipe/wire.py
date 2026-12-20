@@ -28,10 +28,10 @@ if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "worker":
     sys.exit(serve())
 
 sys.path[:0] = [str(ROOT / p) for p in ("tests/imports", "tests/inspection", "tests/sample", "tools")]
-from bundle_check import unique, verify_bundle
+from bundle_check import verify_bundle
 from fixtures import probe
 from media_cases import _encode, make_vfr
-from roundtrip import Pipe, key, sha
+from roundtrip import Pipe, decode_reply, key, sha
 from test_m0 import sources
 
 AREA = ROOT / ".local/121-wire"
@@ -74,7 +74,7 @@ class Client(Pipe):
         self.proc.stdin.flush()
         raw = self.proc.stdout.readline(1048578)
         assert raw.endswith(b"\n") and len(raw) <= 1048577
-        reply = json.loads(raw, object_pairs_hook=unique)
+        reply = decode_reply(raw)
         assert reply["id"] == (None if malformed else req["id"])
         assert type(reply["ok"]) is bool
         if reply["ok"]:

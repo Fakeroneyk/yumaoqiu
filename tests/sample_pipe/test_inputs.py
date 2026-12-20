@@ -16,7 +16,7 @@ for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
 
 
 REQUIRED = ["components/" + f for f in MEDIA] + [
-    "src/core/rl_sample_job.py", "src/desktop/SampleProtocol.cs",
+    "src/core/rl_sample_job.py", "src/core/rl_quality.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
     "src/desktop/SamplePlayback.cs", "src/desktop/SampleResource.cs", "src/desktop/SampleWeb.cs",
 ]
@@ -60,6 +60,32 @@ class BundleInputs(unittest.TestCase):
                 finally:
                     other.rename(path).write_bytes(b"one")
                 self.assertEqual(before, test_m0.sources())
+
+    def test_reply_shape_is_unambiguous(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        sys.path.insert(0, str(ROOT / "tests/imports"))
+        try:
+            from roundtrip import Pipe
+        finally:
+            sys.path.pop(0)
+
+        def call(data):
+            line = data if data.endswith(b"\n") else data + b"\n"
+            source = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line))
+            client = SimpleNamespace(proc=source, archive="a"*32, rev=1)
+            return Pipe.call(client, "quality.lookup", {}, tag="b"*32)
+
+        plain = b'{"id":"' + b"b"*32 + b'","ok":true,"rev":2,"result":{"version":2}}'
+        self.assertEqual(call(plain)["rev"], 2)
+        for data in (plain.replace(b'"ok":', b'"ok":false,"ok":'),
+                     plain.replace(b'"version":', b'"version":5,"version":'),
+                     plain.replace(b'"rev":2', b'"rev":2.0'),
+                     plain.replace(b'"rev":2', b'"rev":NaN'),
+                     (plain.decode()+"\n").encode("utf-16be"),
+                     (plain.decode()+"\n").encode("utf-32be"), b"\xef\xbb\xbf" + plain):
+            with self.subTest(raw=data), self.assertRaises(ValueError):
+                call(data)
 
     def test_test_dependencies(self):
         scripts = test_m0.scripts()

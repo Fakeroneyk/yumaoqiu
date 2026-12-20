@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import rl_files as files
 import rl_labels as labels
+import rl_quality as quality
 from rl_wire import decode
 
 LIMIT = 1048576
@@ -295,13 +296,15 @@ def relink_hash(archive, selection, fingerprint):
 class Catalog:
     """Replay imports and manual changes without reordering edited recordings."""
 
-    def __init__(self, root, *, editable_labels=False):
+    def __init__(self, root, *, editable_labels=False, editable_quality=False):
         self.root = root
         self.operations = {}
         self.rows = {}
         self.locations = {}
         self.editable_labels = editable_labels
         self.labels = labels.Labels()
+        self.editable_quality = editable_quality
+        self.quality = quality.History()
 
     def apply(self, state, verify_copy, protect):
         require(state.keys() == {"archive", "format", "rev", "parent", "operation",
@@ -375,6 +378,49 @@ class Catalog:
         state.update(fingerprint=fp, annotation=digest(data))
         _store(stack, target / (state["annotation"] + ".json"), data)
         return dict(fingerprint=fp, version=state["rev"], recordings=len(self.rows))
+
+    def _quality_event(self, state, body):
+        fp = state["fingerprint"]
+        require(type(body) is dict and body.get("fingerprint") == fp and fp in self.rows)
+        require(state["request"] == quality.request_hash(state["archive"], body))
+        require(body.get("sample") != state["operation"])
+        self.quality.append(body, state["rev"])
+        return dict(state="saved", fingerprint=fp, version=state["rev"], recordings=len(self.rows))
+
+    def apply_quality(self, state, protect):
+        require(self.editable_quality and state.keys() == {
+            "archive", "format", "rev", "parent", "operation", "request", "fingerprint", "quality"})
+        op, request = state["operation"], state["request"]
+        fp, record = state["fingerprint"], state["quality"]
+        require(valid_id(op) and op not in self.operations and valid_hash(request)
+                and valid_hash(fp) and fp in self.rows and valid_hash(record))
+        videos = protect(self.root / "videos", directory=True)
+        folder = protect(videos / fp, directory=True)
+        items = protect(folder / "quality", directory=True)
+        body, actual = read_json(protect(items / (record + ".json")))
+        require(actual == record)
+        result = self._quality_event(state, body)
+        self.operations[op] = (request, state["rev"], result)
+
+    def prepare_quality(self, stack, state, body):
+        if not self.editable_quality:
+            raise LibraryError("DENIED", "denied")
+        fp = body["fingerprint"]
+        if fp not in self.rows:
+            raise LibraryError("MISSING", "missing")
+        if self.quality.current(body) != body["version"]:
+            raise LibraryError("STALE", "stale")
+        data = encode(body)
+        state.update(fingerprint=fp, quality=digest(data))
+        try:
+            # This catalog belongs only to the attempted write. A fresh replay
+            # before publication still has to match the expected archive head.
+            result = self._quality_event(state, body)
+        except ValueError:
+            raise LibraryError("INVALID", "invalid") from None
+        target = _folder(stack, self.root, "videos", fp, "quality")
+        _store(stack, target / (state["quality"] + ".json"), data)
+        return result
 
     def find(self, op, request_hash):
         argument(valid_id(op) and valid_hash(request_hash))
