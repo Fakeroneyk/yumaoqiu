@@ -1,0 +1,341 @@
+{
+  "development": {
+    "detached": {
+      "archive_inventory": "fc53912221ded4cca69e63010a6974795d7803661e3a314161cf84a674e9024b",
+      "axis": "0d364d13cbbedc9ec93351c6cc99e8c4876f615cfbcb1345dac9022b95e1bf46",
+      "batch": "tmp8iy052r4",
+      "log": "3e66ab03b4a5a82a5035b6170499a9eb38d8a8d6a388a1c0423874411c13c5ef",
+      "report": "5beb3513129d1ff813bb9603dc48667f003c7b8c5d6db5c30bbe647fda2d660d",
+      "snapshot": "94fcb1837164b477da9b4a768d865964cfe60eecfffc539718f9f2f5194969ee",
+      "tip": "ab6192cfe8714d23d3ca145d954860aade97e3deeac0c465264b7465755fdc21"
+    },
+    "legacy": {
+      "batch": "tmpih84z2av",
+      "errors": {
+        "CONFLICT": 6,
+        "DENIED": 24,
+        "STALE": 6
+      },
+      "inventory": "1ee3a655d58c204a4c36a7e9051c71d02a6bdef0903304998b4a264878a89066",
+      "objects": 81,
+      "result": "5986ebfe2a8dd844f929491ec2e1adbb4fd1d5eb323c4cdb0319df7a6defbebc"
+    },
+    "long_axis": {
+      "log": "7e607a7f80f6911249412675aaf932ad0ba67d0893dd293a38e4e83a6652a420",
+      "measurements": [
+        {
+          "anchor_step": 120,
+          "bytes": 3470483,
+          "frames": 432000,
+          "make_ns": 155139400,
+          "pack_ns": 3427200,
+          "peak_working_set": 34902016,
+          "read_ns": 191859100,
+          "sha256": "7c15c613c0cef4de06dfab7bc61cd5cbc42165ecc51ac01083b65747304840b0"
+        },
+        {
+          "anchor_step": 1,
+          "bytes": 240000083,
+          "frames": 20000000,
+          "make_ns": 8417296000,
+          "pack_ns": 231958400,
+          "peak_working_set": 743567360,
+          "read_ns": 10351892300,
+          "sha256": "772084c80e07afe8c62b1e92142a0ba78d7228e5d6e4152ea249b8dc1616a2e2"
+        }
+      ]
+    },
+    "units": {
+      "log": "deaddf6fa03e12981380823be2fcb7393d3528c466f71f21fb4b90f3b762101e",
+      "names": "0bfd8ed7e5c4dd34d0dd0a231d8fa29562c2cd831d54d1c6a4818a7b57194877",
+      "tests": 13
+    }
+  },
+  "disconnected_report": {
+    "active_courts": 0,
+    "changed_rejected": true,
+    "cold_process": true,
+    "cut_pts": 25000,
+    "end_pts": 214000,
+    "events": 11,
+    "first_pts": 9000,
+    "frames": 41,
+    "index_bytes": 423,
+    "links": 3,
+    "online_verified": true,
+    "read_only": true,
+    "source": "MISSING",
+    "unchanged_objects": 16
+  },
+  "independent": {
+    "detached": {
+      "archive_inventory": "a22655e5ab9f03602752c830603ed8498216ccced0f75c029d7671f176a77024",
+      "axis": "a6f3be48941943037619734c044eae494c5d8b508df01b316b71d76d8dfe1649",
+      "batch": "tmpnn9_dp1z",
+      "log": "76b1b18469adb250db2d529fc6f943eed2a85ef6c6c9336d13a317eb5d7bdbdc",
+      "report": "5beb3513129d1ff813bb9603dc48667f003c7b8c5d6db5c30bbe647fda2d660d",
+      "snapshot": "e9a801be6823dfdc152325b8b3ef9356d14d68861f400f1facf66ef5ef97687f",
+      "tip": "8b20405a6d0a07454e903bad99b08f74f04e5b3b96c911fbd02115fadd97a5a3"
+    },
+    "legacy": {
+      "batch": "tmpmxl83ldo",
+      "errors": {
+        "CONFLICT": 6,
+        "DENIED": 24,
+        "STALE": 6
+      },
+      "inventory": "320236aef00936645bfd1fda8e27098304a28570c72d193b3c641a0793c9025e",
+      "log": "ca10723e7331c3777654a4743a6c29196db301152902c39415e877c4c1a57ae6",
+      "objects": 81,
+      "result": "5986ebfe2a8dd844f929491ec2e1adbb4fd1d5eb323c4cdb0319df7a6defbebc"
+    },
+    "long_axis": {
+      "log": "b25139f2808bfdd1d7c521467880d7e569264ef0dd3473a861a73b1b0ccb6986",
+      "measurements": [
+        {
+          "anchor_step": 120,
+          "bytes": 3470483,
+          "frames": 432000,
+          "make_ns": 157099100,
+          "pack_ns": 3400400,
+          "peak_working_set": 35463168,
+          "read_ns": 189928300,
+          "sha256": "7c15c613c0cef4de06dfab7bc61cd5cbc42165ecc51ac01083b65747304840b0"
+        },
+        {
+          "anchor_step": 1,
+          "bytes": 240000083,
+          "frames": 20000000,
+          "make_ns": 8523622200,
+          "pack_ns": 231298400,
+          "peak_working_set": 743292928,
+          "read_ns": 10198809600,
+          "sha256": "772084c80e07afe8c62b1e92142a0ba78d7228e5d6e4152ea249b8dc1616a2e2"
+        }
+      ]
+    },
+    "units": {
+      "log": "0469901340f4c6cfc5fc81e49b1c9ced93b1ec64cda7e2261cc7aafecd1e109a",
+      "names": "0bfd8ed7e5c4dd34d0dd0a231d8fa29562c2cd831d54d1c6a4818a7b57194877",
+      "tests": 13
+    }
+  },
+  "initial_commit": "000cacb7c5b6c6f8ca97d6343a174dff7e4bd992",
+  "inputs": {
+    "components/rl_camera_store/__init__.py": "a7559a015a0cea2b7c65397e47df754a9fa9dfc6716b7b808451e416b244dc23",
+    "components/rl_camera_store/axis.py": "c1463fdaef12db8808c894826a6858764069bffa4d0cf45ac315d90c49bfcdf6",
+    "components/rl_camera_store/detached.py": "c8089c0b4ed3eda6024ad85102e762bf2e6a8eb9f9fea6e95e92b6e19e084560",
+    "docs/06-测试与验收/M1-第37包生产输入快照.json": "c6abf2d8ca800ea70fa47b2740608f7978ff31734272bc21d81cb0dc54eb559d",
+    "docs/07-算法实验/EXP-025.json": "8834a200951a7fe7a451a396e46b257b133d184c021d2b7bfa6a038454433248",
+    "experiments/exp025b/challenge.py": "dbf06d01dabfcb331dae9acdaecb8f104a3f6daa08612b7d457dac69021c86ef",
+    "experiments/exp025b/source25.py": "421a893d4be788f9c5f7f494419362b84b897c2550f89435819d1b8854a4f284",
+    "tests/camera_history/archive_check.py": "e635f78d0e063b653f1655ed9769702df347ea311d735a5d5eee5a2fa9936893",
+    "tests/camera_history/test_journal.py": "bcaeb08d48faf1a17330140ff8b0cd26ae20b3fe8b48aff78dc5c26cff86c142",
+    "tests/camera_history_compat/legacy_check.py": "6e1c4c39cf96d11b255c4b28ff863ca043ad53fd2af48d022cc41844261d2146",
+    "tests/camera_history_compat/long_check.py": "38ea5d0262a96a04d7e49285436a4d7f206cc4174c7ff26c8a6db725b45832d9",
+    "tests/camera_history_compat/offline_check.py": "33175a655df2515febf1dd4a368073815dc2b4b637e0d05d80ba41b712216a69",
+    "tests/camera_history_compat/test_axis.py": "4f34cdd0f5f8ee73e560949d43472955c6b75444cfda41580b8fd2be4a94bf26",
+    "tests/camera_history_compat/test_detached.py": "8b75b736bdd2e012b2374b7e3cdf5749e325d4f58aeefe3bf61050fdf6857c9f"
+  },
+  "integration": {
+    "detached": {
+      "archive_inventory": "2a1479151254258c53c649f8b4a3a9afde36446cd65bd3801b659aabe0310aaa",
+      "axis": "586925725b314b825f9d76550f7d639a950ad4ed3c17f113a0542229bd967f44",
+      "batch": "tmp9ibdbhrm",
+      "log": "b133d405bdfffc5d5a73d6fdc25194599d8c1d92041b5315a42f17db17254fce",
+      "report": "5beb3513129d1ff813bb9603dc48667f003c7b8c5d6db5c30bbe647fda2d660d",
+      "snapshot": "2db6606d0da1490889f664d879430e9c29bcdab6ac53bf77f89fdfb8ad71e6ac",
+      "tip": "3cd0bb1d9cce7428636d462ed06f389bc93792c7ac32bb8b7c0124d602c34523"
+    },
+    "legacy": {
+      "batch": "tmp7h1sel2s",
+      "errors": {
+        "CONFLICT": 6,
+        "DENIED": 24,
+        "STALE": 6
+      },
+      "inventory": "ddb3529ee5671b7d9c292980876eb7b189e6d857715076be1c21b326f92a1630",
+      "log": "5cd651d114bbe17553cc1e5c62642b8ad9d6d777efb55a61d116a55346c11a89",
+      "objects": 81,
+      "result": "5986ebfe2a8dd844f929491ec2e1adbb4fd1d5eb323c4cdb0319df7a6defbebc"
+    },
+    "long_axis": {
+      "log": "c9ea4730cef5a123975d5539324cfc08e678fe150529c4600cff8c6d8e3f6cef",
+      "measurements": [
+        {
+          "anchor_step": 120,
+          "bytes": 3470483,
+          "frames": 432000,
+          "make_ns": 157748000,
+          "pack_ns": 3473800,
+          "peak_working_set": 34914304,
+          "read_ns": 187757600,
+          "sha256": "7c15c613c0cef4de06dfab7bc61cd5cbc42165ecc51ac01083b65747304840b0"
+        },
+        {
+          "anchor_step": 1,
+          "bytes": 240000083,
+          "frames": 20000000,
+          "make_ns": 8493818900,
+          "pack_ns": 229596200,
+          "peak_working_set": 744226816,
+          "read_ns": 10200488900,
+          "sha256": "772084c80e07afe8c62b1e92142a0ba78d7228e5d6e4152ea249b8dc1616a2e2"
+        }
+      ]
+    },
+    "units": {
+      "log": "8f3e052b913d0dc1d49fe5ce700b0193426de8b7d408e77b2bb795bb5252704e",
+      "names": "0bfd8ed7e5c4dd34d0dd0a231d8fa29562c2cd831d54d1c6a4818a7b57194877",
+      "tests": 13
+    }
+  },
+  "legacy_report": {
+    "cases": {
+      "labels-managed": {
+        "dual_open": true,
+        "errors": {
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "review0": "DENIED",
+          "stale": "STALE"
+        },
+        "files": 12,
+        "label_version": 2,
+        "lease_handoff": true,
+        "quality_versions": [],
+        "revision": 2,
+        "unchanged": true
+      },
+      "labels-reference": {
+        "dual_open": true,
+        "errors": {
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "review0": "DENIED",
+          "stale": "STALE"
+        },
+        "files": 11,
+        "label_version": 2,
+        "lease_handoff": true,
+        "quality_versions": [],
+        "revision": 2,
+        "unchanged": true
+      },
+      "plain-managed": {
+        "dual_open": true,
+        "errors": {
+          "label": "DENIED",
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "review0": "DENIED",
+          "stale": "STALE"
+        },
+        "files": 9,
+        "label_version": 0,
+        "lease_handoff": true,
+        "quality_versions": [],
+        "revision": 1,
+        "unchanged": true
+      },
+      "plain-reference": {
+        "dual_open": true,
+        "errors": {
+          "label": "DENIED",
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "review0": "DENIED",
+          "stale": "STALE"
+        },
+        "files": 8,
+        "label_version": 0,
+        "lease_handoff": true,
+        "quality_versions": [],
+        "revision": 1,
+        "unchanged": true
+      },
+      "quality-managed": {
+        "dual_open": true,
+        "errors": {
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "stale": "STALE"
+        },
+        "files": 21,
+        "label_version": 2,
+        "lease_handoff": true,
+        "quality_versions": [
+          5,
+          4,
+          3
+        ],
+        "revision": 5,
+        "unchanged": true
+      },
+      "quality-reference": {
+        "dual_open": true,
+        "errors": {
+          "reader_label": "DENIED",
+          "reader_review": "DENIED",
+          "released": "DENIED",
+          "reuse": "CONFLICT",
+          "stale": "STALE"
+        },
+        "files": 20,
+        "label_version": 2,
+        "lease_handoff": true,
+        "quality_versions": [
+          5,
+          4,
+          3
+        ],
+        "revision": 5,
+        "unchanged": true
+      }
+    },
+    "protocol": "test214-legacy-v1"
+  },
+  "negatives": {
+    "red-review01": "36f1d3a3cd67cba31d2a790b20f6c88e08fc48439ceb9ce92b5b62ff63c0295c",
+    "red-review02": "7165145505f433dff3ed662b9ddaa09c21efdbc43915c9521620af72211b1469",
+    "red01": "b0ee65139d01e41289ff66137364b015d86f48493ab8c63bd67b11c22249a1a3",
+    "red02": "a1c5b7bb1e0d0a4781e58f14148a4b0e224aa0175da134807c2605ad752421ae",
+    "timeline01": "31662dec75872cb44d3d944e007238e0d40b6ba8810c493a268408ddd112aee3"
+  },
+  "production_enabled": false,
+  "protocol": "camera-detached-test-1",
+  "regression": {
+    "camera01": {
+      "log": "298a40f94436097ac92378d987b1e9bdbc5d6fd0731bce1bc5b6a676c12194a1",
+      "names": "01c3dd2da716054dd64b68c7ebce7a57f42a7be62b1a3608d30161e83e3b2c8e",
+      "tests": 30
+    },
+    "catalog01": {
+      "log": "fd6287c41b0e0f67e25e79a890a089d5b1c28a674b27ef7d03e5b9e1e50a7673",
+      "names": "a321ee7e2ac0f14da68fd28dcc8833700a97db34375612399b374bb50ab8389b",
+      "tests": 41
+    },
+    "history01": {
+      "log": "87fd03cf5e9cbfbeb29877be143f087e36e6767eceb77d79a43b4771b4b370b4",
+      "names": "9c8fe42e7ac84cd77bdb45e19b4c0d1c3a6644ea51e125e6cff2ff6120aafe44",
+      "tests": 37
+    },
+    "timeline02": {
+      "log": "ce0c96a89d8abe1cf8c59804e3c895424ab1dda6f4a475e5ec67c1fab2ce9e31",
+      "names": "276a38b97ab4cb604fbc351a82c0cbfbb2547032bca080463478fced91cdd7ec",
+      "tests": 8
+    }
+  },
+  "review": "e4403999f19d4775746698b266fcc0b0cf75f5fcbef0d7b56d280bb017748aac",
+  "synthetic": true
+}
