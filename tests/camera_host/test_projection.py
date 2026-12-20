@@ -41,5 +41,6 @@ class Projection(Fixture):
         self.assertLess(len(json.dumps(two)), 1300)
         last = self.fetch("risks", first, 980, 20)
         self.assertEqual(last["total"], 1000)
-        self.assertEqual(last["rows"], [dict(reason="motion", span=dict(first="0", stop="1"))]*20)
+        self.assertEqual(last["rows"], [dict(reason="motion", position=i, span=dict(first="0", stop="1"))
+                                         for i in range(980, 1000)])
         self.assertLess(len(json.dumps(last)), 2300)

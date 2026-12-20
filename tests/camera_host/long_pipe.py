@@ -67,8 +67,8 @@ def measure(work):
         require(summary["frames"] == COUNT and summary["first"] == str(FIRST)
                 and summary["end"] == str(FIRST+COUNT) and summary["denominator"] == "60000"
                 and summary["numerator"] == "1" and summary["stream"] == 4
-                and result["rows"] == [dict(span=dict(first=str(FIRST), stop=str(FIRST+1))),
-                                       dict(span=dict(first=str(FIRST+1), stop=None))])
+                and result["rows"] == [dict(position=0, span=dict(first=str(FIRST), stop=str(FIRST+1))),
+                                       dict(position=1, span=dict(first=str(FIRST+1), stop=None))])
         first.start(body(FP))
         sleep(.6)
         require(first.status()["error"] == "BUSY")

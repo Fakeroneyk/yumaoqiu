@@ -24,7 +24,8 @@ def required_sample(root):
     return [*required_media(root), root / "src/core/rl_sample_job.py", root / "src/core/rl_quality.py",
             root / "src/core/rl_camera_archive.py", root / "src/core/rl_camera_page.py",
             *(root / "src/desktop" / name for name in
-              ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
+              ("CameraPage.cs", "CameraProtocol.cs", "CameraClient.cs",
+               "SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
                "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs",
                "QualityProtocol.cs", "QualityPending.cs", "QualitySession.cs",
                "QualityReview.cs", "QualityDialog.cs", "QualityStudio.cs"))]

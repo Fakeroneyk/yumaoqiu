@@ -116,6 +116,6 @@ def page(body, history, supported, cancelled):
         argument(row.kind == ("survey" if view == "anchors" else "scan"))
         values = row.detail.anchors if view == "anchors" else getattr(row.detail.evidence, view)
         total = len(values)
-        rows = [_child(view, row) for row in values[start:stop]]
+        rows = [dict(_child(view, row), position=i) for i, row in enumerate(values[start:stop], start)]
     result.update(total=total, rows=rows)
     return result

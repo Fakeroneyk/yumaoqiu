@@ -72,16 +72,18 @@ internal sealed partial class CoreClient : IDisposable
     T Exchange<T>(byte[] request, Func<Stream,T> read)
     {
         if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException();
-        try
-        {
-            if (!IsRunning) throw new IOException();
-            input.Write(request, 0, request.Length);
-            input.Flush();
-            var result = read(output);
-            if (!IsRunning) throw new IOException();
-            return result;
-        }
+        try { return ExchangeOwned(request, read); }
         finally { Interlocked.Exchange(ref busy, 0); }
+    }
+
+    T ExchangeOwned<T>(byte[] request, Func<Stream,T> read)
+    {
+        if (!IsRunning) throw new IOException();
+        input.Write(request, 0, request.Length);
+        input.Flush();
+        var result = read(output);
+        if (!IsRunning) throw new IOException();
+        return result;
     }
 
     public void Dispose()

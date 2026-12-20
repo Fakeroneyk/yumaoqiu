@@ -125,6 +125,8 @@ class Archive:
         argument(type(create_camera) is bool)
         self._create_camera = create_camera
         self._camera_busy = False
+        self._page_cache = None
+        self._page_owner = None
         self._pins = ExitStack()
         self._root = Path.cwd() / "archive"
         self._writer = None
@@ -135,6 +137,8 @@ class Archive:
     def close(self):
         with self._lock:
             self._closed = True
+            self._page_cache = None
+            self._page_owner = None
             self._pins.close()
 
     def _open(self):
@@ -338,8 +342,14 @@ class Archive:
     def camera_page(self, archive, rev, body, cancelled):
         """Only the asynchronous reader uses this path. Never initialize or repair."""
         import rl_camera_page
+        # Discard on failure. The reentrant lock permits a callback to replace
+        # this request, in which case the older call must not return or publish.
+        previous, self._page_cache = self._page_cache, None
+        owner = self._page_owner = object()
+        writer = self._writer
         argument(valid_id(archive) and type(rev) is int and 0 <= rev < 10**12 and callable(cancelled))
         rl_camera_page.validate(body)
+        body = body.copy()
         with ExitStack() as pins:
             current, info, catalog = self._replay(pins, inspection_cancelled=cancelled,
                                                  require_receipts=True)
@@ -350,14 +360,17 @@ class Archive:
             _require(info["recordings"] == len(catalog.rows))
             fp = body["fingerprint"]
             catalog.recording(fp)
-            history = None
+            history = candidate = None
             if catalog.cameras is not None:
                 import rl_camera_archive as camera
-                history = camera.history(catalog, fp, cancelled)
+                history, candidate = camera.page_history(catalog, fp, cancelled, self._last, writer, previous)
             result = rl_camera_page.page(body, history, catalog.cameras is not None, cancelled)
             check_cancel(cancelled)
             self.camera_current(rev)
-            return result
+        if self._page_owner is not owner or self._writer is not writer:
+            raise LibraryError("DENIED", "cancelled")
+        self._page_cache = candidate
+        return result
 
     @checked
     def camera_current(self, rev):

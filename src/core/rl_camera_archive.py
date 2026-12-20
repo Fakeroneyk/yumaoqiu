@@ -1,7 +1,9 @@
 """Camera deltas in the archive's single operation space. No renderer or path grants."""
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import errno
+from fractions import Fraction
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -16,9 +18,12 @@ from rl_media import IngestError
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "components"))
-from rl_camera.intervals import Cancelled
+from rl_camera.intervals import Cancelled, Evidence, Level, Opinion, Risk, Section, Span
+from rl_camera_history import changes
 from rl_camera_history.journal import Access, Head, Journal
+from rl_camera_history.review import Association
 from rl_camera_store import axis, detached
+from rl_timeline.index import FrameKey
 
 
 @dataclass
@@ -124,6 +129,70 @@ def history(catalog, fp, cancelled):
                                      read_page=_page(catalog, branch.scope.archive), cancelled=cancelled)
     except Cancelled:
         raise LibraryError("DENIED", "cancelled") from None
+
+
+# Only the detached, frozen display graph is eligible. A future detail type
+# defaults to uncached. In particular a SurveyNote must never become a Survey.
+_PAGE_BYTES = 1 << 20
+_PAGE_CHUNK = 1 << 20
+_DISPLAY_TYPES = frozenset((
+    detached.History, detached.Event, detached.SurveyNote, axis.Scope, Head, Association,
+    FrameKey, Evidence, Opinion, Risk, Section, Span, changes.Scan, changes.Adopt,
+    changes.Edit, changes.Adjust, changes.Undo, changes.Confirm, changes.Remove, changes.Link,
+))
+
+
+def _small_history(model):
+    """Conservatively charge repeated references each time. Stop at the budget."""
+    left = _PAGE_BYTES
+
+    def fits(value):
+        nonlocal left
+        left -= sys.getsizeof(value)
+        if left < 0:
+            return False
+        kind = type(value)
+        if kind in (str, int, type(None), Level):
+            return True
+        if kind is Fraction:
+            return fits(value.numerator) and fits(value.denominator)
+        if kind is tuple:
+            return all(fits(item) for item in value)
+        return kind in _DISPLAY_TYPES and all(fits(getattr(value, f.name)) for f in fields(kind))
+
+    return type(model) is detached.History and fits(model)
+
+
+def _verify_page_axis(branch, cancelled):
+    """Recheck every byte under the replay pins without materializing the large index."""
+    axis._check_reference(branch.ref)
+    remaining = branch.ref.size
+    checksum = sha256()
+    with files._file(branch.path) as source:
+        require(os.fstat(source.fileno()).st_size == remaining)
+        while remaining:
+            check_cancel(cancelled)
+            size = min(remaining, _PAGE_CHUNK)
+            chunk = source.read(size)
+            require(len(chunk) == size)
+            checksum.update(chunk)
+            remaining -= size
+        require(not source.read(1) and checksum.hexdigest() == branch.ref.sha256)
+    check_cancel(cancelled)
+
+
+def page_history(catalog, fp, cancelled, last, writer, previous):
+    """Only for camera_page after full replay of this exact archive revision."""
+    branch = catalog.cameras.get(fp)
+    if branch is None:
+        return None, None
+    # Scope includes archive, recording, stream, orientation and registered axis.
+    key = last, writer, branch.scope, branch.ref, branch.head
+    if previous is not None and previous[0] == key:
+        _verify_page_axis(branch, cancelled)
+        return previous[1], previous
+    model = history(catalog, fp, cancelled)
+    return model, (key, model) if _small_history(model) else None
 
 
 def verify_all(catalog):

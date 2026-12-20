@@ -1,0 +1,251 @@
+{
+  "acceptance": "84c8a548a09029f8b38a123f6efd7e8a7c97435465456f65095075152887e6ab",
+  "axis_evidence": "59f152595e0a1f58ea97dbd9815980be137e1681abb9051db69dec52335835f1",
+  "base": "4fd84a542e27a25b955e7a3b351f9c3f9e1e04bb",
+  "camera_writes": false,
+  "desktop_protocol": true,
+  "development": {
+    "compile": {
+      "batch": "tmplte_hy64",
+      "count": 35,
+      "inputs": "20e3e1dc7330f9723f13e6085aad14832c8223e9cff5cd49a437ff7e6d85a6a1",
+      "log": "21aad047eb3babf9b184651452923d5f848250af520e6da85b098d0de12a2170"
+    },
+    "maximum": {
+      "batch": "tmpaxw5dbld",
+      "cancel_ms": 59,
+      "child_ms": 135,
+      "cold_ms": 15861,
+      "compiler": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "input_sha256": "5e89c761aacf9aca1fac686dc38335cbbe020bc8857f5077f7af4289d4372ee1",
+      "log": "967366e55c20d1d3d49b33ae3285b2993fb1860c0c585e6f1c9020b9371bdcf9",
+      "next_ms": 152,
+      "report": "955cc2b471f460da987bfea3d631f774923d5c8cb0f9aa616bff2bf19154319a"
+    },
+    "pipe": {
+      "batch": "tmp7ri60ylr",
+      "changed": "593ef351a1bac121c6b86820f77078221e81dae93844f1f7d40851358aabe5ad",
+      "compiler": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "damaged": "c86e7adf55b4e422b29c8eb45a9d0da2f01fe807445ad8e03008e0be9cdb388a",
+      "input_sha256": "5e89c761aacf9aca1fac686dc38335cbbe020bc8857f5077f7af4289d4372ee1",
+      "log": "0a6ec061f0626c929de309e1050f223ebde52d55408ec230ed3c3dea60e13690",
+      "offline": "446f510337333ec68ca88b5e7bc33639b5442d741e052f18ce47a654b4d83d38",
+      "report": "55c819ef67bc1b6f9c1220f2e2cec56a20c745dd2b0eada7e03011506f3a6e06"
+    },
+    "service": {
+      "count": 43,
+      "log": "91d2ed7597e90f62f36e81f47df9c5d37e069a7341b6301a61c82667519b5406",
+      "names": "11b2014ad1eb0ba0ef871efb4b71367942c3d6b116004ac2094a2305cdf71c52"
+    },
+    "vectors": {
+      "batch": "tmpve7_bqz4",
+      "count": 328,
+      "log": "7f94c814c3b5d494a10a5c03c3587defe7780a0098b34fdecd326d0e9e0444bd",
+      "negative": 292,
+      "replies": "f363c9463b9b3788fc7f3ecfd2e65ea2e1d64f2a27ff90316c5b902de5b8d465",
+      "requests": "7efa74b23384b72c41fab9ffb35552f314d320ad70f282823cb0069a3872d129"
+    }
+  },
+  "fixture": {
+    "events_per_recording": [
+      11,
+      2
+    ],
+    "files_after_label": 57,
+    "files_before": 54,
+    "media": 2,
+    "segments": [
+      10,
+      3
+    ]
+  },
+  "format": "camera-desktop-channel-1",
+  "host_regression": {
+    "catalog-host01": {
+      "batch": "tmpn0d382x9",
+      "log": "77cc62aa837b1934232d36c855984c3f015458bca49a4d7941cd7abdc3306030",
+      "report": "9d14913fedc5de45f8db7804cb7dfe9dc7010291328a6f0e98fe8a475acafa9d"
+    },
+    "desktop01": {
+      "checks": 342,
+      "log": "87618ca37c3bb1a895e6d8a967f5a64cb4c7a9dd8601f7ad4a21847549120fd6"
+    },
+    "history-host01": {
+      "batch": "tmpws_eciqp",
+      "log": "9a335308c02980db45213186b1fdd0278303ba38dce096c88ceaa469f09a792d",
+      "report": "f053bfd0a91f31bc64481597d689f6be3fcbc33b4631f723dab579b608dd2804"
+    },
+    "inspect-host01": {
+      "batch": "tmpaa_nurzq",
+      "log": "2bb1ad078fa31832394a9490d0c7e22620025a426497b8fec57bed1fb8a10c20",
+      "report": "30728d4a2f79c9f2549d3fe6be09ede5528e843d2509f6e6615a33e073a51270"
+    },
+    "quality-host01": {
+      "batch": "tmpivgxh79w",
+      "log": "82959ef042862aa24e3a98a247f87c8da326ba8fbd748458dc0c1df33126933f",
+      "report": "32d7ca6a545dd5d988acce0523e814e40b0a521c493d255ca6bdf3a896fe59cd"
+    },
+    "relink-host01": {
+      "batch": "tmp9cch4y_q",
+      "log": "f32cc91e4a5d593eafd66eaacfb648c7aa337276de1311a8383457fb0333a55c",
+      "report": "613fd1661a367af7695635754e45459b1a4e05e54ba510c2c9e528c750edf19b"
+    }
+  },
+  "independent": {
+    "pipe": {
+      "batch": "tmpcgwnhfuc",
+      "changed": "c3a89202513982d00289fdf1ea8d82bca08f11421a5e0ce1bcde7c9edc31e4c1",
+      "compiler": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "damaged": "fb7f46c1ca9be62f96eac985c310ee7b646d4a69cbe6bfecd26ccedad16307fa",
+      "input_sha256": "5e89c761aacf9aca1fac686dc38335cbbe020bc8857f5077f7af4289d4372ee1",
+      "log": "a14e97d43b410bd4d4631492ddf775884666a1fb637768cd5d046615458acdcb",
+      "offline": "d388096b34c1c99925edd3af88204cf60e8866c5738ab660d31f7529f6385971",
+      "report": "8c13230fc9edd3eedc534a3228d0523386cd783906258184be214709089e34f3"
+    },
+    "service": {
+      "count": 43,
+      "log": "87b6241e8a1b31eb7d721df9873e4c5561610ac028be8ab5de565f7cef5ae867",
+      "names": "11b2014ad1eb0ba0ef871efb4b71367942c3d6b116004ac2094a2305cdf71c52"
+    },
+    "vectors": {
+      "batch": "tmp8552j0sl",
+      "count": 328,
+      "log": "0719798b76e94e86496420802769b0d96b68d8318d74c0e92dabbec18933b7d2",
+      "negative": 292,
+      "replies": "f363c9463b9b3788fc7f3ecfd2e65ea2e1d64f2a27ff90316c5b902de5b8d465",
+      "requests": "7efa74b23384b72c41fab9ffb35552f314d320ad70f282823cb0069a3872d129"
+    }
+  },
+  "initial_logs": {
+    "bounds-before.log": "ef5d2d4aa32f449d0d8cb26b726a1706d2ea21d49bb2fb84c45d278d38269fd8",
+    "pipe-dev01.log": "f174a886699cc5141ebea988fd6ca48dcf65ebbe074e95da82dcc8afb3d492f0",
+    "pipe-dev02.log": "3a46f9546193e4d079567a96831a9762c95a3857129b2dc35e8e2acd474ef972",
+    "pipe-dev04.log": "925e03179e112329664ccd7ff061a28ee4ad1d810a7a9b0d3c73d60fc49fc561",
+    "pipe-diagnose.log": "6713340f2c1bace1252bafdc2d49e1f69b6e9d0a46888d7536c40a585ac01e53",
+    "vectors-before.log": "2cf4da252d3a4339198ec550f8d028f4e52f9b83c09b601b5170abcbe73ee2e0"
+  },
+  "inputs": {
+    "build-support/production_inputs.py": "5ada176e53c5cfcf595e2dc6c38d3b32ceb6407457841935a2c3ab99506251cc",
+    "src/core/rl_archive.py": "294f1aa34cca85cd6607d8d3354859dca9f59b0bb189887daf0f3d4a4bd7effc",
+    "src/core/rl_camera_archive.py": "70f7f60b29856eee8936cfdedbcbaa400be9321ceef69504a508d098f3249166",
+    "src/core/rl_camera_page.py": "1be4494dd98a90cd695d437298aacec917607fc2a4900afc150f28941e9bc693",
+    "src/desktop/CameraClient.cs": "b2153680fd09c8f1c9253ccbf6cb01d250ca2156f810e8fc5770c73d5846dcfc",
+    "src/desktop/CameraPage.cs": "6dc623175048fdadbcbc74632620a23c3a7815f9b90617e06c06b754a13427b6",
+    "src/desktop/CameraProtocol.cs": "e3c24fd4ce33ae328b8216d43b4e8f2eef4469adc37c84dc34895cc7b42bb712",
+    "src/desktop/CoreClient.cs": "a4579f889db49e60b458eff1f413c0a515ee581aa519c8ecb51b8f0bbe00817e",
+    "tests/camera_desktop/ClientTests.cs": "6eb634e854ccde07f9b78b5374be22042fd0ac42f27726f5e2ca5b34161ca76f",
+    "tests/camera_desktop/Probe.cs": "5fc7553c67ca5d360afa9b104d646d1c54d9dc2448ba5f8086a95a086e0b2ae8",
+    "tests/camera_desktop/SourceLauncher.cs": "67dc5015617d792a72d179e7190637b44652149f238f19ebd5e1917f22bf97a5",
+    "tests/camera_desktop/compile_host.py": "77ffeccd32f92381734f4ec0c1799e3729b76e79994bea1a9c45167caeadec43",
+    "tests/camera_desktop/host.py": "a6ae5d6de64429e973df8f70b09cfcd93fbb760f77df9471496a785015059378",
+    "tests/camera_desktop/pipe.py": "7e008115f7aa8637191ce9421bbe9e28bbe7eef286eaa4d66b294dd685ce9416",
+    "tests/camera_desktop/vectors.py": "4d7b7528400cf1f9f131e34122762572a1da2ba5e9e20eb2456f569b80d8b914",
+    "tests/camera_host/long_pipe.py": "1ca53d925183e04d192e40d11dbf78d80ff1c6f2da0568be96d7e175059479ef",
+    "tests/camera_host/test_projection.py": "52626b03fd4f1ca251d11551c9c258e9ff68af0497d36336ac815920da79cd46",
+    "tests/camera_host/test_reuse.py": "0308ccbbece0ad9b6f8dc943579872593422ec54f4e5babf8908806c3a1eea29",
+    "tests/desktop/check.py": "b196699b09cf7e39ba38dfe8cc73e3f152566710d6bd0be18d0d86da293793a8",
+    "tests/sample_pipe/test_inputs.py": "9b66e45a16de8e8eda3bfe2a234a8246edb3e5d3cd4569e84e13bf0820f8d351"
+  },
+  "integration": {
+    "compile": {
+      "batch": "tmp5h0nsu3t",
+      "count": 35,
+      "inputs": "20e3e1dc7330f9723f13e6085aad14832c8223e9cff5cd49a437ff7e6d85a6a1",
+      "log": "8878f65cfbe93753503cc7a9e93cb5b89e1f96d66d2b5ee9677ca1545db9848c"
+    },
+    "maximum": {
+      "batch": "tmpuyey8occ",
+      "cancel_ms": 40,
+      "child_ms": 166,
+      "cold_ms": 16041,
+      "compiler": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "input_sha256": "5e89c761aacf9aca1fac686dc38335cbbe020bc8857f5077f7af4289d4372ee1",
+      "log": "293f1c8d179eec6eecbaa588c255284deef67cf518855aab4193a54ea2301448",
+      "next_ms": 153,
+      "report": "33c80e8f866299870783ff9fe5dafd77da1049c3b2adcde8ca43e3f6021ad048"
+    },
+    "pipe": {
+      "batch": "tmp_jyycq_b",
+      "changed": "12bd5167ad7aa4c8334cd74608aa5eafe78596f8ab9eac781e521778223497d7",
+      "compiler": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "damaged": "d667e7bc9b33dc4aacb2f8cb54407d8f5d00003fb76d04d74ad9ed90d4c5015d",
+      "input_sha256": "5e89c761aacf9aca1fac686dc38335cbbe020bc8857f5077f7af4289d4372ee1",
+      "log": "8f09c09843b7f7e857bf27df1c675160f971cbb6b31bac49518c36e12db9cabd",
+      "offline": "b4d1fe5cc978fd0c0ca8b191594027f9ff2c1ef1b6b1f1275fc76c9e58d7c885",
+      "report": "9bc94df02f182130f46c481051ecfe8d73faad5dda21e5b08d686a2b81a9a4ff"
+    },
+    "service": {
+      "count": 43,
+      "log": "49e949cd0c6d2f51a0f1a5efff32f58895c6f8908eeafaf14f830ad122926022",
+      "names": "11b2014ad1eb0ba0ef871efb4b71367942c3d6b116004ac2094a2305cdf71c52"
+    },
+    "vectors": {
+      "batch": "tmpa34oh233",
+      "count": 328,
+      "log": "19e43ec76501ca757c75fb80b38122b6d95501d8ab875de0eb7d196ad3613cfa",
+      "negative": 292,
+      "replies": "f363c9463b9b3788fc7f3ecfd2e65ea2e1d64f2a27ff90316c5b902de5b8d465",
+      "requests": "7efa74b23384b72c41fab9ffb35552f314d320ad70f282823cb0069a3872d129"
+    }
+  },
+  "mode": "CoreClient through test-only relay to current Python service",
+  "packaged": false,
+  "production_sha256": "969dc23493275270d64d949ae2dc67670fa4a58e6d67392fd1cb4fd23c687f20",
+  "production_source_count": 88,
+  "regression": {
+    "camera-archive01": {
+      "count": 35,
+      "log": "fed4c38307c73b466ce1dc04ea6fb8663b33b1d19e2c133c70c7df31a226982d",
+      "names": "e212f7b6891c7cbdeb76e626fd3bcdde1b6d6482be31733d535bd7f0d4ae723d"
+    },
+    "camera01": {
+      "count": 30,
+      "log": "298a40f94436097ac92378d987b1e9bdbc5d6fd0731bce1bc5b6a676c12194a1",
+      "names": "4f1f779f6767fa8c953fe84e516a2f76a01ed9f6048f1b961a1e209ea525b22f"
+    },
+    "catalog01": {
+      "count": 41,
+      "log": "8e9e8a408fd6cceac1f153f0ac980e06773bedf7caf7d62e177221581a3eb3af",
+      "names": "e7ee5f08e32f3b0548b0aac1d2bec558aa3c90b2cad119d928193e0f2b45a1ce"
+    },
+    "compat01": {
+      "count": 13,
+      "log": "d4ca8fdb4f10d6b2ff6171ea06644148fd8e0938ce9d82105581c407cd0b015c",
+      "names": "d384347b7af284cd09e3c04f5369dab93e65cd29b8961aaaf1ad72b111545d9a"
+    },
+    "history01": {
+      "count": 37,
+      "log": "13c83c1516ac57d81b8886febf2d55f629e7d1abb679f5161e6c76611ca1e21c",
+      "names": "6fdd693cc52ba40dd363644fe270ab59590a91efd57be11ef3cf4d626ee9c076"
+    },
+    "imports01": {
+      "count": 14,
+      "log": "5c1fa5800c48687bfdbc69fb045a9bfc8da83819c3cdbbf7fa45db8b50e522bf",
+      "names": "3fc4ef88d795c925fb3cd04592ac94d4d9d3c9ea237931b513d7f690e88c4aca"
+    },
+    "inspection01": {
+      "count": 27,
+      "log": "5b99555c6bc8b9f6bd37a526369e529f54a0524feff23f17c930feda3092d7aa",
+      "names": "48b288348a4680dbd663e3581ae28d47e60cc8d5c2ba1daeb984b1335ab9aab8"
+    },
+    "library01": {
+      "count": 29,
+      "log": "03fc1166d2d5d2acd66df5b03141e0a951d018d2f3f1c72fb77149812ae21e94",
+      "names": "b8b88ebb736e2a2b83b3c88c858d23fdbd69a993b5008666664b40179b1994f9"
+    },
+    "relink01": {
+      "count": 15,
+      "log": "e738703ed144c93e4bc0d762e699cacadcb25b0cb7f3a76a4dab1411447d3532",
+      "names": "3e70fdf65c7992b48380369b1eeb2d612630b4fe3ada3ab75e28ba1bc8d75b28"
+    },
+    "sample-pipe01": {
+      "count": 38,
+      "log": "32656b8b108e2ad17eb752b13b9f22360511e1c95cf95323ae0364642c1ec95c",
+      "names": "cbbd566f31dbd52f44d4623c1e83477f4f0d23e10b493361740906cde62c9201"
+    }
+  },
+  "review": "98778830dbfd855a0e6ab97ceb3cdb60119ddbfc8af55b7fdd0929a71bb793db",
+  "source_process": true,
+  "synthetic": true,
+  "window": false
+}
