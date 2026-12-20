@@ -48,6 +48,9 @@ class Intent:
         argument(any(type(change) is cls for cls in _ACTIONS.values()))
         if type(change) is not self.action:
             raise LibraryError("DENIED", "denied")
+        self.verify_source(catalog, last)
+
+    def verify_source(self, catalog, last):
         catalog.recording(self.fingerprint)
         branch = catalog.cameras.get(self.fingerprint)
         if last != (self.revision, self.seal) or (branch.head if branch else None) != self.head:
@@ -243,12 +246,12 @@ def verify_all(catalog):
 
 
 @contextmanager
-def _source(catalog, archive, fp, cancelled, progress):
+def _source(catalog, archive, fp, cancelled, progress, *, borrow=False):
     """Keep exactly this committed origin (or managed file) through the last writer check."""
     op, request_hash, row = catalog.recording(fp)
     try:
         with rl_sources._reading(catalog.root.parent, archive, op, request_hash, row, cancelled,
-                                 progress, inspect=True, camera=True) as live:
+                                 progress, inspect=True, camera=True, borrow_camera=borrow) as live:
             yield live
     except IngestError as exc:
         raise LibraryError(exc.code, exc.hint) from None
@@ -270,18 +273,38 @@ def _writer(catalog, archive, rev, fp, video, rotation, cancelled):
                               read_page=read, cancelled=cancelled)
     return book, Access(archive, rev, book.head, video, rotation, True), read, (scope, ref, body)
 
-def prepare(catalog, archive, rev, op, fp, change, cancelled, progress):
+
+def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current):
+    import rl_camera_observation as observation
+    archive, fp = intent.archive, intent.fingerprint
+    with _source(catalog, archive, fp, cancelled, progress, borrow=True) as (video, rotation, recheck, source):
+        _, _, _, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
+        scope = packed[0]
+        del packed
+        observed = observation.observe(source, recheck, video, scope, prior, keys, deliver, cancelled,
+                                       current, intent.action is changes.Survey)
+        check_cancel(cancelled)
+        recheck()
+        return observed
+
+
+def prepare(catalog, archive, rev, op, fp, change, cancelled, progress, *, admitted=False, seen=None):
     if catalog.cameras is None:
         raise LibraryError("DENIED", "denied")
     if op in catalog.operations:
         raise LibraryError("CONFLICT", "conflict")
     with _source(catalog, archive, fp, cancelled, progress) as (video, rotation, recheck):
-        book, status, _, _ = _writer(catalog, archive, rev, fp, video, rotation, cancelled)
+        book, status, read, packed = _writer(catalog, archive, rev, fp, video, rotation, cancelled)
+        scope = packed[0]
+        del packed
         try:
             raw = book.prepare(op, change, status)
+            argument(len(raw) <= LIMIT)
+            if admitted:
+                import rl_camera_observation as observation
+                observation.validate(book, status, raw, read, scope, seen, cancelled)
         except (TypeError, ValueError, AttributeError, OverflowError, RecursionError):
             raise LibraryError("INVALID", "invalid") from None
-        argument(len(raw) <= LIMIT)
         check_cancel(cancelled)
         recheck()
         check_cancel(cancelled)

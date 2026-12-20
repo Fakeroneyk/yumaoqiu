@@ -30,6 +30,7 @@ REQUIRED = ["components/" + f for f in MEDIA] + [
     "src/desktop/CameraPage.cs", "src/desktop/CameraProtocol.cs", "src/desktop/CameraClient.cs",
     "src/desktop/CameraController.cs", "src/desktop/CameraNotice.cs",
     "src/core/rl_camera_archive.py", "src/core/rl_camera_page.py", "src/core/rl_camera_session.py",
+    "src/core/rl_camera_observation.py",
     "src/core/rl_sample_job.py", "src/core/rl_quality.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
     "src/desktop/HistoryProtocol.cs", "src/desktop/HistoryController.cs",

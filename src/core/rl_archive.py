@@ -451,7 +451,7 @@ class Archive:
             self._camera_intent = None
             intent = camera.admit(catalog, archive, self._last, rev, fp, head, kind, revoked)
         token = object()
-        self._camera_intent = token, intent
+        self._camera_intent = token, intent, None
         return token
 
     @contextmanager
@@ -473,21 +473,38 @@ class Archive:
                 raise LibraryError("DENIED", "denied")
             yield
 
-    @checked
-    def camera_prepare_admitted(self, ticket, op, change, cancelled, progress):
-        """Burn exactly one matching grant before any call into media or user callbacks."""
-        import rl_camera_archive as camera
+    def _take_camera_intent(self, ticket):
         if self._camera_busy:
             raise LibraryError("BUSY", "busy")
         if self._camera_intent is None or ticket is not self._camera_intent[0]:
             raise LibraryError("DENIED", "denied")
-        _, intent = self._camera_intent
+        _, intent, seen = self._camera_intent
         self._camera_intent = None
+        return intent, seen
+
+    @checked
+    def camera_observe(self, ticket, keys, deliver, cancelled, progress):
+        """Retain only successful observations, for this exact holder and history tip."""
+        import rl_camera_archive as camera
+        intent, seen = self._take_camera_intent(ticket)
+        argument(callable(progress) and callable(deliver) and type(keys) is tuple and 1 <= len(keys) <= 1024)
+        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+            intent.verify_source(catalog, self._last)
+            seen, count = camera.observe(catalog, intent, seen, keys, deliver, revoked, progress,
+                                         lambda: self.camera_current(intent.revision))
+        self._camera_intent = ticket, intent, seen
+        return count
+
+    @checked
+    def camera_prepare_admitted(self, ticket, op, change, cancelled, progress):
+        """Burn exactly one matching grant before any call into media or user callbacks."""
+        import rl_camera_archive as camera
+        intent, seen = self._take_camera_intent(ticket)
         argument(type(op) is str and valid_id(op) and callable(progress))
         with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
             intent.verify(catalog, self._last, change)
             raw = camera.prepare(catalog, intent.archive, intent.revision, op, intent.fingerprint,
-                                 change, revoked, progress)
+                                 change, revoked, progress, admitted=True, seen=seen)
         return raw
 
     @checked

@@ -108,7 +108,7 @@ def _managed(stack, work, row):
 
 
 @contextmanager
-def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect, camera=False):
+def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect, camera=False, borrow_camera=False):
     argument(isinstance(work, Path) and work == Path.cwd() and valid_id(archive) and valid_id(op)
              and valid_hash(request_hash) and _metadata(row) and (inspect or row["mode"] == "reference")
              and callable(cancelled) and callable(progress))
@@ -155,7 +155,7 @@ def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspe
         if camera:
             # The caller checks at the publication point. Do not convert an
             # already committed revision to cancellation when releasing locks.
-            yield (*result, recheck)
+            yield (*result, recheck, source) if borrow_camera else (*result, recheck)
         else:
             yield result
             recheck()

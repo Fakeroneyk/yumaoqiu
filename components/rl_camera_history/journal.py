@@ -149,6 +149,10 @@ class Journal:
             require(prior[0] == raw, "operation conflict")
             return prior[1]
 
+    def current_risk(self, scan, index):
+        with self._lock:
+            return review.current_risk(self._view, self._scans, scan, index)
+
     def preview(self, scan):
         """Return the prospective chart, not a usable camera or court binding."""
         with self._lock:

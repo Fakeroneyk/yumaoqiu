@@ -103,6 +103,17 @@ def _link(view, action, revision, archive, read_page):
     return replace(view, links=view.links+(link,))
 
 
+def current_risk(view, scans, scan, index):
+    """Resolve the last active manual range, including a prior dismissal."""
+    require(type(scan) is int and scan in view.adopted, "unaccepted risk")
+    risks = scans[scan].evidence.risks
+    require(type(index) is int and 0 <= index < len(risks), "missing risk")
+    for _, item in reversed(view.edits):
+        if type(item) is Adjust and (item.scan, item.index) == (scan, index):
+            return item.span
+    return risks[index].span
+
+
 def advance(view, action, scans, revision, version, rotation, archive, read_page, cancelled):
     video = view.chart.video
     if type(action) is Scan:
@@ -122,14 +133,8 @@ def advance(view, action, scans, revision, version, rotation, archive, read_page
         proposed = replace(view, edits=view.edits+((revision, proposal),))
         return _rebuild(proposed, scans, version, cancelled)
     if type(action) is Adjust:
-        require(action.scan in view.adopted, "unaccepted risk")
+        prior = current_risk(view, scans, action.scan, action.index)
         evidence = scans[action.scan].evidence
-        require(action.index < len(evidence.risks), "missing risk")
-        prior = evidence.risks[action.index].span
-        for _, item in reversed(view.edits):
-            if type(item) is Adjust and (item.scan, item.index) == (action.scan, action.index):
-                prior = item.span
-                break
         require(prior != action.span, "unchanged risk")
         if action.span is not None:
             original = partition(video, evidence, cancelled=cancelled)
