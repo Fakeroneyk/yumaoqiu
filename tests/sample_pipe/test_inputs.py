@@ -18,6 +18,7 @@ for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
 REQUIRED = ["components/" + f for f in MEDIA] + [
     "src/core/rl_sample_job.py", "src/core/rl_quality.py", "src/desktop/SampleProtocol.cs",
     "src/desktop/SampleRange.cs", "src/desktop/SampleClient.cs",
+    "src/desktop/HistoryProtocol.cs", "src/desktop/HistoryController.cs",
     "src/desktop/SamplePlayback.cs", "src/desktop/SampleResource.cs", "src/desktop/SampleWeb.cs",
 ]
 

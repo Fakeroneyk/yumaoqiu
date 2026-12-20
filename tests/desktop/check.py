@@ -53,6 +53,7 @@ def run():
     (run/'core').mkdir()
     compile_exe('core/RallyCore.exe','WorkerFixture.cs')
     sources = [ROOT/'src/desktop'/name for name in ('CoreClient.cs','StudioWindow.cs','DesktopProtocol.cs','ImportProtocol.cs','ImportController.cs',
+              'HistoryProtocol.cs','HistoryController.cs',
               'PickerFiles.cs','NativePicker.cs','SampleClient.cs','SamplePlayback.cs','SampleWeb.cs',
               'SampleProtocol.cs','SampleResource.cs','SampleRange.cs')]
     sources += [HERE/'PolicyFixture.cs']

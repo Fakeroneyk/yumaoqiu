@@ -10,7 +10,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 SOURCE = ROOT / 'src/desktop'
-FILES = [SOURCE / name for name in ('ImportController.cs', 'DesktopProtocol.cs', 'ImportProtocol.cs')]
+FILES = [SOURCE / name for name in ('ImportController.cs', 'DesktopProtocol.cs', 'ImportProtocol.cs',
+                                     'HistoryProtocol.cs', 'HistoryController.cs')]
 FILES += [HERE / 'CatalogTests.cs', Path(__file__).resolve()]
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 

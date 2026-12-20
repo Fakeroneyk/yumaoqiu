@@ -234,7 +234,7 @@ internal sealed partial class StudioWindow : Form
             () => Trusted() && archiveAvailable,
             json => view.CoreWebView2.PostWebMessageAsJson(json),
             waiting => requestDeadline = waiting ? elapsed.ElapsedMilliseconds + 15000 : 0,
-            () => Finish("CHANNEL"));
+            () => Finish("CHANNEL"), client.History);
         imports.Open(previous);
     }
 
@@ -299,6 +299,7 @@ internal sealed partial class StudioWindow : Form
             }
             return;
         }
+        if (imports != null) imports.DismissHistory();
         if (playback != null)
         {
             imports.DismissInspection(0);

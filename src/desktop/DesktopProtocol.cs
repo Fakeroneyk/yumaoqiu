@@ -63,6 +63,8 @@ internal static partial class DesktopProtocol
 
     internal static bool AllowedDuringRequest(string message, bool sourceRunning)
     {
+        // Let the busy controller reject history immediately without a second pipe reader.
+        if (HistoryAction(message) != null) return true;
         if (!sourceRunning)
         {
             // During prepare/import the controller can reject an early

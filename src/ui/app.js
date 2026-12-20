@@ -76,7 +76,7 @@
     // untyped archive envelope may settle that request.
     if (data && typeof data === 'object' && Object.hasOwn(data,'type')) {
       if (ready) {
-        if (['library','import','catalog','source','sample'].includes(data.type)) imports.receive(data)
+        if (['library','import','catalog','history','source','sample'].includes(data.type)) imports.receive(data)
         else privacy.receive(data)
       }
       return
@@ -340,12 +340,13 @@
 
     // Display milliseconds never identify a source frame. Do not wrap at 24 hours.
     function durationText(ms) {
-      if (ms === 0) return '不足 1 毫秒'
+      ms = BigInt(ms)
+      if (ms === 0n) return '不足 1 毫秒'
       const pad = n => String(n).padStart(2,'0')
-      const seconds = Math.floor(ms / 1000)
-      const minutes = Math.floor(seconds / 60)
-      return [Math.floor(minutes / 60), minutes % 60, seconds % 60].map(pad).join(':') +
-        '.' + String(ms % 1000).padStart(3,'0')
+      const seconds = ms / 1000n
+      const minutes = seconds / 60n
+      return [minutes / 60n, minutes % 60n, seconds % 60n].map(pad).join(':') +
+        '.' + String(ms % 1000n).padStart(3,'0')
     }
 
     function validInspection(data, row) {
@@ -360,6 +361,17 @@
         nonnegative(frames) && frames >= 1 && frames <= 20000000 &&
         nonnegative(stream) && stream <= 31 && nonnegative(data.durationMs)
     }
+
+    // Live samples and saved checks share the same exact source clock and answer labels.
+    const limit = 9223372036854775807n
+    function decimal(value, signed = false) {
+      return typeof value === 'string' && value.length <= 20 &&
+        (signed ? /^(?:0|-?[1-9][0-9]*)$/ : /^(?:0|[1-9][0-9]*)$/).test(value) &&
+        BigInt(value) >= -limit && BigInt(value) <= limit
+    }
+    const qualityTitles = {court:'全场', feet:'脚底', far:'远端球员', shake:'抖动'}
+    const qualityLabel = (key,value)=>value === 'unknown' ? '待核' :
+      key === 'shake' ? (value === 'good' ? '稳定' : '有抖动') : value === 'good' ? '看得清' : '需要调整'
 
     // A sample is valid only inside the inspection which supplied its row.
     // Keep 64-bit source ticks as integers; only the small playback window uses seconds.
@@ -378,7 +390,6 @@
       const pts = get('samplePts')
       const time = get('sampleTime')
       const baseKeys = ['type','seq','state']
-      const limit = 9223372036854775807n
       const rate = 120000
       const guidance = {
         expired:'样片已过期，请重新生成。', cancelled:'已取消生成。', busy:'文件正忙，请稍后重试。',
@@ -406,7 +417,7 @@
         const saved = get('qualitySaved')
         const scope = get('inspectScope')
         const ledger = new Map()
-        const titles = {court:'全场', feet:'脚底', far:'远端球员', shake:'抖动'}
+        const titles = qualityTitles
         const keys = Object.keys(titles)
         const groups = keys.map(key=>{
           const group = body.querySelector('[data-quality="'+key+'"]')
@@ -417,8 +428,7 @@
         let question = null
         const blank = ()=>({value:'unknown', confirmed:false})
         const perKey = init=>Object.fromEntries(keys.map(k=>[k,init(k)]))
-        const label = (key,value)=>value === 'unknown' ? '待核' :
-          key === 'shake' ? (value === 'good' ? '稳定' : '有抖动') : value === 'good' ? '看得清' : '需要调整'
+        const label = qualityLabel
         const summary = rows=>keys.map(k=>titles[k]+' · '+label(k,rows[k].value)).join('，')
         const access = ()=>previous.readOnly ? '只读窗口，核对结果不会保存。' : '仅在本窗口暂存，尚未保存到档案。'
         const current = ()=>session && session.active && job && !job.closing && job.video &&
@@ -862,12 +872,6 @@
         close.focus()
         arm(job,120000)
         send('library.sample:' + seq + ':' + inspected.seq + ':' + position)
-      }
-
-      function decimal(value, signed = false) {
-        return typeof value === 'string' && value.length <= 20 &&
-          (signed ? /^(?:0|-?[1-9][0-9]*)$/ : /^(?:0|[1-9][0-9]*)$/).test(value) &&
-          BigInt(value) >= -limit && BigInt(value) <= limit
       }
 
       function validReady(data) {
@@ -1404,6 +1408,343 @@
       return {open,reset,receive}
     }
 
+    // History reads have their own page binding. Neither a draft nor a media
+    // lease is an input, and closing this dialog cannot publish a revision.
+    function historyTools(nextSequence, invalidate) {
+      const box = get('historyDialog')
+      const body = box.querySelector('.panel-body')
+      const status = get('historyStatus')
+      const rows = get('historyRows')
+      const newer = get('historyNewer')
+      const older = get('historyOlder')
+      const all = get('historyAll')
+      const fields = Object.keys(qualityTitles)
+      const clipKeys = ['stream','startTicks','stopTicks','firstPts','frames']
+      const same = (a,b)=>clipKeys.every(key=>a[key] === b[key])
+      let card = null
+      let page = null
+      let pendingRead = null
+      let timer
+
+      function validClip(c) {
+        if (!matches(c,clipKeys) || !nonnegative(c.stream) || c.stream > 31 ||
+            !nonnegative(c.frames) || c.frames < 1 || c.frames > 1024 ||
+            !decimal(c.startTicks) || !decimal(c.stopTicks) || !decimal(c.firstPts,true)) return false
+        const begin = BigInt(c.startTicks), width = BigInt(c.stopTicks)-begin, pts = BigInt(c.firstPts)
+        return width >= BigInt(c.frames) && width <= 600000n && pts-begin >= -limit && pts+width <= limit
+      }
+
+      function validRow(row) {
+        if (!matches(row,['clip','version','previous','restore','answers','origins','observed',
+            'cameraVersion','courtVersion']) || !validClip(row.clip) ||
+            row.cameraVersion !== null || row.courtVersion !== null ||
+            !matches(row.answers,fields) || !matches(row.origins,fields)) return false
+        const {version,previous,restore,answers,origins} = row
+        if (![version,previous,restore].every(n=>nonnegative(n) && n !== 1) || previous >= version ||
+            restore && restore >= previous || row.observed !== (origins.shake === version) ||
+            row.clip.frames === 1 && answers.shake !== 'unknown' ||
+            (!previous || restore === 2) && fields.every(k=>answers[k] === 'unknown') ||
+            !restore && fields.every(k=>origins[k] && origins[k] !== version)) return false
+        return fields.every(k=>{
+          const origin = origins[k]
+          return ['unknown','good','adjust'].includes(answers[k]) && nonnegative(origin) && origin !== 1 &&
+            (origin === 0) === (answers[k] === 'unknown') &&
+            (restore ? origin <= restore : origin <= previous || origin === version)
+        })
+      }
+
+      // Both the recording and filtered pages constrain off-page revisions.
+      // A link fixes the clip, an inherited answer fixes one field, and a
+      // restoration fixes all four. Keep the evidence local to this reply.
+      function validLinks(view,full) {
+        const facts = new Map()
+        function claim(version,row,keys) {
+          if (!version) return true
+          if (!facts.has(version)) facts.set(version,{version,clip:row.clip,answers:{},origins:{}})
+          const target = facts.get(version)
+          if (!same(row.clip,target.clip)) return false
+          if (version === row.version) {
+            if (target.row && !sameRow(target.row,row)) return false
+            target.row = row
+          }
+          for (const key of keys) {
+            if (target.answers[key] !== undefined &&
+                (target.answers[key] !== row.answers[key] || target.origins[key] !== row.origins[key])) return false
+            target.answers[key] = row.answers[key]
+            target.origins[key] = row.origins[key]
+          }
+          return true
+        }
+        for (const row of full ? [...full.rows,...view.rows] : view.rows) {
+          if (!claim(row.version,row,fields) || !claim(row.previous,row,[]) ||
+              !claim(row.restore,row,fields)) return false
+          for (const k of fields) {
+            const origin = row.origins[k]
+            if (!origin || origin === row.version) continue
+            if (!claim(origin,row,[k]) || !row.restore && !claim(row.previous,row,[k])) return false
+          }
+        }
+        const latest = new Map()
+        for (const fact of [...facts.values()].sort((a,b)=>a.version-b.version)) {
+          const key = clipKeys.map(k=>fact.clip[k]).join('/')
+          const prior = latest.get(key)
+          if (fact.row && fact.row.previous !== (prior?.version ?? 0)) return false
+          if (fact.row && prior?.row && fields.every(k=>fact.answers[k] === prior.answers[k])) return false
+          // A fully withdrawn revision needs an earlier check, even when
+          // the withdrawal itself is known only through a restoration.
+          fact.needsEarlier = !prior && fields.every(k=>fact.answers[k] === 'unknown')
+          latest.set(key,fact)
+        }
+        function space({offset,total,rows,clip},exclude) {
+          let before = offset, after = total-offset-rows.length
+          const visible = new Set(rows.map(row=>row.version))
+          for (const fact of facts.values()) {
+            if (clip && !same(clip,fact.clip) || exclude && same(exclude,fact.clip)) continue
+            if (fact.needsEarlier) after--
+            if (fact.version > rows[0].version) before--
+            else if (fact.version < rows.at(-1).version) after--
+            else if (!visible.has(fact.version)) return null
+          }
+          return before >= 0 && after >= 0 ? {before,after} : null
+        }
+        if (!space(view)) return false
+        if (!full) return true
+        if (!space(full)) return false
+        return validFilter(view,full,space(full,view.clip))
+      }
+
+      function sameRow(a,b) {
+        return a.version === b.version && same(a.clip,b.clip) && a.restore === b.restore &&
+          a.previous === b.previous && a.observed === b.observed && fields.every(k=>
+            a.answers[k] === b.answers[k] && a.origins[k] === b.origins[k])
+      }
+
+      // The matching rows on the original recording page must form a contiguous
+      // subsequence of the filtered history. Bound its possible starting index
+      // using both hidden page sizes, then pin it wherever the two pages overlap.
+      function validFilter(data,full,available) {
+        const segment = full.rows.filter(row=>same(row.clip,data.clip))
+        if (!available || !segment.length) return false
+        let low = Math.max(0,data.total-segment.length-available.after)
+        let high = Math.min(available.before,data.total-segment.length)
+        function pin(start) {
+          low = Math.max(low,start)
+          high = Math.min(high,start)
+        }
+        // Even without a visible intersection, an exact link across the
+        // boundary fixes the position of the entire matching run.
+        if (data.rows.at(-1).previous === segment[0].version) pin(data.offset+data.rows.length)
+        if (segment.at(-1).previous === data.rows[0].version) pin(data.offset-segment.length)
+        if (segment.at(-1).previous) high = Math.min(high,data.total-segment.length-1)
+        else pin(data.total-segment.length)
+        for (const [i,row] of data.rows.entries()) {
+          const position = data.offset+i
+          if (row.version > full.rows[0].version) low = Math.max(low,position+1)
+          else if (row.version < full.rows.at(-1).version) high = Math.min(high,position-segment.length)
+          else {
+            const index = segment.findIndex(item=>item.version === row.version)
+            if (index < 0) return false
+            pin(position-index)
+          }
+          if (low > high) return false
+        }
+        return true
+      }
+
+      function validPage(data, task) {
+        if (!matches(data,['type','seq','state','rev','fingerprint','supported','offset','total','clip','rows']) ||
+            data.state !== 'found' || data.rev !== previous.rev || data.rev >= 1e12 ||
+            data.fingerprint !== card.row.fingerprint || data.offset !== task.offset ||
+            !nonnegative(data.total) || (data.total > 0 && data.total >= data.rev) ||
+            typeof data.supported !== 'boolean' || (!data.supported && data.total !== 0) ||
+            (task.total != null && data.total !== task.total) ||
+            !Array.isArray(data.rows) || data.rows.length !== Math.min(pageSize,data.total-data.offset) ||
+            (task.clip ? !validClip(data.clip) || !same(data.clip,task.clip) : data.clip !== null)) return false
+        if (!data.rows.length) return task.op === 'history' && !data.total
+        if (!data.rows.every((row,i)=>validRow(row) && (!task.clip || same(row.clip,task.clip)) &&
+            row.version <= data.rev && (!i || row.version < data.rows[i-1].version))) return false
+        if (task.op === 'all') return data.rows.every((row,i)=>sameRow(row,card.returnTo.page.rows[i]))
+        const list = task.op === 'older' ? [...page.rows,...data.rows] :
+          task.op === 'newer' ? [...data.rows,...page.rows] : data.rows
+        const start = task.op === 'older' ? page.offset : data.offset
+        const remaining = data.total-start-list.length
+        if (list.at(-1).version < remaining+2 || list[0].version > data.rev-start ||
+            list.some((row,i)=>i && list[i-1].version <= row.version)) return false
+        if (data.clip && remaining && list.at(-1).previous < remaining+1) return false
+        return validLinks({rows:list,offset:start,total:data.total,clip:data.clip},
+          data.clip ? card.returnTo.page : null)
+      }
+
+      function entry(row, index) {
+        const {version,clip,previous,restore,answers,origins} = row
+        const item = document.createElement('li')
+        const line = span('','history-line')
+        line.append(span('修订 '+version,'historyVersion'))
+        if (page.clip && !page.offset && !index) line.append(span('本段最新','history-latest'))
+        line.append(span(previous ? '前版 '+previous : '本段首版','history-link'))
+        if (restore) line.append(span('恢复自修订 '+restore,'history-link'))
+        if (!page.clip) {
+          const versions = document.createElement('button')
+          versions.type = 'button'
+          versions.className = 'secondary historyVersions'
+          versions.textContent = '仅看此段'
+          versions.setAttribute('aria-label','仅看此段 · 修订 '+version)
+          versions.addEventListener('click',()=>{
+            if (rows.contains(versions)) read('versions',index)
+          })
+          line.append(versions)
+        }
+        const clock = ticks=>ticks === '0' ? '00:00:00.000' : durationText(BigInt(ticks)/60n)
+        const range = document.createElement('h3')
+        range.textContent = clock(clip.startTicks)+' – '+clock(clip.stopTicks)+' · '+clip.frames+' 帧'
+        const exact = document.createElement('p')
+        exact.textContent = '主流 '+clip.stream+' · 刻度 '+clip.startTicks+' – '+clip.stopTicks+
+          ' · 首帧 PTS '+clip.firstPts
+        const checks = document.createElement('dl')
+        const prior = page.rows.find(r=>r.version === previous)
+        for (const key of fields) {
+          const group = document.createElement('div')
+          const name = document.createElement('dt')
+          name.textContent = qualityTitles[key]
+          const result = document.createElement('dd')
+          const answer = span(qualityLabel(key,answers[key]),'history-result')
+          answer.dataset.answer = answers[key]
+          result.append(answer)
+          const origin = origins[key]
+          // A zero origin also covers never-checked values and restored unknowns.
+          if (origin) {
+            const label = origin === version ? '当时确认 · 修订 ' : restore ? '来源修订 ' : '沿用修订 '
+            result.append(span(label+origin,'history-origin'))
+          } else if (!restore && prior?.origins[key]) {
+            result.append(span('已撤回','history-origin'))
+          } else if (!restore && previous && !prior) {
+            result.append(span('需对照前版','history-origin'))
+          }
+          group.append(name,result)
+          checks.append(group)
+        }
+        item.append(line,range,exact,checks)
+        return item
+      }
+
+      function clear() {
+        rows.replaceChildren()
+        get('historyRange').textContent = ''
+        get('historyUnits').hidden = newer.hidden = older.hidden = all.hidden = true
+      }
+
+      function fail(hint) {
+        clearTimeout(timer)
+        page = pendingRead = null
+        invalidate()
+        const notes = {
+          busy:'档案正忙，请稍后再试。', timeout:'等候超时，请关闭后刷新录像库。',
+          stale:'档案已有更新，请关闭后刷新录像库。', denied:'请检查档案读取权限。'
+        }
+        status.dataset.error = 'true'
+        status.textContent = '无法读取核对历史。'+(notes[hint] || '请关闭后刷新录像库再试。')
+      }
+
+      function receive(data) {
+        if (stage !== 'history' || !pendingRead || data.seq !== pendingRead.id) return
+        clearTimeout(timer)
+        if (data.state === 'failed' && matches(data,['type','seq','state','hint']) &&
+            typeof data.hint === 'string' && Object.hasOwn(hints,data.hint)) return fail(data.hint)
+        if (!validPage(data,pendingRead)) return fail('invalid')
+        const back = pendingRead.op === 'all'
+        pendingRead = null
+        page = data
+        if (!data.total) {
+          status.textContent = data.supported ? '这段录像暂无已保存的核对记录。' :
+            '此档案不支持保存拍摄核对，原有资料保持不变。'
+          return
+        }
+        status.textContent = data.clip ? '同一片段的修订' : '全部片段'
+        get('historyRange').textContent = (data.offset+1)+'–'+(data.offset+data.rows.length)+' / 共 '+data.total+' 条'
+        get('historyUnits').hidden = false
+        all.hidden = !data.clip
+        older.hidden = newer.hidden = data.total <= pageSize
+        older.disabled = data.offset+data.rows.length >= data.total
+        if (!older.disabled && data.offset+pageSize > 2147483647) {
+          older.disabled = true
+          get('historyRange').textContent += ' · 已到翻页上限'
+        }
+        newer.disabled = data.offset === 0
+        rows.replaceChildren(...data.rows.map(entry))
+        if (back) {
+          reveal(rows.children[card.returnTo.index].querySelector('.historyVersions'))
+          card.returnTo = null
+        }
+      }
+
+      function read(op,index) {
+        if (stage !== 'history' || pendingRead || !card || (!page && op !== 'history')) return
+        const id = nextSequence()
+        const task = {id,op,clip:page?.clip ?? null,offset:page?.offset ?? 0,total:page?.total}
+        let binding = page?.seq ?? card.grant
+        if (op === 'history') binding += ':'+index
+        else if (op === 'versions') {
+          card.returnTo = {page,index}
+          task.clip = page.rows[index].clip
+          task.total = null
+          task.offset = 0
+          binding += ':'+index
+        } else if (op === 'all') {
+          if (!page.clip) return
+          task.clip = null
+          task.offset = card.returnTo.page.offset
+          task.total = card.returnTo.page.total
+        } else {
+          task.offset += op === 'older' ? pageSize : -pageSize
+          if (task.offset < 0 || task.offset >= task.total) return
+        }
+        clear()
+        status.dataset.error = 'false'
+        status.textContent = '正在读取核对历史…'
+        body.scrollTop = 0
+        body.focus({preventScroll:true})
+        if (!id) return fail('invalid')
+        pendingRead = task
+        timer = setTimeout(()=>{ if (pendingRead === task) fail('timeout') },16000)
+        try { bridge.postMessage('library.'+op+':'+id+':'+binding) }
+        catch { fail('archive') }
+      }
+
+      function open(row,index,button,grant) {
+        if (!grant || card || stage !== 'idle') return
+        card = {row,button,grant}
+        controls('history')
+        get('historyFile').open = false
+        get('historyName').textContent = row.name
+        get('historyDigest').textContent = 'SHA-256  '+row.fingerprint.slice(0,6)+'…'+row.fingerprint.slice(-6)
+        box.showModal()
+        read('history',index)
+      }
+
+      function reset() {
+        clearTimeout(timer)
+        page = pendingRead = card = null
+        if (box.open) box.close()
+        clear()
+        get('historyName').textContent = get('historyDigest').textContent = status.textContent = ''
+      }
+
+      function close() {
+        if (stage !== 'history' || !card) return
+        const origin = card.button
+        reset()
+        controls('idle')
+        reveal(origin)
+      }
+
+      all.addEventListener('click',()=>read('all'))
+      newer.addEventListener('click',()=>read('newer'))
+      older.addEventListener('click',()=>read('older'))
+      get('historyBack').addEventListener('click',close)
+      box.addEventListener('cancel',event=>{ event.preventDefault(); close() })
+      return {open,reset,receive}
+    }
+
     // Mount only after a verified nonempty page. Merely opening a workspace or
     // receiving an import notification must not cause another query.
     function catalogTools() {
@@ -1441,8 +1782,10 @@
       let grant = 0
       let inflight = null
       let editing = null
-      const source = sourceTools(()=>++sequence <= maxSeq ? sequence : 0, ()=>{ grant = 0 },
-        ()=>find(view.filters,0,null,'',true))
+      const nextSequence = ()=>++sequence <= maxSeq ? sequence : 0
+      const invalidate = ()=>{ grant = 0 }
+      const source = sourceTools(nextSequence,invalidate,()=>find(view.filters,0,null,'',true))
+      const history = historyTools(nextSequence,invalidate)
 
       function announce(target, text, error = false) {
         target.dataset.error = String(error)
@@ -1485,6 +1828,11 @@
         button.setAttribute('aria-label',button.textContent + ' · ' + row.name)
       }
 
+      function openAction(kind,row,index,button) {
+        if (kind === 'history') history.open(row,index,button,grant)
+        else source.open(row,index,button,grant,kind === 'inspect')
+      }
+
       function decorate(item, row, index) {
         const button = document.createElement('button')
         button.type = 'button'
@@ -1507,13 +1855,14 @@
           access.setAttribute('aria-description',modeText(row.mode) + ' · ' + item.querySelector('.digest').textContent)
           access.addEventListener('click',()=>{
             if (stage !== 'idle' || !records.contains(access)) return
-            if (grant) source.open(row,index,access,grant,kind === 'inspect')
+            if (grant) openAction(kind,row,index,access)
             else find(view?.filters ?? blank,offset,{row,index,source:kind})
           })
           actions.append(access)
         }
         actions.append(button)
         addAction('inspect','拍摄检查')
+        addAction('history','核对历史')
         if (row.mode === 'reference') {
           const choice = span('','reference-info')
           const method = item.querySelector('.method')
@@ -1591,7 +1940,7 @@
           const index = wanted.open.index
           const line = records.children[index]
           const kind = wanted.open.source
-          if (kind) source.open(data.rows[index],index,line.querySelector('.'+kind+'Button'),grant,kind === 'inspect')
+          if (kind) openAction(kind,data.rows[index],index,line.querySelector('.'+kind+'Button'))
           else openEditor(data.rows[index],index,line.querySelector('.infoButton'))
         } else if (wanted.linked) {
           reveal(note)
@@ -1811,11 +2160,12 @@
           row.version + ':' + encode(proposed), {write:true})
       })
       return {
-        legacy, decorate, lock, receive, source:source.receive,
+        legacy, decorate, lock, receive, source:source.receive, history:history.receive,
         matchesCount: ()=>view?.matched,
         turnTo: page=>find(view.filters,page),
         reset() {
           source.reset()
+          history.reset()
           inflight = editing = view = null
           grant = 0
           if (editor.open) editor.close()
@@ -1995,8 +2345,9 @@
         if (pending || stage === 'closed') return
         if (data.type === 'catalog') search?.receive(data)
         else if (data.type === 'library') showList(data)
+        else if (data.type === 'history') search?.history(data)
         else if (data.type === 'source' || data.type === 'sample') search?.source(data)
-        else if (!['finding','editing','saving','source'].includes(stage)) update(data)
+        else if (!['finding','editing','saving','source','history'].includes(stage)) update(data)
       }
     }
   }

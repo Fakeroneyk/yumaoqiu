@@ -51,6 +51,12 @@ internal sealed class CatalogCommand
     internal bool Write { get { return FindSequence != 0; } }
 }
 
+internal sealed class HistoryCommand
+{
+    internal string Operation;
+    internal int Sequence, ParentSequence, Index;
+}
+
 internal sealed class SourceCommand
 {
     internal string Operation;
@@ -70,7 +76,7 @@ internal static partial class DesktopProtocol
             case "library.pick": case "library.cancel":
             case "library.import:managed": case "library.import:reference":
             case "library.prev": case "library.next": return true;
-            default: return CatalogAction(message) != null || SourceAction(message) != null;
+            default: return CatalogAction(message) != null || SourceAction(message) != null || HistoryAction(message) != null;
         }
     }
 
@@ -107,6 +113,31 @@ internal static partial class DesktopProtocol
             value < min || value > max || Integer(value) != token)
             throw new InvalidDataException();
         return value;
+    }
+
+    // The page can select a row, never supply a clip, an archive or a cursor.
+    internal static HistoryCommand HistoryAction(string message)
+    {
+        if (message == null || message.Length > 48) return null;
+        string[] parts = message.Split(':');
+        int length;
+        switch (parts[0])
+        {
+            case "library.history": case "library.versions": length = 4; break;
+            case "library.older": case "library.newer": case "library.all": length = 3; break;
+            default: return null;
+        }
+        if (parts.Length != length) return null;
+        try
+        {
+            int sequence = (int)CatalogNumber(parts[1], 2, Int32.MaxValue);
+            return new HistoryCommand {
+                Operation = parts[0].Substring("library.".Length), Sequence = sequence,
+                ParentSequence = (int)CatalogNumber(parts[2], 1, sequence - 1),
+                Index = length == 4 ? (int)CatalogNumber(parts[3], 0, 19) : -1
+            };
+        }
+        catch (InvalidDataException) { return null; }
     }
 
     internal static SourceCommand SourceAction(string message)

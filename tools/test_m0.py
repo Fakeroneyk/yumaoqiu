@@ -112,10 +112,14 @@ def main():
         ('catalog-core', [*ISOLATED,'-W','error','-m','unittest','discover','-s','tests/catalog','-v'],{}),
         ('catalog-host', [*ISOLATED,'-W','error','tests/catalog/host/check.py']+
                          (['--timeout'] if flags.desktop else []),{}),
-        ('catalog-ui', ['node','tests/catalog/ui/browser.cjs'],{})
+        ('catalog-ui', ['node','tests/catalog/ui/browser.cjs'],{}),
+        ('history-host', [*ISOLATED,'-W','error','tests/catalog/host/history.py']+
+                         (['--timeout'] if flags.desktop else []),{}),
+        ('history-ui', ['node','tests/catalog/ui/history.cjs'],{})
     ])
     if flags.desktop:
         checks.append(('catalog-window', [*ISOLATED,'-W','error','tests/catalog/window.py'],{}))
+        checks.append(('history-window', [*ISOLATED,'-W','error','tests/catalog/history_window.py'],{}))
     checks.extend([
         ('relink-syntax', ['node','--check','tests/relink/ui/browser.cjs'],{}),
         ('relink-sources', [*ISOLATED,'-W','error','tests/relink/test_sources.py']+

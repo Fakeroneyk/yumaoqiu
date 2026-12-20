@@ -138,6 +138,32 @@
             <strong>没有匹配的录像</strong>
             <p>可少填一个条件，或清空条件查看全部录像。</p>
           </div>
+          <dialog id="historyDialog" aria-labelledby="historyTitle">
+            <div class="panel-head">
+              <h2 id="historyTitle">核对历史</h2>
+              <button type="button" id="historyAll" class="secondary" hidden>返回全部片段</button>
+            </div>
+            <div class="panel-body" role="region" aria-label="已存的拍摄核对" tabindex="0" autofocus>
+              <div class="source-card">
+                <details id="historyFile">
+                  <summary title="展开或收起录像名称"><strong id="historyName"></strong></summary>
+                </details>
+                <span class="digest" id="historyDigest"></span>
+              </div>
+              <p id="historyScope">只读 · 仅显示档案中的人工记录，不含本窗口草稿。</p>
+              <div class="history-line" role="status" aria-atomic="true">
+                <strong id="historyStatus"></strong>
+                <span id="historyRange"></span>
+              </div>
+              <p id="historyUnits" hidden>机位与球场未关联。每刻度为 1/60000 秒，结束刻度不计入片段。</p>
+              <ol id="historyRows" aria-label="从新到旧的修订"></ol>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="historyBack" class="secondary">关闭</button>
+              <button type="button" id="historyNewer" class="secondary" hidden>较新一页</button>
+              <button type="button" id="historyOlder" class="secondary" hidden>较早一页</button>
+            </div>
+          </dialog>
           <dialog id="sourceDialog" aria-labelledby="sourceTitle">
             <div class="panel-head">
               <h2 id="sourceTitle">核对原片</h2>

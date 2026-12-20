@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 AREA = ROOT / ".local/124"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 SOURCES = [ROOT / "src/desktop" / (name + ".cs") for name in
-           ("DesktopProtocol", "ImportProtocol", "ImportController", "SampleProtocol",
+           ("DesktopProtocol", "ImportProtocol", "ImportController", "HistoryProtocol",
+            "HistoryController", "SampleProtocol",
             "SampleRange", "SampleResource", "SamplePlayback")]
 TEST = Path(__file__).resolve().with_name("PlaybackTests.cs")
 

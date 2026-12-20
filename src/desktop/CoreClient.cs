@@ -62,6 +62,13 @@ internal sealed partial class CoreClient : IDisposable
         return Exchange(request, stream => DesktopProtocol.ReadLibrary(stream, id, op));
     }
 
+    internal HistoryPage History(StatusReply status, string fingerprint, HistoryClip clip, int offset)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        var request = DesktopProtocol.HistoryRequest(id, status, fingerprint, clip, offset);
+        return Exchange(request, stream => DesktopProtocol.ReadHistory(stream, id, status, fingerprint, clip, offset));
+    }
+
     T Exchange<T>(byte[] request, Func<Stream,T> read)
     {
         if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException();

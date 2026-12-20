@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 // All state changes are on the WinForms thread. The core owns the long-running
 // worker. Only one bounded pipe exchange is outstanding at a time.
-internal sealed class ImportController
+internal sealed partial class ImportController
 {
     readonly Func<string, string, StatusReply, string, LibraryReply> exchange;
     readonly Func<string> select;
@@ -38,6 +38,7 @@ internal sealed class ImportController
     {
         var source = DesktopProtocol.SourceAction(message);
         var catalog = DesktopProtocol.CatalogAction(message);
+        var history = DesktopProtocol.HistoryAction(message);
         if (source != null && source.Operation == "stop")
         {
             var queued = DesktopProtocol.SourceAction(waiting);
@@ -65,6 +66,11 @@ internal sealed class ImportController
         {
             if (catalog.Sequence <= catalogSequence) return false;
         }
+        else if (history != null)
+        {
+            if (history.Sequence <= catalogSequence || history.Operation != "history" ||
+                !HistoryTarget(history)) return false;
+        }
         else if (message != "library.pick" && message != "library.next" && message != "library.prev")
             return false;
         waiting = message;
@@ -86,6 +92,7 @@ internal sealed class ImportController
         if (inspected == null || inspected.Sequence != inspection || boundPage == null ||
             inspected.ParentSequence != boundSequence || boundPage.Revision != archive.Revision ||
             inspected.Index >= boundPage.Rows.Count) return false;
+        DismissHistory();
         fingerprint = boundPage.Rows[inspected.Index].Fingerprint;
         stream = inspectedStream;
         return true;
@@ -102,8 +109,9 @@ internal sealed class ImportController
 
     internal ImportController(Func<string, string, StatusReply, string, LibraryReply> exchange,
         Func<string> select, Func<bool> active, Action<string> send, Action<bool> deadline,
-        Action channelFailed)
+        Action channelFailed, Func<StatusReply, string, HistoryClip, int, HistoryPage> readHistory = null)
     {
+        this.readHistory = readHistory;
         this.exchange = exchange;
         this.select = select;
         this.active = active;
@@ -208,6 +216,19 @@ internal sealed class ImportController
     internal void Handle(string action)
     {
         if (!active()) return;
+        var history = DesktopProtocol.HistoryAction(action);
+        if (history != null)
+        {
+            if (history.Sequence <= catalogSequence) return;
+            catalogSequence = history.Sequence;
+            if (Busy || !listed)
+            {
+                DismissHistory();
+                HistoryFailure(history, "busy");
+            }
+            else Dispatch(action, history: history);
+            return;
+        }
         var source = DesktopProtocol.SourceAction(action);
         if (source != null)
         {
@@ -259,8 +280,10 @@ internal sealed class ImportController
             action == "library.import:reference") Dispatch(action);
     }
 
-    async void Dispatch(string action, CatalogCommand command = null, SourceCommand source = null)
+    async void Dispatch(string action, CatalogCommand command = null, SourceCommand source = null,
+        HistoryCommand history = null)
     {
+        if (history == null) DismissHistory();
         inspected = null;
         transferring = true;
         cancel = false;
@@ -268,7 +291,8 @@ internal sealed class ImportController
         inspectionRunning = source != null && source.Operation == "inspect" ? source.Sequence : 0;
         try
         {
-            if (source != null) await Source(source);
+            if (history != null) await History(history);
+            else if (source != null) await Source(source);
             else if (command != null) await Catalog(command);
             else if (action == "open") await Page(0);
             else if (action == "library.prev") await Page(offset-20);

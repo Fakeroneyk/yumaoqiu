@@ -142,7 +142,7 @@ button:disabled { cursor: default }
 #library:has(#catalog:not([hidden])) { min-height: 0 }
 #catalog { font-size: 14px; min-width: 0 }
 .columns, #recordings li {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, 13%) minmax(92px, 12%) minmax(50px, 9%) 164px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, 13%) minmax(92px, 12%) minmax(50px, 9%) 248px;
   align-items: center; column-gap: 16px; padding: 16px 26px;
 }
 .columns {
@@ -318,9 +318,49 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #infoDialog .panel-head, #infoDialog .panel-actions { padding-block: 8px }
 }
 
+/* Saved camera checks. The dialog body scrolls separately from navigation. */
+#historyDialog { width: min(740px,calc(100vw - 24px)); overflow-wrap: anywhere }
+#historyDialog .panel-head { flex-wrap: wrap; padding-right: 26px }
+#historyDialog .panel-body { min-height: 0; scrollbar-gutter: stable }
+#historyDialog .panel-actions { justify-content: flex-end }
+#historyDialog button { padding: 7px 13px; font-size: 13px }
+#historyDialog button:focus-visible { outline-offset: 2px }
+#historyDialog #historyBack { margin-right: auto }
+#historyDialog #historyScope, #historyDialog #historyUnits {
+  max-width: none; font-size: 13px; margin-top: 7px;
+}
+.history-line { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap }
+#historyDialog [role=status] { margin-top: 18px; justify-content: space-between }
+#historyRange, .history-link, .history-origin { color: var(--muted); font-size: 13px }
+#historyStatus { font-size: 16px; color: var(--green) }
+#historyStatus[data-error=true] { color: #914114 }
+#historyRows { padding: 0; list-style: none; margin: 0 }
+#historyRows li { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px }
+.historyVersion { color: var(--green); font-weight: 600 }
+.history-latest { background: #e5f4ea; color: #00563e; padding: 1px 8px; border-radius: 6px; font-size: 13px }
+#historyRows h3 { margin: 7px 0 2px; font-weight: 600 }
+#historyRows p { max-width: none; margin: 0; font-size: 13px; line-height: 1.6 }
+#historyRows dl {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px;
+  background: var(--fog); padding: 12px 15px; margin: 10px 0 0; border-radius: 10px;
+}
+#historyRows dt { color: var(--muted); font-size: 13px }
+#historyRows dd { margin: 0 }
+.history-origin { display: block }
+.history-result { font-weight: 600 }
+.history-result[data-answer=adjust] { color: #914114 }
+.history-result[data-answer=unknown] { color: var(--muted); font-weight: 400 }
+@media (max-width: 620px) {
+  #historyRows dl { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 10px }
+  #historyDialog .panel-head, #historyDialog .panel-actions { padding: 10px 14px; gap: 6px }
+  #historyDialog .panel-body { padding-inline: 14px }
+  #historyDialog button { padding-inline: 9px }
+  #historyDialog .historyVersions { margin: 0 }
+}
+
 /* Source verification and read-only video inspection */
 #catalog:has(.sourceButton) :is(.columns,#recordings li) {
-  grid-template-columns: minmax(0,1fr) minmax(82px,12%) minmax(85px,11%) minmax(50px,8%) 248px;
+  grid-template-columns: minmax(0,1fr) minmax(82px,12%) minmax(85px,11%) minmax(50px,8%) 332px;
 }
 .reference-info { display: flex; flex-direction: column; align-items: flex-start; gap: 3px }
 .source-state { color: var(--muted); font-size: 13px; padding-left: 9px }
@@ -358,6 +398,8 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #recordings .record-actions { margin-left: auto }
 }
 @media (max-width: 420px) {
+  #recordings .record-actions { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #recordings .record-actions button { justify-content: center }
   #inspectResult { padding: 10px; font-size: 14px; gap: 6px 10px }
   #sourceDialog .panel-actions { padding-inline: 12px; gap: 6px }
   #sourceDialog .panel-actions button { padding-inline: 8px }
