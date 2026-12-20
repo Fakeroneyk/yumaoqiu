@@ -7,7 +7,7 @@ PACKAGES = {
     "rl_preview": ("mapping",),
     "rl_clip": ("preview", "sound", "writer"),
     "rl_camera": ("calibration", "intervals", "plane", "detector", "photometry", "similarity"),
-    "rl_camera_history": ("changes", "codec", "journal", "legacy", "review"),
+    "rl_camera_history": ("changes", "codec", "impact", "journal", "legacy", "review"),
     "rl_camera_store": ("axis", "detached"),
 }
 

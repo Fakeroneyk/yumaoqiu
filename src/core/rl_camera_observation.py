@@ -4,6 +4,7 @@ import json
 import rl_media
 from rl_library import LibraryError, argument, check_cancel, require
 from rl_camera_history import changes
+from rl_camera_history.impact import required_frames
 from rl_clip import preview
 from rl_timeline import reader
 
@@ -89,51 +90,25 @@ def observe(source, recheck, video, scope, prior, keys, deliver, cancelled, curr
     return seen, count
 
 
-def _removed(seen, video, previous, replacement):
-    if previous is None:
-        return
-    lo, hi = previous.bounds(video)
-    if replacement is None:
-        _allow(seen is not None and seen.covers(lo, hi))
-        return
-    left, right = replacement.bounds(video)
-    for first, stop in ((lo, min(hi, left)), (max(lo, right), hi)):
-        if first < stop:
-            _allow(seen is not None and seen.covers(first, stop))
+def verify(video, scope, seen, required, *, survey):
+    """Preview and preparation both require evidence from this exact source."""
+    if seen is not None:
+        _allow(seen.scope == scope and seen.count == len(video))
+    if survey:
+        _allow(seen is not None and seen.square_pixels)
+    for span in required:
+        _allow(seen is not None and seen.covers(*span.bounds(video)))
 
 
 def validate(book, status, raw, read, scope, seen, cancelled):
     """Validate the frozen event on a private replay. Never publish its new view."""
     video = status.video
-    if seen is not None:
-        _allow(seen.scope == scope and seen.count == len(video))
     action = changes.load(video, json.loads(raw)["change"])
     prior = None
     if type(action) is changes.Adjust:
         prior = book.current_risk(action.scan, action.index)
     book.commit(raw, lambda: status, read_page=read, cancelled=cancelled)
 
-    def covered(span):
-        _allow(seen is not None and seen.covers(*span.bounds(video)))
-
-    if type(action) is changes.Edit:
-        if action.opinion.cut is None:
-            covered(action.opinion.scope)
-        else:
-            i = video.ordinal(action.opinion.cut)
-            _allow(seen is not None and seen.covers(i - 1, i + 1))
-    elif type(action) is changes.Adjust:
-        _removed(seen, video, prior, action.span)
-    elif type(action) is changes.Confirm:
-        covered(action.span)
-    elif type(action) is changes.Survey:
-        _allow(seen is not None and seen.square_pixels)
-        for key in action.anchors:
-            i = video.ordinal(key)
-            _allow(seen.covers(i, i + 1))
-    elif type(action) is changes.Link:
-        covered(book.view.links[-1].sample)
-    else:
-        # These refer to validated history or a trusted analysis task. None
-        # may turn a scanned range into a human confirmation of stability.
-        _allow(type(action) in (changes.Adopt, changes.Undo, changes.Remove, changes.Scan))
+    sample = book.view.links[-1].sample if type(action) is changes.Link else None
+    verify(video, scope, seen, required_frames(video, action, prior, sample),
+           survey=type(action) is changes.Survey)

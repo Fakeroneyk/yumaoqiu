@@ -1,5 +1,5 @@
 """One internal camera preparation per connection. Never decode or authorize wire data here."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from math import isfinite
 from threading import Event, Lock, current_thread
 
@@ -99,7 +99,7 @@ class CameraSession:
             self._active = req
             return req
 
-    def _run(self, session, req, cancelled, operation, *, opening=False, observing=False, scanning=False):
+    def _run(self, session, req, cancelled, operation, *, opening=False, retain=False, scanning=False):
         # The last check and handoff are serialized against close, cancel and
         # rebind. Check the clock before any caller-supplied cancellation hook.
         try:
@@ -114,25 +114,30 @@ class CameraSession:
                 # The initial ticket must still be valid at the start. No restart
                 # or second scan is allowed on a returned result.
                 req.end = req.last + _SCAN_LIMIT
-            result = operation(revoked)
-            # Hold the archive revision across the final connection check.
-            # No caller code runs after the writer and revision are checked.
-            continuing = opening or observing or scanning
-            ticket = result if opening else req.intent
-            delivery = req.archive._camera_delivery(req.revision, ticket, revoked, prepared=not continuing)
-            with delivery, self._lock:
-                if req.revoked.is_set() or session.closed or req.archive is not session.archive:
-                    raise LibraryError("DENIED", "cancelled")
-                if opening:
-                    req.intent = result
-                    result = req.ticket
-                if scanning:
-                    req.end = req.last + _LIFETIME
-                if continuing:
-                    self._pending = req
-                self._active = None
-                req.finished.set()
-                return result
+            # Each nested call gets its own short lease. A later cancellation
+            # hook cannot rewrite the source between its last check and delivery.
+            from rl_camera_archive import SourceLease
+            with closing(SourceLease()) as lease:
+                result = operation(revoked, lease)
+                continuing = opening or retain or scanning
+                ticket = result if opening else req.intent
+                delivery = req.archive._camera_delivery(req.revision, ticket, revoked, prepared=not continuing)
+                with delivery, self._lock:
+                    if req.revoked.is_set() or session.closed or req.archive is not session.archive:
+                        raise LibraryError("DENIED", "cancelled")
+                    # Close before making a new request available. The outer
+                    # context also releases the source on every error path.
+                    lease.close()
+                    if opening:
+                        req.intent = result
+                        result = req.ticket
+                    if scanning:
+                        req.end = req.last + _LIFETIME
+                    if continuing:
+                        self._pending = req
+                    self._active = None
+                    req.finished.set()
+                    return result
         finally:
             with self._lock:
                 if self._active is req:
@@ -141,28 +146,33 @@ class CameraSession:
 
     def begin(self, session, archive, rev, fp, head, kind, cancelled):
         req = self._claim(session, opening=True, rev=rev)
-        return self._run(session, req, cancelled, lambda stop: req.archive.camera_admit(
+        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_admit(
             archive, rev, fp, head, kind, stop), opening=True)
 
     def scan(self, session, ticket, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
-        return self._run(session, req, cancelled, lambda stop: req.archive.camera_scan(
-            req.intent, stop, progress), scanning=True)
+        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_scan(
+            req.intent, stop, progress, lease), scanning=True)
 
     def observe(self, session, ticket, keys, deliver, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
-        return self._run(session, req, cancelled, lambda stop: req.archive.camera_observe(
-            req.intent, keys, deliver, stop, progress), observing=True)
+        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_observe(
+            req.intent, keys, deliver, stop, progress, lease), retain=True)
+
+    def impact(self, session, ticket, change, cancelled, progress):
+        req = self._claim(session, ticket, opening=False)
+        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_impact(
+            req.intent, change, stop, progress, lease), retain=True)
 
     def prepare(self, session, ticket, op, change, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
 
-        def prepare_admitted(stop):
+        def prepare_admitted(stop, lease):
             argument(type(op) is str and valid_id(op))
             # Picker, sample and history job IDs may never have reached the
             # durable operation table. The connection still owns those IDs.
             if op in session.issued:
                 raise LibraryError("DENIED", "denied")
-            return req.archive.camera_prepare_admitted(req.intent, op, change, stop, progress)
+            return req.archive.camera_prepare_admitted(req.intent, op, change, stop, progress, lease)
 
         return self._run(session, req, cancelled, prepare_admitted, opening=False)

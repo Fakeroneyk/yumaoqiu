@@ -20,7 +20,7 @@ for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
 # build and test inventories are generated from the same reduced source tree.
 for package, modules in (
     ("rl_camera", ("__init__", "calibration", "intervals", "plane", "detector", "photometry", "similarity")),
-    ("rl_camera_history", ("__init__", "changes", "codec", "journal", "legacy", "review")),
+    ("rl_camera_history", ("__init__", "changes", "codec", "impact", "journal", "legacy", "review")),
     ("rl_camera_store", ("__init__", "axis", "detached")),
 ):
     MEDIA.extend(f"{package}/{name}.py" for name in modules)

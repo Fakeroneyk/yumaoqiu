@@ -236,6 +236,9 @@ class ImportSession:
     def camera_observe(self, ticket, keys, deliver, cancelled, progress):
         return self._camera.observe(self, ticket, keys, deliver, cancelled, progress)
 
+    def camera_impact(self, ticket, change, cancelled, progress):
+        return self._camera.impact(self, ticket, change, cancelled, progress)
+
     def camera_prepare(self, ticket, op, change, cancelled, progress):
         return self._camera.prepare(self, ticket, op, change, cancelled, progress)
 

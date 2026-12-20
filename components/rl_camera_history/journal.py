@@ -13,7 +13,7 @@ from threading import RLock
 from rl_camera import calibration
 from rl_camera.intervals import Cancelled, Evidence, Span, partition
 from rl_timeline.index import Timeline
-from . import changes, review
+from . import changes, impact, review
 from .changes import Adopt, Scan, hex_id, number, require
 
 
@@ -85,6 +85,7 @@ class Journal:
         self._operations = {}
         self._scans = {}
         self._scopes = {}
+        self._links = {}
         self._writing = False
 
     @property
@@ -114,9 +115,12 @@ class Journal:
     def _encode(self, op, action, revision, head):
         number(revision, 0)
         require(_head(head).revision <= revision < 10**12-1, "archive sequence")
+        return self._envelope(hex_id(op, 32), changes.dump(self._video, action), revision, head)
+
+    def _envelope(self, op, fields, revision, head):
         return _json(dict(format="camera-review-1", archive=self._archive, axis=self._axis,
-                          operation=hex_id(op, 32), base=revision, previous=head.revision,
-                          parent=head.seal, change=changes.dump(self._video, action)))
+                          operation=op, base=revision, previous=head.revision,
+                          parent=head.seal, change=fields))
 
     def prepare(self, op, action, status):
         """Freeze a request for a specific observed archive and camera head."""
@@ -159,18 +163,7 @@ class Journal:
             return review.advance(self._view, Adopt(number(scan)), self._scans, 0, None,
                                   self._rotation, self._archive, None, None)
 
-    def _append(self, raw, live, read_page, cancelled):
-        _poll(cancelled)
-        op, base, parent, action = self._parse(raw)
-        require(parent == self._head and op not in self._operations, "stale or reused operation")
-
-        def check():
-            if live is not None:
-                status = live()
-                require(self._live(status) and status.writable and status.revision == base,
-                        "inactive or stale writer")
-
-        check()
+    def _check_scopes(self, action):
         # Scope belongs to the event identity for its entire lifetime,
         # including undone decisions, unaccepted scans and recovered history.
         opinions = ()
@@ -183,6 +176,55 @@ class Journal:
             old = self._scopes.get(opinion.event, opinion.scope)
             require(old == opinion.scope, "event scope changed")
             additions[opinion.event] = opinion.scope
+        return additions
+
+    def impact(self, action, live, *, read_page=None, cancelled=None, limit=None):
+        """Compare one manual choice against this exact writer and head, without an operation."""
+        with self._lock:
+            require(callable(live) and not self._writing, "writer")
+            self._writing = True
+            try:
+                _poll(cancelled)
+                status = live()
+                require(self._live(status) and status.writable and status.revision < 10**12-1,
+                        "inactive writer")
+                require(type(action) is not Scan, "manual choice required")
+                fields = changes.dump(self._video, action)
+                if limit is not None:
+                    # Size of the canonical envelope. The final operation adds
+                    # exactly 32 ASCII characters inside an existing JSON string.
+                    empty = self._envelope("", fields, status.revision, status.head)
+                    require(type(limit) is int and len(empty)+32 <= limit, "event limit")
+                choice = changes.load(self._video, fields)
+                self._check_scopes(choice)
+                _poll(cancelled)
+                next_view = review.advance(self._view, choice, self._scans, status.revision+1,
+                                           impact._PROPOSED, self._rotation, self._archive,
+                                           read_page, cancelled)
+                result = impact.compare(status, fields["kind"], choice, self._view, next_view,
+                                        self._scans, self._operations, self._links, lambda: _poll(cancelled))
+                _poll(cancelled)
+                current = live()
+                require(self._live(current) and current.writable and current.revision == status.revision,
+                        "stale writer")
+                _poll(cancelled)
+                return result
+            finally:
+                self._writing = False
+
+    def _append(self, raw, live, read_page, cancelled):
+        _poll(cancelled)
+        op, base, parent, action = self._parse(raw)
+        require(parent == self._head and op not in self._operations, "stale or reused operation")
+
+        def check():
+            if live is not None:
+                status = live()
+                require(self._live(status) and status.writable and status.revision == base,
+                        "inactive or stale writer")
+
+        check()
+        additions = self._check_scopes(action)
         receipt = Head(base+1, _digest(raw))
         new = review.advance(self._view, action, self._scans, receipt.revision, receipt.seal,
                              self._rotation, self._archive, read_page, cancelled)
@@ -192,6 +234,8 @@ class Journal:
         self._scopes.update(additions)
         if type(action) is Scan:
             self._scans[receipt.revision] = action
+        if type(action) is changes.Link:
+            self._links[new.links[-1]] = receipt.revision
         self._operations[op] = raw, receipt
         self._view, self._head = new, receipt
         return receipt

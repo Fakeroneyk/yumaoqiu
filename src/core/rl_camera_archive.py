@@ -1,5 +1,5 @@
 """Camera deltas in the archive's single operation space. No renderer or path grants."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, fields
 import errno
 from fractions import Fraction
@@ -247,14 +247,42 @@ def verify_all(catalog):
             history(catalog, fp, lambda: False)
 
 
+class SourceLease:
+    """One synchronous handoff. Only the already verified source can be retained."""
+
+    __slots__ = ("_pins",)
+
+    def __init__(self):
+        self._pins = None
+
+    def handoff(self, target):
+        """Transfer only after all archive callbacks and version checks have passed."""
+        argument(type(target) is SourceLease and target._pins is None and self._pins is not None)
+        target._pins, self._pins = self._pins, None
+
+    def close(self):
+        pins, self._pins = self._pins, None
+        if pins is not None:
+            try:
+                pins.close()
+            except IngestError as exc:
+                raise LibraryError(exc.code, exc.hint) from None
+
+
 @contextmanager
-def _source(catalog, archive, fp, cancelled, progress, *, borrow=False):
+def _source(catalog, archive, fp, cancelled, progress, *, borrow=False, lease=None):
     """Keep exactly this committed origin (or managed file) through the last writer check."""
     op, request_hash, row = catalog.recording(fp)
     try:
-        with rl_sources._reading(catalog.root.parent, archive, op, request_hash, row, cancelled,
-                                 progress, inspect=True, camera=True, borrow_camera=borrow) as live:
-            yield live
+        with ExitStack() as pins:
+            reading = rl_sources._reading(catalog.root.parent, archive, op, request_hash, row, cancelled,
+                                          progress, inspect=True, camera=True, borrow_camera=borrow)
+            yield pins.enter_context(reading)
+            # Keep the file and origin pinned during the final cancellation hook.
+            # Never let an external context manager supply or open the source.
+            if lease is not None:
+                argument(type(lease) is SourceLease and lease._pins is None)
+                lease._pins = pins.pop_all()
     except IngestError as exc:
         raise LibraryError(exc.code, exc.hint) from None
     except Cancelled:
@@ -299,11 +327,12 @@ def resolve(intent, seen, supplied, catalog, last):
     return change
 
 
-def scan(catalog, intent, cancelled, progress, current):
+def scan(catalog, intent, cancelled, progress, current, lease=None):
     from rl_camera.detector import Detector
     from rl_timeline import sequential
     archive, fp = intent.archive, intent.fingerprint
-    with _source(catalog, archive, fp, cancelled, progress, borrow=True) as (video, rotation, recheck, source):
+    with _source(catalog, archive, fp, cancelled, progress, borrow=True, lease=lease) as live:
+        video, rotation, recheck, source = live
         book, status, read, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
         scope = packed[0]
         del packed
@@ -347,10 +376,11 @@ def scan(catalog, intent, cancelled, progress, current):
         return CompletedScan(scope, count, action)
 
 
-def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current):
+def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current, lease=None):
     import rl_camera_observation as observation
     archive, fp = intent.archive, intent.fingerprint
-    with _source(catalog, archive, fp, cancelled, progress, borrow=True) as (video, rotation, recheck, source):
+    with _source(catalog, archive, fp, cancelled, progress, borrow=True, lease=lease) as live:
+        video, rotation, recheck, source = live
         _, _, _, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
         scope = packed[0]
         del packed
@@ -361,12 +391,31 @@ def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current)
         return observed
 
 
-def prepare(catalog, archive, rev, op, fp, change, cancelled, progress, *, admitted=False, seen=None):
+def impact(catalog, intent, seen, change, cancelled, progress, lease=None):
+    """Compare against the verified branch. No request, operation ID or publication."""
+    import rl_camera_observation as observation
+    archive, fp = intent.archive, intent.fingerprint
+    with _source(catalog, archive, fp, cancelled, progress, lease=lease) as (video, rotation, recheck):
+        book, status, read, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
+        scope = packed[0]
+        del packed
+        try:
+            result = book.impact(change, lambda: status, read_page=read, cancelled=cancelled, limit=LIMIT)
+            observation.verify(video, scope, seen, result.required, survey=intent.action is changes.Survey)
+        except (TypeError, ValueError, AttributeError, OverflowError, RecursionError):
+            raise LibraryError("INVALID", "invalid") from None
+        check_cancel(cancelled)
+        recheck()
+        return result
+
+
+def prepare(catalog, archive, rev, op, fp, change, cancelled, progress, *, admitted=False, seen=None,
+            lease=None):
     if catalog.cameras is None:
         raise LibraryError("DENIED", "denied")
     if op in catalog.operations:
         raise LibraryError("CONFLICT", "conflict")
-    with _source(catalog, archive, fp, cancelled, progress) as (video, rotation, recheck):
+    with _source(catalog, archive, fp, cancelled, progress, lease=lease) as (video, rotation, recheck):
         book, status, read, packed = _writer(catalog, archive, rev, fp, video, rotation, cancelled)
         scope = packed[0]
         del packed

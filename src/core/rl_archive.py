@@ -414,8 +414,9 @@ class Archive:
             return hit
 
     @contextmanager
-    def _camera_admission(self, archive, cancelled):
+    def _camera_admission(self, archive, cancelled, lease=None):
         """Already-open writer only. No initialization or missing-receipt repair."""
+        from rl_camera_archive import SourceLease
         if self._closed or not self._writer:
             raise LibraryError("DENIED", "denied")
         if self._camera_busy:
@@ -431,13 +432,19 @@ class Archive:
         self._camera_busy = True
         try:
             with ExitStack() as pins:
+                # No caller can release the source from its cancellation hook.
+                argument(lease is None or type(lease) is SourceLease)
+                source = SourceLease()
+                pins.callback(source.close)
                 rev, info, catalog = self._replay(pins, inspection_cancelled=revoked, require_receipts=True)
                 if info["archive"] != archive or info["readOnly"] or catalog.cameras is None:
                     raise LibraryError("DENIED", "denied")
                 _require(info["recordings"] == len(catalog.rows))
-                yield catalog, revoked
+                yield catalog, revoked, source
                 check_cancel(revoked)
                 self.camera_current(rev)
+                if lease is not None:
+                    source.handoff(lease)
         finally:
             self._camera_busy = False
 
@@ -447,7 +454,7 @@ class Archive:
         import rl_camera_archive as camera
         argument(type(archive) is str and valid_id(archive) and type(fp) is str and valid_hash(fp)
                  and type(rev) is int and 0 <= rev < 10**12 - 1)
-        with self._camera_admission(archive, cancelled) as (catalog, revoked):
+        with self._camera_admission(archive, cancelled) as (catalog, revoked, _):
             self._camera_intent = self._camera_handoff = None
             intent = camera.admit(catalog, archive, self._last, rev, fp, head, kind, revoked)
         token = object()
@@ -492,45 +499,59 @@ class Archive:
         return intent, seen
 
     @checked
-    def camera_scan(self, ticket, cancelled, progress):
+    def camera_scan(self, ticket, cancelled, progress, lease=None):
         """An admitted scan can only produce one result for a later preparation."""
         import rl_camera_archive as camera
         intent, prior = self._take_camera_intent(ticket)
         argument(callable(progress))
         if intent.action is not camera.changes.Scan or prior is not None:
             raise LibraryError("DENIED", "denied")
-        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
             intent.verify_source(catalog, self._last)
             result = camera.scan(catalog, intent, revoked, progress,
-                                 lambda: self.camera_current(intent.revision))
+                                 lambda: self.camera_current(intent.revision), source)
         self._camera_intent = ticket, intent, result
         return result.result
 
     @checked
-    def camera_observe(self, ticket, keys, deliver, cancelled, progress):
+    def camera_observe(self, ticket, keys, deliver, cancelled, progress, lease=None):
         """Retain only successful observations, for this exact holder and history tip."""
         import rl_camera_archive as camera
         intent, seen = self._take_camera_intent(ticket)
         if intent.action is camera.changes.Scan:
             raise LibraryError("DENIED", "denied")
         argument(callable(progress) and callable(deliver) and type(keys) is tuple and 1 <= len(keys) <= 1024)
-        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
             intent.verify_source(catalog, self._last)
             seen, count = camera.observe(catalog, intent, seen, keys, deliver, revoked, progress,
-                                         lambda: self.camera_current(intent.revision))
+                                         lambda: self.camera_current(intent.revision), source)
         self._camera_intent = ticket, intent, seen
         return count
 
     @checked
-    def camera_prepare_admitted(self, ticket, op, change, cancelled, progress):
+    def camera_impact(self, ticket, change, cancelled, progress, lease=None):
+        """A successful read-only comparison keeps the same admission and observed frames."""
+        import rl_camera_archive as camera
+        intent, seen = self._take_camera_intent(ticket)
+        if intent.action is camera.changes.Scan:
+            raise LibraryError("DENIED", "denied")
+        argument(callable(progress))
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
+            intent.verify(catalog, self._last, change)
+            result = camera.impact(catalog, intent, seen, change, revoked, progress, source)
+        self._camera_intent = ticket, intent, seen
+        return result
+
+    @checked
+    def camera_prepare_admitted(self, ticket, op, change, cancelled, progress, lease=None):
         """Burn exactly one matching grant before any call into media or user callbacks."""
         import rl_camera_archive as camera
         intent, seen = self._take_camera_intent(ticket)
         argument(type(op) is str and valid_id(op) and callable(progress))
-        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
             change = camera.resolve(intent, seen, change, catalog, self._last)
             raw = camera.prepare(catalog, intent.archive, intent.revision, op, intent.fingerprint,
-                                 change, revoked, progress, admitted=True, seen=seen)
+                                 change, revoked, progress, admitted=True, seen=seen, lease=source)
         # A delivery marker only. The original admission is already burned.
         self._camera_handoff = ticket
         return raw
