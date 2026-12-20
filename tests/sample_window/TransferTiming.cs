@@ -40,12 +40,15 @@ internal static partial class PlaybackWindow
             if(!node || !owner || owner.node===node)return;
             if(owner.node){bad=true;return}
             owner.node=node;
-            function frame(_,meta){
-                const at=now();
+            function frame(stamp,meta){
+                const entered=performance.now(), at=us(entered);
                 if(owner!==session || !node.isConnected || node!==e('sampleVideo'))return;
                 const a=owner.action, sent=us(meta.presentationTime), ticks=Math.round(meta.mediaTime*120000);
                 if(sent>=a.at){
-                    if(!a.frame)a.frame={ticks,sent,at};
+                    if(!a.frame){
+                        a.frame={ticks,sent,at};
+                        q.frameClock=[stamp,meta.presentationTime,entered];
+                    }
                     if(a.frame.ticks!==ticks)bad=true;
                 }
                 node.requestVideoFrameCallback(frame);
@@ -165,7 +168,7 @@ internal static partial class PlaybackWindow
 
     // Call only after Capture succeeds. The last timestamp includes the
     // independent pixel check. presentationTime measures compositor submission.
-    static async Task<int[]> Timing(int index, int target)
+    static async Task<int[]> Timing(int index, int target, int expectedSequence)
     {
         stage = "timing-record";
         var row = Json.Deserialize<int[]>(await Eval("return q.readTiming()"));
@@ -181,13 +184,48 @@ internal static partial class PlaybackWindow
         string command = String.Format(CultureInfo.InvariantCulture, "{0}:{1}", row[0], row[1]);
         string ticks;
         Check(frameCommands.TryGetValue(command, out ticks) && ticks == row[3].ToString(CultureInfo.InvariantCulture));
-        stage = "timing-order";
-        Check(row[5] > 0 && row[5] <= row[6] && row[6] <= row[7] && row[6] <= row[8] &&
-              row[7] <= row[9] && row[8] <= row[9]);
-        if (previousTiming == null || row[0] > previousTiming[0]) Check(index == 0 && target == 0);
-        else Check(row[0] == previousTiming[0] && row[1] > previousTiming[1] && row[3] != previousTiming[3]);
-        if (previousTiming != null) Check(row[5] >= previousTiming[9]);
+        string issue = TimingIssue(row, index, target, expectedSequence);
+        if (issue != null)
+        {
+            // Preserve the two complete observations even when Picture fails
+            // before Finish publishes the trace. No page text or media here.
+            stage = "timing-order-" + issue;
+            Console.Error.WriteLine("timing-evidence " + Json.Serialize(new {
+                issue, index, target, expectedSequence, current = row, previous = previousTiming
+            }));
+            try
+            {
+                var clock = Json.Deserialize<double[]>(await Eval("return q.frameClock"));
+                if (clock != null && clock.Length == 3)
+                    Console.Error.WriteLine("timing-clock-ms " + Json.Serialize(clock));
+            }
+            catch (Exception) { Console.Error.WriteLine("timing-clock-unavailable"); }
+            throw new InvalidDataException();
+        }
         previousTiming = row;
         return row;
+    }
+
+    static string TimingIssue(int[] row, int index, int target, int expectedSequence)
+    {
+        if (row[5] <= 0) return "action";
+        if (row[5] > row[6]) return "submission";
+        if (row[6] > row[7]) return "callback";
+        if (row[6] > row[8]) return "reply";
+        if (row[7] > row[9]) return "confirmed-callback";
+        if (row[8] > row[9]) return "confirmed-reply";
+        if (previousTiming == null || row[0] > previousTiming[0])
+        {
+            if (index != 0 || target != 0) return "first";
+        }
+        else
+        {
+            if (row[0] != previousTiming[0]) return "generation";
+            if (row[1] <= previousTiming[1]) return "serial";
+            if (row[3] == previousTiming[3]) return "frame";
+        }
+        if (previousTiming != null && row[5] < previousTiming[9]) return "overlap";
+        if (row[0] != expectedSequence) return "sequence";
+        return null;
     }
 }

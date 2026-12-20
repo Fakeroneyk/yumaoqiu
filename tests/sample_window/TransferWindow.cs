@@ -191,8 +191,7 @@ internal static partial class PlaybackWindow
             if (target > 0) await Seek(target);
             pictures.Add(await Visible(index, target));
             await Capture(label, 0, index, 0, true);
-            var observed = await Timing(index, target);
-            Check(observed.Length == 10 && observed[0] == seq);
+            var observed = await Timing(index, target, seq);
             pages.Add(observed);
         }
 
