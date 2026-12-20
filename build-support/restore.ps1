@@ -10,6 +10,11 @@ New-Item -ItemType Directory -Path $wheels -Force | Out-Null
 $lock = Join-Path $PSScriptRoot 'requirements.lock'
 & $Python -I -B -m pip --isolated --disable-pip-version-check download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple --timeout 60 -r $lock --dest $wheels
 if ($LASTEXITCODE -ne 0) { throw 'Could not restore the pinned build wheels.' }
+$analysis = Join-Path $cache 'analysis-wheels'
+New-Item -ItemType Directory -Path $analysis -Force | Out-Null
+$analysisLock = Join-Path $PSScriptRoot 'analysis.lock'
+& $Python -I -B -m pip --isolated --disable-pip-version-check download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple --timeout 60 -r $analysisLock --dest $analysis
+if ($LASTEXITCODE -ne 0) { throw 'Could not restore the pinned analysis wheel.' }
 $name = 'microsoft.web.webview2.1.0.4402.50.nupkg'
 $target = Join-Path $cache $name
 $pin = 'CE932A5FC2E49A050839434EEC3D31F8FF0B7CB8E2FFCC79CB541B256F4B1F2B'

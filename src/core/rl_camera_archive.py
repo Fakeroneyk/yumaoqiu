@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from threading import current_thread
 from uuid import uuid4
 
 import rl_files as files
@@ -43,6 +44,7 @@ class Intent:
     fingerprint: str
     head: Head | None
     action: type
+    owner: object = field(default_factory=current_thread, repr=False)
 
     def verify(self, catalog, last, change):
         argument(any(type(change) is cls for cls in _ACTIONS.values()))
@@ -272,6 +274,77 @@ def _writer(catalog, archive, rev, fp, video, rotation, cancelled):
         book = Journal.replay(video, archive, rotation, tuple(_records(branch, cancelled)), branch.head,
                               read_page=read, cancelled=cancelled)
     return book, Access(archive, rev, book.head, video, rotation, True), read, (scope, ref, body)
+
+
+@dataclass(frozen=True, slots=True)
+class CompletedScan:
+    """Kept by the archive. The caller gets only the identity of 'result'."""
+    scope: axis.Scope
+    count: int
+    action: changes.Scan
+    owner: object = field(default_factory=current_thread, repr=False)
+    result: object = field(default_factory=object, repr=False)
+
+
+def resolve(intent, seen, supplied, catalog, last):
+    if type(seen) is CompletedScan:
+        if supplied is not seen.result or seen.owner is not current_thread():
+            raise LibraryError("DENIED", "denied")
+        change = seen.action
+    else:
+        change = supplied
+    intent.verify(catalog, last, change)
+    if intent.action is changes.Scan and type(seen) is not CompletedScan:
+        raise LibraryError("DENIED", "denied")
+    return change
+
+
+def scan(catalog, intent, cancelled, progress, current):
+    from rl_camera.detector import Detector
+    from rl_timeline import sequential
+    archive, fp = intent.archive, intent.fingerprint
+    with _source(catalog, archive, fp, cancelled, progress, borrow=True) as (video, rotation, recheck, source):
+        book, status, read, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
+        scope = packed[0]
+        del packed
+        count = 0
+        owner = current_thread()
+        size = None
+        detector = Detector(video, rotation)
+
+        def receive(picture):
+            nonlocal count, size
+            argument(current_thread() is owner and count < len(video))
+            check_cancel(cancelled)
+            if size is None:
+                size = picture.width, picture.height
+            argument(size == (picture.width, picture.height))
+            detector.push(picture)
+            count += 1
+            progress("scan", count, len(video))
+            check_cancel(cancelled)
+
+        try:
+            decoded = sequential.decode(source, video, receive, cancelled)
+            argument(type(decoded) is int and decoded == count == len(video))
+            check_cancel(cancelled)
+            recheck()
+            current()
+            action = detector.finish()
+            argument(type(action) is changes.Scan and action.evidence.scans == (Span.frames(video, 0, count),)
+                     and not action.evidence.stable and action.level is Level.NORMAL)
+            # Validate even the full envelope budget before handing out a result.
+            # This scratch operation never leaves the private journal.
+            raw = book.prepare(uuid4().hex, action, status)
+            argument(len(raw) <= LIMIT)
+            book.commit(raw, lambda: status, read_page=read, cancelled=cancelled)
+        except (TypeError, ValueError, AttributeError, OverflowError, RecursionError):
+            raise LibraryError("INVALID", "invalid") from None
+        finally:
+            detector.close()
+        check_cancel(cancelled)
+        recheck()
+        return CompletedScan(scope, count, action)
 
 
 def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current):

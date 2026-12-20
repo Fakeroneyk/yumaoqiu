@@ -9,8 +9,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_transactions import (
-    Case, changes, encode, label, legacy_check, prepared, progress, register, running, scan, token,
+    changes, encode, label, legacy_check, prepared, progress, register, running, token,
 )
+from scan_reference import ScanCase
 from main import dispatch, serve
 from rl_capture import open_sample
 from rl_imports import ImportSession
@@ -22,7 +23,7 @@ def status():
     return dict(v=1, op="archive.status", id=token(), archive=None, rev=None, body={})
 
 
-class SessionCase(Case):
+class SessionCase(ScanCase):
     def setUp(self):
         super().setUp()
         self.create()
@@ -37,8 +38,7 @@ class SessionCase(Case):
         self.now = 100.
         self.s = self.session()
         self.op = token()
-        self.change = scan(self.video)
-        self.expected = prepared(self.video, self.archive, self.rev, self.op, self.change)
+        self.expected = prepared(self.video, self.archive, self.rev, self.op, self.references[self.fp])
 
     def check_files(self):
         self.assertTrue(self.before == legacy_check.snapshot(self.work),
@@ -51,10 +51,12 @@ class SessionCase(Case):
         return dict(v=1, op=op, id=token(), archive=self.archive, rev=self.rev, body=body)
 
     def begin(self, cancelled=running):
-        return self.s.camera_begin(self.archive, self.rev, self.fp, 0, "scan", cancelled)
+        ticket = self.s.camera_begin(self.archive, self.rev, self.fp, 0, "scan", cancelled)
+        self.candidate = self.s.camera_scan(ticket, cancelled, progress)
+        return ticket
 
     def prepare(self, ticket, report=progress):
-        return self.s.camera_prepare(ticket, self.op, self.change, running, report)
+        return self.s.camera_prepare(ticket, self.op, self.candidate, running, report)
 
     def accept_once(self, ticket):
         result = self.prepare(ticket)
@@ -83,7 +85,7 @@ class SessionCase(Case):
             return False
 
         with patch.object(self.db, "camera_prepare_admitted", delayed):
-            self.reject(code, self.s.camera_prepare, ticket, self.op, self.change, cancelled, progress)
+            self.reject(code, self.s.camera_prepare, ticket, self.op, self.candidate, cancelled, progress)
         self.assertEqual(seen, ["prepared", "intervened"])
 
 
@@ -91,7 +93,7 @@ class CameraSession(SessionCase):
     def test_connection_and_current_thread(self):
         other = self.session()
         ticket = self.begin()
-        self.reject("DENIED", other.camera_prepare, ticket, token(), self.change, running, progress)
+        self.reject("DENIED", other.camera_prepare, ticket, token(), self.candidate, running, progress)
         with ThreadPoolExecutor(max_workers=1) as pool:
             pool.submit(self.reject, "DENIED", self.prepare, ticket).result(timeout=10)
         self.accept_once(ticket)
@@ -112,8 +114,9 @@ class CameraSession(SessionCase):
         second = self.other_video
         new = self.s.camera_begin(self.archive, self.rev, second.fingerprint, 0, "scan", running)
         self.reject("DENIED", self.prepare, old)
-        action = scan(second)
-        raw = self.s.camera_prepare(new, self.op, action, running, progress)
+        result = self.s.camera_scan(new, running, progress)
+        raw = self.s.camera_prepare(new, self.op, result, running, progress)
+        action = self.references[second.fingerprint]
         self.assertTrue(raw == prepared(second, self.archive, self.rev, self.op, action))
         self.assertNotEqual(json.loads(raw)["axis"], json.loads(self.expected)["axis"])
 
@@ -139,7 +142,7 @@ class CameraSession(SessionCase):
             self.now = 220.
             return False
 
-        self.reject("DENIED", self.begin, delayed)
+        self.reject("DENIED", self.s.camera_begin, self.archive, self.rev, self.fp, 0, "scan", delayed)
 
     def test_other_requests_status_and_explicit_cancel(self):
         ticket = self.begin()
@@ -178,7 +181,8 @@ class CameraSession(SessionCase):
         self.assertTrue(closed["ok"] and closed["result"]["state"] == "cancelled")
         self.assertIn(prior, picker.issued)
         ticket = picker.camera_begin(self.archive, self.rev, self.fp, 0, "scan", running)
-        self.reject("DENIED", picker.camera_prepare, ticket, prior, self.change, running, progress)
+        candidate = picker.camera_scan(ticket, running, progress)
+        self.reject("DENIED", picker.camera_prepare, ticket, prior, candidate, running, progress)
 
     def test_live_sample_blocks_admission(self):
         # Hold the actual sample worker before its first source access.

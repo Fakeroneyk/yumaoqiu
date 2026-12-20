@@ -3,12 +3,13 @@ from contextlib import closing, contextmanager
 from copy import copy
 
 from test_transactions import (
-    Archive, Case, changes, digest, encode, files, label, prepared, progress,
+    Archive, changes, digest, encode, files, label, prepared, progress,
     register, running, scan, token,
 )
+from scan_reference import ScanCase
 
 
-class Admission(Case):
+class Admission(ScanCase):
     def snapshot(self):
         # The one-byte writer lease is exclusively held. Include local origins
         # and all other files, including unexpected temporary publications.
@@ -28,9 +29,12 @@ class Admission(Case):
     def admit(self, rev=1, head=0, kind="scan", cancelled=running):
         return self.db.camera_admit(self.archive, rev, self.fp, head, kind, cancelled)
 
-    def prepare(self, intent, change=None, cancelled=running, notify=progress):
-        return self.db.camera_prepare_admitted(
-            intent, self.op, scan(self.video) if change is None else change, cancelled, notify)
+    def scanned(self):
+        intent = self.admit()
+        return intent, self.db.camera_scan(intent, running, progress)
+
+    def prepare(self, intent, change, cancelled=running, notify=progress):
+        return self.db.camera_prepare_admitted(intent, self.op, change, cancelled, notify)
 
     def setUp(self):
         super().setUp()
@@ -39,11 +43,11 @@ class Admission(Case):
     def test_admit_and_prepare_once(self):
         self.create()
         with self.unchanged():
-            expected = self.db.camera_prepare(self.archive, 1, self.op, self.fp, scan(self.video),
+            expected = self.db.camera_prepare(self.archive, 1, self.op, self.fp, self.references[self.fp],
                                               running, progress)
-            intent = self.admit()
-            self.assertEqual(self.prepare(intent), expected)
-            self.reject("DENIED", self.prepare, intent)
+            intent, result = self.scanned()
+            self.assertEqual(self.prepare(intent, result), expected)
+            self.reject("DENIED", self.prepare, intent, result)
             self.assertIsNone(self.find(self.op, expected))
             self.assertIsNone(self.rows(1))
 
@@ -63,17 +67,18 @@ class Admission(Case):
         self.create()
         with closing(Archive()) as reader, self.unchanged():
             self.assertTrue(reader.status()[1]["readOnly"])
-            intent = self.admit()
+            intent, result = self.scanned()
             for _ in range(2):
                 self.reject("DENIED", reader.camera_admit, self.archive, 1, self.fp, 0, "scan", running)
                 self.reject("DENIED", reader.camera_prepare_admitted,
-                            intent, self.op, scan(self.video), running, progress)
+                            intent, self.op, result, running, progress)
                 self.db.close()
-            self.reject("DENIED", self.prepare, intent)
+            self.reject("DENIED", self.prepare, intent, result)
             self.reject("DENIED", self.admit)
             self.assertEqual(self.reopen(), 1)
-            self.reject("DENIED", self.prepare, intent)
-            self.assertEqual(self.prepare(self.admit()), prepared(self.video, self.archive, 1, self.op))
+            self.reject("DENIED", self.prepare, intent, result)
+            self.assertEqual(self.prepare(*self.scanned()),
+                             prepared(self.video, self.archive, 1, self.op, self.references[self.fp]))
 
     def test_wrong_archive_unregistered_recording_and_stale_head(self):
         self.create()
@@ -104,23 +109,24 @@ class Admission(Case):
                 with self.subTest(kind=kind):
                     intent = self.admit(kind=kind)
                     self.reject("DENIED", self.prepare, intent, scan(self.video))
-                    self.reject("DENIED", self.prepare, intent)
-            intent = self.admit()
+                    self.reject("DENIED", self.prepare, intent, b"{}")
+            intent, result = self.scanned()
             self.reject("DENIED", self.prepare, intent, changes.Adopt(1))
-            self.reject("DENIED", self.prepare, intent)
+            self.reject("DENIED", self.prepare, intent, result)
             for bad in (b"{}", {"kind": "scan"}, object()):
                 intent = self.admit()
                 self.reject("INVALID", self.prepare, intent, bad)
-                self.reject("DENIED", self.prepare, intent)
+                self.reject("DENIED", self.prepare, intent, bad)
 
     def test_only_latest_original_object(self):
         self.create()
         with self.unchanged():
             old = self.admit()
-            current = self.admit()
+            current, result = self.scanned()
             for invalid in (old, copy(current), object(), None, b"preview"):
-                self.reject("DENIED", self.prepare, invalid)
-            self.assertEqual(self.prepare(current), prepared(self.video, self.archive, 1, self.op))
+                self.reject("DENIED", self.prepare, invalid, result)
+            self.assertEqual(self.prepare(current, result),
+                             prepared(self.video, self.archive, 1, self.op, self.references[self.fp]))
 
     def test_two_recordings_and_global_head(self):
         self.create(managed=True)
@@ -134,7 +140,9 @@ class Admission(Case):
             first = self.admit(3, 3, "adopt")
             second = self.db.camera_admit(self.archive, 3, video.fingerprint, 0, "scan", running)
             self.reject("DENIED", self.prepare, first, changes.Adopt(3))
-            self.assertEqual(self.prepare(second, scan(video)), prepared(video, self.archive, 3, self.op))
+            result = self.db.camera_scan(second, running, progress)
+            self.assertEqual(self.prepare(second, result),
+                             prepared(video, self.archive, 3, self.op, self.references[video.fingerprint]))
             first = self.admit(3, 3, "adopt")
         self.db.library_annotate(self.archive, 3, token(), label(video.fingerprint))
         with self.unchanged():
@@ -147,11 +155,11 @@ class Admission(Case):
 
     def test_no_missing_receipt_repair(self):
         self.create()
-        intent = self.admit()
+        intent, result = self.scanned()
         receipt = self.root/"receipts/000000000001.json"
         receipt.rename(self.work/"held-receipt.json")
         with self.unchanged():
-            self.reject("UNAVAILABLE", self.prepare, intent)
+            self.reject("UNAVAILABLE", self.prepare, intent, result)
             self.reject("UNAVAILABLE", self.admit)
             self.assertFalse(receipt.exists())
 
@@ -173,9 +181,9 @@ class Admission(Case):
         self.create()
         with self.unchanged():
             self.reject("DENIED", self.admit, 1, 0, "scan", lambda: True)
-            intent = self.admit()
-            self.reject("DENIED", self.prepare, intent, None, lambda: True)
-            self.reject("DENIED", self.prepare, intent)
+            intent, result = self.scanned()
+            self.reject("DENIED", self.prepare, intent, result, lambda: True)
+            self.reject("DENIED", self.prepare, intent, result)
 
     def test_callback_reentry(self):
         self.create()
@@ -188,9 +196,9 @@ class Admission(Case):
                 self.reject("BUSY", self.db.library_annotate, self.archive, 1, token(), label(self.fp))
 
         with self.unchanged():
-            result = self.prepare(self.admit(), notify=notify)
+            result = self.prepare(*self.scanned(), notify=notify)
             self.assertEqual(seen, ["probe"])
-            self.assertEqual(result, prepared(self.video, self.archive, 1, self.op))
+            self.assertEqual(result, prepared(self.video, self.archive, 1, self.op, self.references[self.fp]))
 
     def test_close_during_prepare(self):
         self.create()
@@ -202,6 +210,6 @@ class Admission(Case):
                 self.db.close()
 
         with self.unchanged():
-            self.reject("DENIED", self.prepare, self.admit(), None, running, notify)
+            self.reject("DENIED", self.prepare, *self.scanned(), running, notify)
             self.assertEqual(seen, ["probe"])
             self.assertEqual(self.reopen(), 1)

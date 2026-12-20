@@ -3,7 +3,7 @@ from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import re
-from threading import RLock
+from threading import RLock, current_thread
 from uuid import uuid4
 
 import rl_files as files
@@ -124,7 +124,7 @@ class Archive:
     def __init__(self, *, create_camera=False):
         argument(type(create_camera) is bool)
         self._create_camera = create_camera
-        self._camera_intent = None
+        self._camera_intent = self._camera_handoff = None
         self._camera_busy = False
         self._page_cache = None
         self._page_owner = None
@@ -144,7 +144,7 @@ class Archive:
     def close(self):
         with self._lock:
             self._closed = True
-            self._camera_intent = None
+            self._camera_intent = self._camera_handoff = None
             self._page_cache = None
             self._page_owner = None
             self._pins.close()
@@ -448,14 +448,14 @@ class Archive:
         argument(type(archive) is str and valid_id(archive) and type(fp) is str and valid_hash(fp)
                  and type(rev) is int and 0 <= rev < 10**12 - 1)
         with self._camera_admission(archive, cancelled) as (catalog, revoked):
-            self._camera_intent = None
+            self._camera_intent = self._camera_handoff = None
             intent = camera.admit(catalog, archive, self._last, rev, fp, head, kind, revoked)
         token = object()
         self._camera_intent = token, intent, None
         return token
 
     @contextmanager
-    def _camera_delivery(self, revision, ticket, revoked):
+    def _camera_delivery(self, revision, ticket, revoked, *, prepared=False):
         # A connection can wait for another archive operation between preparing
         # the request and returning it. Do not run outside hooks after checking.
         with self._lock:
@@ -469,7 +469,13 @@ class Archive:
                 raise LibraryError("DENIED", "denied")
             if self._last[0] != revision:
                 raise LibraryError("STALE", "stale")
-            if ticket is not None and (self._camera_intent is None or ticket is not self._camera_intent[0]):
+            if prepared:
+                # A different connection may have obtained AND consumed its own
+                # admission while we waited. An empty slot cannot prove ownership.
+                if ticket is None or ticket is not self._camera_handoff:
+                    raise LibraryError("DENIED", "denied")
+                self._camera_handoff = None
+            elif self._camera_intent is None or ticket is not self._camera_intent[0]:
                 raise LibraryError("DENIED", "denied")
             yield
 
@@ -479,14 +485,34 @@ class Archive:
         if self._camera_intent is None or ticket is not self._camera_intent[0]:
             raise LibraryError("DENIED", "denied")
         _, intent, seen = self._camera_intent
+        # An unrelated thread must neither use nor consume the holder's ticket.
+        if intent.owner is not current_thread():
+            raise LibraryError("DENIED", "denied")
         self._camera_intent = None
         return intent, seen
+
+    @checked
+    def camera_scan(self, ticket, cancelled, progress):
+        """An admitted scan can only produce one result for a later preparation."""
+        import rl_camera_archive as camera
+        intent, prior = self._take_camera_intent(ticket)
+        argument(callable(progress))
+        if intent.action is not camera.changes.Scan or prior is not None:
+            raise LibraryError("DENIED", "denied")
+        with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
+            intent.verify_source(catalog, self._last)
+            result = camera.scan(catalog, intent, revoked, progress,
+                                 lambda: self.camera_current(intent.revision))
+        self._camera_intent = ticket, intent, result
+        return result.result
 
     @checked
     def camera_observe(self, ticket, keys, deliver, cancelled, progress):
         """Retain only successful observations, for this exact holder and history tip."""
         import rl_camera_archive as camera
         intent, seen = self._take_camera_intent(ticket)
+        if intent.action is camera.changes.Scan:
+            raise LibraryError("DENIED", "denied")
         argument(callable(progress) and callable(deliver) and type(keys) is tuple and 1 <= len(keys) <= 1024)
         with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
             intent.verify_source(catalog, self._last)
@@ -502,9 +528,11 @@ class Archive:
         intent, seen = self._take_camera_intent(ticket)
         argument(type(op) is str and valid_id(op) and callable(progress))
         with self._camera_admission(intent.archive, cancelled) as (catalog, revoked):
-            intent.verify(catalog, self._last, change)
+            change = camera.resolve(intent, seen, change, catalog, self._last)
             raw = camera.prepare(catalog, intent.archive, intent.revision, op, intent.fingerprint,
                                  change, revoked, progress, admitted=True, seen=seen)
+        # A delivery marker only. The original admission is already burned.
+        self._camera_handoff = ticket
         return raw
 
     @checked

@@ -230,6 +230,9 @@ class ImportSession:
     def camera_begin(self, archive, rev, fp, head, kind, cancelled):
         return self._camera.begin(self, archive, rev, fp, head, kind, cancelled)
 
+    def camera_scan(self, ticket, cancelled, progress):
+        return self._camera.scan(self, ticket, cancelled, progress)
+
     def camera_observe(self, ticket, keys, deliver, cancelled, progress):
         return self._camera.observe(self, ticket, keys, deliver, cancelled, progress)
 

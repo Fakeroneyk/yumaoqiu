@@ -7,6 +7,7 @@ from rl_library import LibraryError, argument, valid_id
 
 
 _LIFETIME = 120
+_SCAN_LIMIT = 21600  # Same maximum as a source decode, separately from preparation.
 
 
 class _Request:
@@ -98,7 +99,7 @@ class CameraSession:
             self._active = req
             return req
 
-    def _run(self, session, req, cancelled, operation, *, opening=False, observing=False):
+    def _run(self, session, req, cancelled, operation, *, opening=False, observing=False, scanning=False):
         # The last check and handoff are serialized against close, cancel and
         # rebind. Check the clock before any caller-supplied cancellation hook.
         try:
@@ -109,17 +110,25 @@ class CameraSession:
             def revoked():
                 return req.stopped(session, cancelled)
 
+            if scanning:
+                # The initial ticket must still be valid at the start. No restart
+                # or second scan is allowed on a returned result.
+                req.end = req.last + _SCAN_LIMIT
             result = operation(revoked)
             # Hold the archive revision across the final connection check.
             # No caller code runs after the writer and revision are checked.
-            ticket = result if opening else req.intent if observing else None
-            with req.archive._camera_delivery(req.revision, ticket, revoked), self._lock:
+            continuing = opening or observing or scanning
+            ticket = result if opening else req.intent
+            delivery = req.archive._camera_delivery(req.revision, ticket, revoked, prepared=not continuing)
+            with delivery, self._lock:
                 if req.revoked.is_set() or session.closed or req.archive is not session.archive:
                     raise LibraryError("DENIED", "cancelled")
                 if opening:
                     req.intent = result
                     result = req.ticket
-                if opening or observing:
+                if scanning:
+                    req.end = req.last + _LIFETIME
+                if continuing:
                     self._pending = req
                 self._active = None
                 req.finished.set()
@@ -134,6 +143,11 @@ class CameraSession:
         req = self._claim(session, opening=True, rev=rev)
         return self._run(session, req, cancelled, lambda stop: req.archive.camera_admit(
             archive, rev, fp, head, kind, stop), opening=True)
+
+    def scan(self, session, ticket, cancelled, progress):
+        req = self._claim(session, ticket, opening=False)
+        return self._run(session, req, cancelled, lambda stop: req.archive.camera_scan(
+            req.intent, stop, progress), scanning=True)
 
     def observe(self, session, ticket, keys, deliver, cancelled, progress):
         req = self._claim(session, ticket, opening=False)

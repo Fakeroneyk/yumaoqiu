@@ -19,7 +19,7 @@ for name in ("rl_timeline", "rl_session", "rl_audio", "rl_clip", "rl_preview"):
 # Independent expectations. A missing component must fail even when the
 # build and test inventories are generated from the same reduced source tree.
 for package, modules in (
-    ("rl_camera", ("__init__", "calibration", "intervals", "plane")),
+    ("rl_camera", ("__init__", "calibration", "intervals", "plane", "detector", "photometry", "similarity")),
     ("rl_camera_history", ("__init__", "changes", "codec", "journal", "legacy", "review")),
     ("rl_camera_store", ("__init__", "axis", "detached")),
 ):
@@ -42,6 +42,7 @@ REQUIRED = ["components/" + f for f in MEDIA] + [
 
 class BundleInputs(unittest.TestCase):
     def test_samples_in_build_and_test_inventory(self):
+        self.assertIn("rl_timeline/sequential.py", MEDIA)
         actual = assemble.source_snapshot()
         self.assertEqual(actual, test_m0.sources())
         self.assertCountEqual(REQUIRED, [p.relative_to(ROOT).as_posix() for p in required_sample(ROOT)])
