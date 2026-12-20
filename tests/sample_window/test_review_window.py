@@ -117,6 +117,23 @@ def verify_live(mode, live):
         assert 0 < shot["responseMs"] <= shot["confirmedMs"] and 0 < shot["sampleMs"] <= shot["confirmedMs"]
 
 
+def verify_dialog_steps(mode, text):
+    """Require a foreground owner and one ready, active prompt per decision."""
+    expected = ["foreground foreground-confirmed"]
+    for decision in DIALOGS[mode]:
+        stage = "dialog-" + decision.split(":")[0]
+        expected.extend([stage + " prompt-shown", stage + " prompt-active", stage + " decision " + decision])
+    observed = []
+    for line in text.splitlines():
+        stamp, event = line.split(" ", 1)
+        assert re.fullmatch(r"[0-9]+", stamp)
+        if event == "exit prompt-active":
+            continue
+        if any(token in event.split() for token in ("foreground-confirmed", "prompt-shown", "prompt-active", "decision")):
+            observed.append(event)
+    assert observed == expected
+
+
 def history(writer, fp, revision):
     """Independent expected origins, including the withdrawn court and inherited shake."""
     expected = []
@@ -282,6 +299,7 @@ def exercise(base, bundle, meta, report, deadline):
         else:
             row["live"] = decode_reply(proc.stdout)
             verify_live(mode, row["live"])
+            verify_dialog_steps(mode, steps.read_text(encoding="ascii"))
         if mode == "save":
             expected.update(additions)
         if mode in ("lookup", "restore"):

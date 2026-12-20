@@ -133,6 +133,18 @@ internal static partial class PlaybackWindow
             Check(prompt.Modal && prompt.Owner == owner);
             if (Form.ActiveForm == prompt)
             {
+                // ActiveForm can be set before the posted Shown callback. Wait
+                // for the real dialog to arm itself before sending any keys.
+                if (name == "QualityDialog")
+                {
+                    var shown = (Stopwatch)prompt.GetType().GetField("shown",Private).GetValue(prompt);
+                    if (!shown.IsRunning)
+                    {
+                        TraceReview("waiting-shown");
+                        continue;
+                    }
+                    TraceReview("prompt-shown");
+                }
                 Pulse();
                 TraceReview("prompt-active");
                 return prompt;

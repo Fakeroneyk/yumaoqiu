@@ -169,7 +169,9 @@ def main():
                            [*ISOLATED,'-W','error','tests/sample_window/sound.py',mode],{}))
         checks.append(('playback-transfer', [*ISOLATED,'-W','error','tests/sample_window/transfer.py'],{}))
         checks.append(('quality-window', [*ISOLATED,'-W','error','tests/sample_window/quality.py'],{}))
-        checks.append(('quality-review-window', [*ISOLATED,'-W','error','tests/sample_window/test_review_window.py'],{}))
+        # Run the foreground-only confirmation while the interactive run starts,
+        # before the other test windows have opened and closed.
+        checks.insert(0, ('quality-review-window', [*ISOLATED,'-W','error','tests/sample_window/test_review_window.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:
