@@ -27,14 +27,17 @@ def _receipt(archive, rev, digest):
     return _encode({"archive": archive, "rev": rev, "sha256": digest})
 
 
-def _initialize(root):
+def _initialize(root, *, create_camera=False):
     # Publish the complete directory in one same-volume Windows rename.
     # A crash before publication leaves only unreferenced bootstrap files.
     stage = root.with_name(f".archive-{uuid4().hex}.new")
     files.native(stage).mkdir()
     with files.pin(stage):
         archive = uuid4().hex
-        manifest = _encode({"archive": archive, "format": 1, "features": ["recordingLabels", "recordingQuality"]})
+        features = ["recordingLabels", "recordingQuality"]
+        if create_camera:
+            features.append("cameraHistory")
+        manifest = _encode({"archive": archive, "format": 1, "features": features})
         _write_new(stage / "manifest.json", manifest)
         _write_new(stage / "writer.lock", b"\x00")
         state = {"archive": archive, "format": 1, "rev": 0, "parent": _digest(manifest),
@@ -91,6 +94,11 @@ def _check_revision(envelope, archive, rev, parent, catalog, previous_count, ver
     _require(_digest(_encode(state)) == envelope["sha256"] and state["parent"] == parent)
     _require(type(state["rev"]) is int and state["rev"] == rev and state["archive"] == archive)
     _require(type(state["format"]) is int)
+    if state["format"] == 5:
+        import rl_camera_archive as camera
+        _require(rev > 0 and previous_count == len(catalog.rows))
+        camera.apply(catalog, state, protect)
+        return len(catalog.rows)
     if state["format"] in (2, 3, 4):
         _require(rev > 0 and previous_count == len(catalog.rows))
         if state["format"] == 4:
@@ -113,7 +121,10 @@ def _check_revision(envelope, archive, rev, parent, catalog, previous_count, ver
 
 
 class Archive:
-    def __init__(self):
+    def __init__(self, *, create_camera=False):
+        argument(type(create_camera) is bool)
+        self._create_camera = create_camera
+        self._camera_busy = False
         self._pins = ExitStack()
         self._root = Path.cwd() / "archive"
         self._writer = None
@@ -138,7 +149,7 @@ class Archive:
             try:
                 files.native(root).lstat()
             except FileNotFoundError:
-                _initialize(root)
+                _initialize(root, create_camera=self._create_camera)
             pins.enter_context(files.pin(root))
             for kind in ("commits", "receipts"):
                 pins.enter_context(files.pin(root / kind))
@@ -171,7 +182,8 @@ class Archive:
             protect(root / "videos", directory=True)
         meta, parent = _read_json(protect(root / "manifest.json"))
         declared = meta.keys() == {"archive", "format", "features"}
-        reviews = declared and meta["features"] == ["recordingLabels", "recordingQuality"]
+        cameras = declared and meta["features"] == ["recordingLabels", "recordingQuality", "cameraHistory"]
+        reviews = cameras or (declared and meta["features"] == ["recordingLabels", "recordingQuality"])
         editable = reviews or (declared and meta["features"] == ["recordingLabels"])
         _require(editable or meta.keys() == {"archive", "format"})
         _require(type(meta["format"]) is int and meta["format"] == 1)
@@ -189,6 +201,8 @@ class Archive:
             old_rev, _ = self._last
             _require(len(commits) > old_rev)
         catalog = Catalog(root, editable_labels=editable, editable_quality=reviews)
+        if cameras:
+            catalog.cameras = {}
         count = 0
         for rev, name in enumerate(commits):
             if inspection_cancelled is not None:
@@ -204,6 +218,9 @@ class Archive:
                 _require(files.read(protect(target), len(receipt)) == receipt)
             elif self._writer:
                 # Only a fully validated final commit with a missing receipt is repairable.
+                if catalog.cameras:
+                    import rl_camera_archive as camera
+                    camera.verify_all(catalog)
                 temp = target.with_name(f".{uuid4().hex}.tmp")
                 _write_new(temp, receipt)
                 with publishing(temp, target, receipt):
@@ -298,6 +315,78 @@ class Archive:
         return self._commit(archive, rev, op, quality.request_hash(archive, body), body,
                             lambda: False, kind=4)
 
+    @contextmanager
+    def _camera_snapshot(self, archive, *, writer=False):
+        argument(valid_id(archive))
+        if writer and self._camera_busy:
+            raise LibraryError("BUSY", "busy")
+        if writer:
+            self._camera_busy = True
+        try:
+            with ExitStack() as pins:
+                rev, info, catalog = self._replay(pins, require_receipts=True)
+                if (archive != info["archive"] or catalog.cameras is None
+                        or (writer and info["readOnly"])):
+                    raise LibraryError("DENIED", "denied")
+                _require(info["recordings"] == len(catalog.rows))
+                yield rev, catalog
+        finally:
+            if writer:
+                self._camera_busy = False
+
+    @checked
+    def camera_history(self, archive, rev, fingerprint, cancelled=lambda: False):
+        """Read historical notes and references only. Does not grant access to media."""
+        import rl_camera_archive as camera
+        argument(type(rev) is int and 0 <= rev < 10**12 and callable(cancelled))
+        with self._camera_snapshot(archive) as (current, catalog):
+            if current != rev:
+                raise LibraryError("STALE", "stale")
+            return camera.history(catalog, fingerprint, cancelled)
+
+    @checked
+    def camera_find(self, archive, op, fingerprint, raw):
+        """Receipt recovery never requires a connected source or initiates a save."""
+        import rl_camera_archive as camera
+        request_hash = camera.request(archive, fingerprint, raw)
+        with self._camera_snapshot(archive) as (_, catalog):
+            hit = catalog.find(op, request_hash, camera=True)
+            if hit:
+                camera.history(catalog, fingerprint, lambda: False)
+            return hit
+
+    @checked
+    def camera_prepare(self, archive, rev, op, fingerprint, change, cancelled, progress):
+        """Trusted core only. The canonical bytes are tied to a live registered source."""
+        import rl_camera_archive as camera
+        argument(type(rev) is int and 0 <= rev < 10**12 and valid_id(op) and valid_hash(fingerprint)
+                 and callable(cancelled) and callable(progress))
+        with self._camera_snapshot(archive, writer=True) as (current, catalog):
+            if current != rev:
+                raise LibraryError("STALE", "stale")
+            raw = camera.prepare(catalog, archive, rev, op, fingerprint, change, cancelled, progress)
+            _require(not self._closed)
+            return raw
+
+    @checked
+    def camera_save(self, archive, rev, op, fingerprint, raw, cancelled, progress):
+        """Verify against a fresh pinned source and publish exactly one global revision."""
+        import rl_camera_archive as camera
+        argument(valid_id(op) and type(rev) is int and 0 <= rev < 10**12
+                 and callable(cancelled) and callable(progress))
+        request_hash = camera.request(archive, fingerprint, raw)
+        with self._camera_snapshot(archive, writer=True) as (current, catalog):
+            hit = catalog.find(op, request_hash, camera=True)
+            if hit is not None:
+                if hit[0] != rev + 1:
+                    raise LibraryError("CONFLICT", "conflict")
+                camera.history(catalog, fingerprint, cancelled)
+                return hit
+            if current != rev:
+                raise LibraryError("STALE", "stale")
+            return self._commit(archive, rev, op, request_hash, (fingerprint, raw, progress),
+                                cancelled, kind=5, camera_catalog=catalog)
+
     def _reference(self, archive, rev, fingerprint):
         argument(valid_hash(fingerprint) and type(rev) is int and 0 <= rev < 10**12)
         current, catalog = self._current(archive)
@@ -361,12 +450,19 @@ class Archive:
     def library_commit(self, archive, rev, op, request_hash, item, cancelled):
         return self._commit(archive, rev, op, request_hash, item, cancelled, kind=2)
 
-    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, kind, target=None):
+    def _commit(self, archive, rev, op, request_hash, item, cancelled, *, kind, target=None,
+                camera_catalog=None):
         argument(type(rev) is int and 0 <= rev < 10 ** 12 and callable(cancelled))
-        current, catalog = self._current(archive)
+        if kind == 5:
+            _require(self._camera_busy and camera_catalog is not None)
+            current, catalog = rev, camera_catalog
+        else:
+            if self._camera_busy:
+                raise LibraryError("BUSY", "busy")
+            current, catalog = self._current(archive)
         if not self._writer:
             raise LibraryError("DENIED", "denied")
-        hit = catalog.find(op, request_hash)
+        hit = catalog.find(op, request_hash, camera=kind == 5)
         if hit is not None:
             if kind == 4 and hit[1].get("state") != "saved":
                 raise LibraryError("CONFLICT", "conflict")
@@ -385,7 +481,10 @@ class Archive:
         state = dict(archive=archive, rev=next_rev, format=kind, parent=self._last[1],
                      operation=op, request=request_hash)
         with ExitStack() as pins:
-            if kind == 4:
+            if kind == 5:
+                import rl_camera_archive as camera
+                result, source_check = camera.stage(catalog, pins, state, item, cancelled)
+            elif kind == 4:
                 result = catalog.prepare_quality(pins, state, item)
             elif kind == 3:
                 result = catalog.prepare_annotation(pins, state, item)
@@ -410,5 +509,12 @@ class Archive:
                     if target is not None:
                         check_destination(pins, self._root.parent, state, item)
                     check_cancel(cancelled)
+                    if kind == 5:
+                        _require(not self._closed and self._writer and self._camera_busy)
+                        source_check()
+                        # Directory and identity rechecks can take time. A stop
+                        # or lease release during them still precedes publication.
+                        check_cancel(cancelled)
+                        _require(not self._closed and self._writer and self._camera_busy)
                 self._last = next_rev, digest
             return next_rev, result

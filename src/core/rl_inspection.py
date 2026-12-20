@@ -78,17 +78,21 @@ class _Frames:
         return row
 
 
-def _details(output, meta, fingerprint):
+def _details(output, meta, fingerprint, *, camera=False):
     frames = _Frames(output, meta)
     timeline = reader._timeline(frames, meta, fingerprint)
     millis = int(timeline.duration * 1000)  # Exact positive Fraction, truncated only for display.
     media._require(0 <= millis <= ingest._SAFE)
+    if camera:
+        if frames.rotation not in ("0", "90", "180", "270"):
+            raise IngestError("DENIED", "denied")
+        return timeline, int(frames.rotation)
     return dict(codec=meta["codec_name"], width=meta["width"], height=meta["height"],
                 rotation=frames.rotation, frames=len(timeline), stream=timeline.stream,
                 durationMs=millis)
 
 
-def describe(source, fingerprint, cancelled, progress):
+def describe(source, fingerprint, cancelled, progress, *, camera=False):
     """The owner keeps the read lock and directories pinned through its revision recheck."""
     if not callable(cancelled) or not callable(progress):
         raise IngestError("DENIED", "denied")
@@ -109,7 +113,7 @@ def describe(source, fingerprint, cancelled, progress):
         try:
             meta = media._run("ffprobe.exe", _PROBE, source, media._probe, cancelled)
             result = media._run("ffprobe.exe", _SCAN, source,
-                                lambda out: _details(out, meta, fingerprint), cancelled)
+                                lambda out: _details(out, meta, fingerprint, camera=camera), cancelled)
         except (ValueError, TypeError, KeyError, OverflowError):
             raise IngestError("INVALID", "format") from None
         except RuntimeError:

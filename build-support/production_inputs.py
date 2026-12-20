@@ -6,6 +6,9 @@ PACKAGES = {
     "rl_audio": ("window",),
     "rl_preview": ("mapping",),
     "rl_clip": ("preview", "sound", "writer"),
+    "rl_camera": ("calibration", "intervals", "plane"),
+    "rl_camera_history": ("changes", "codec", "journal", "legacy", "review"),
+    "rl_camera_store": ("axis", "detached"),
 }
 
 
@@ -19,6 +22,7 @@ def required_media(root):
 
 def required_sample(root):
     return [*required_media(root), root / "src/core/rl_sample_job.py", root / "src/core/rl_quality.py",
+            root / "src/core/rl_camera_archive.py",
             *(root / "src/desktop" / name for name in
               ("SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
                "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs",

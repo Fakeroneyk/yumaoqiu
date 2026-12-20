@@ -1,0 +1,223 @@
+"""Camera deltas in the archive's single operation space. No renderer or path grants."""
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+import errno
+import json
+import os
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+import rl_files as files
+from rl_library import (LIMIT, LibraryError, argument, check_cancel, digest, encode, require,
+                        valid_id, valid_hash, _existing, _folder, _store, publishing)
+import rl_sources
+from rl_media import IngestError
+
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "components"))
+from rl_camera.intervals import Cancelled
+from rl_camera_history.journal import Access, Head, Journal
+from rl_camera_store import axis, detached
+
+
+@dataclass
+class Branch:
+    scope: axis.Scope
+    ref: axis.Reference
+    path: Path
+    head: Head
+    events: list = field(default_factory=list)
+
+
+def request(archive, fp, raw):
+    argument(valid_id(archive) and valid_hash(fp) and type(raw) is bytes and 0 < len(raw) <= LIMIT)
+    return _request(archive, fp, digest(raw))
+
+
+def _request(archive, fp, event):
+    return digest(encode(dict(command="camera.save", archive=archive, fingerprint=fp, event=event)))
+
+
+def _result(state):
+    return dict(state="camera", fingerprint=state["fingerprint"], version=state["rev"],
+                event=state["event"])
+
+
+def _check_operation(state, raw, head):
+    row = json.loads(raw)
+    require(type(row) is dict and raw == encode(row)
+            and row.keys() == {"archive", "axis", "format", "operation", "base", "previous", "parent", "change"}
+            and row["format"] == "camera-review-1" and row["archive"] == state["archive"]
+            and row["operation"] == state["operation"] and row["axis"] == state["axis"]
+            and type(row["base"]) is int and row["base"] == state["rev"] - 1
+            and type(row["previous"]) is int and row["previous"] == head.revision
+            and row["parent"] == head.seal and type(row["change"]) is dict)
+
+
+def apply(catalog, state, protect):
+    """Verify the global and per-source chains. Defer bulk axis load until use or repair."""
+    require(catalog.cameras is not None and state.keys() == {
+        "archive", "format", "rev", "parent", "operation", "request", "fingerprint", "stream",
+        "rotation", "axis", "index", "size", "previous", "prior", "event"})
+    op, fp, event = state["operation"], state["fingerprint"], state["event"]
+    require(valid_id(op) and op not in catalog.operations and valid_hash(fp) and fp in catalog.rows
+            and valid_hash(event) and state["request"] == _request(state["archive"], fp, event)
+            and type(state["stream"]) is int and 0 <= state["stream"] < 32
+            and type(state["rotation"]) is int and state["rotation"] in (0, 90, 180, 270)
+            and valid_hash(state["axis"]) and type(state["previous"]) is int)
+    scope = axis.Scope(state["archive"], fp, state["stream"], state["rotation"], state["axis"])
+    ref = axis.Reference(state["size"], state["index"])
+    axis._check_reference(ref)
+    root = protect(catalog.root/"videos", directory=True)
+    video = protect(root/fp, directory=True)
+    folder = protect(video/"camera", directory=True)
+    path = protect(folder/(ref.sha256+".axis"))
+    require(files.native(path).stat().st_size == ref.size)
+    branch = catalog.cameras.get(fp)
+    if branch is None:
+        branch = Branch(scope, ref, path, Head(0, scope.seal))
+        catalog.cameras[fp] = branch
+    require(scope == branch.scope and ref == branch.ref
+            and Head(state["previous"], state["prior"]) == branch.head)
+    location = protect(folder/(event+".json"))
+    raw = files.read(location, LIMIT)
+    require(digest(raw) == event)
+    _check_operation(state, raw, branch.head)
+    branch.events.append((location, event))
+    branch.head = Head(state["rev"], event)
+    catalog.operations[op] = (state["request"], state["rev"], _result(state))
+
+
+def _page(catalog, archive):
+    def read(identity, body):
+        require(identity == archive)
+        return catalog.quality.page(body, catalog.editable_quality)
+    return read
+
+
+def _records(branch, cancelled):
+    for path, expected in branch.events:
+        check_cancel(cancelled)
+        value = files.read(path, LIMIT)
+        require(digest(value) == expected)
+        yield value
+
+
+def _index(branch, cancelled):
+    return axis.read_object(branch.ref, lambda n: files.read(branch.path, n), cancelled=cancelled)
+
+
+def history(catalog, fp, cancelled):
+    """Only while archive._history still pins this snapshot's files and directories."""
+    argument(valid_hash(fp) and callable(cancelled))
+    if catalog.cameras is None:
+        raise LibraryError("DENIED", "denied")
+    catalog.recording(fp)
+    check_cancel(cancelled)
+    branch = catalog.cameras.get(fp)
+    if branch is None:
+        return None
+    try:
+        return detached.read_history(branch.scope, branch.ref, _index(branch, cancelled),
+                                     tuple(_records(branch, cancelled)), branch.head,
+                                     read_page=_page(catalog, branch.scope.archive), cancelled=cancelled)
+    except Cancelled:
+        raise LibraryError("DENIED", "cancelled") from None
+
+
+def verify_all(catalog):
+    if catalog.cameras:
+        for fp in catalog.cameras:
+            history(catalog, fp, lambda: False)
+
+
+@contextmanager
+def _source(catalog, archive, fp, cancelled, progress):
+    """Keep exactly this committed origin (or managed file) through the last writer check."""
+    op, request_hash, row = catalog.recording(fp)
+    try:
+        with rl_sources._reading(catalog.root.parent, archive, op, request_hash, row, cancelled,
+                                 progress, inspect=True, camera=True) as live:
+            yield live
+    except IngestError as exc:
+        raise LibraryError(exc.code, exc.hint) from None
+    except Cancelled:
+        raise LibraryError("DENIED", "cancelled") from None
+
+
+def _writer(catalog, archive, rev, fp, video, rotation, cancelled):
+    # Both the established object and the freshly observed timeline are mandatory.
+    branch = catalog.cameras.get(fp)
+    read = _page(catalog, archive)
+    scope, ref, body = axis.pack(video, archive, rotation, cancelled=cancelled)
+    if branch is None:
+        book = Journal(video, archive, rotation)
+    else:
+        require(scope == branch.scope and ref == branch.ref)
+        require(_index(branch, cancelled) == body)
+        book = Journal.replay(video, archive, rotation, tuple(_records(branch, cancelled)), branch.head,
+                              read_page=read, cancelled=cancelled)
+    return book, Access(archive, rev, book.head, video, rotation, True), read, (scope, ref, body)
+
+def prepare(catalog, archive, rev, op, fp, change, cancelled, progress):
+    if catalog.cameras is None:
+        raise LibraryError("DENIED", "denied")
+    if op in catalog.operations:
+        raise LibraryError("CONFLICT", "conflict")
+    with _source(catalog, archive, fp, cancelled, progress) as (video, rotation, recheck):
+        book, status, _, _ = _writer(catalog, archive, rev, fp, video, rotation, cancelled)
+        try:
+            raw = book.prepare(op, change, status)
+        except (TypeError, ValueError, AttributeError, OverflowError, RecursionError):
+            raise LibraryError("INVALID", "invalid") from None
+        argument(len(raw) <= LIMIT)
+        check_cancel(cancelled)
+        recheck()
+        check_cancel(cancelled)
+        return raw
+
+
+def _store_axis(pins, target, body, cancelled):
+    # Binary index size is bounded independently of the normal JSON object budget.
+    if not _existing(target):
+        temp = target.with_name(f".{uuid4().hex}.tmp")
+        with files.native(temp).open("xb") as output:
+            for i in range(0, len(body), 2**20):
+                check_cancel(cancelled)
+                chunk = memoryview(body)[i:i+2**20]
+                if output.write(chunk) != len(chunk):
+                    raise OSError(errno.EIO, "short index write")
+            output.flush()
+            os.fsync(output.fileno())
+        with publishing(temp, target, body):
+            check_cancel(cancelled)
+    held = pins.enter_context(files._file(target))
+    if held.read(len(body)+1) != body:
+        raise LibraryError("CONFLICT", "conflict")
+
+
+def stage(catalog, pins, state, item, cancelled):
+    """Validate the entire proposed branch before publishing any of its objects."""
+    fp, raw, progress = item
+    archive, op, base = state["archive"], state["operation"], state["rev"] - 1
+    video, rotation, recheck = pins.enter_context(_source(catalog, archive, fp, cancelled, progress))
+    book, status, read, packed = _writer(catalog, archive, base, fp, video, rotation, cancelled)
+    scope, ref, body = packed
+    state.update(fingerprint=fp, stream=video.stream, rotation=rotation, axis=scope.seal,
+                 index=ref.sha256, size=ref.size, previous=book.head.revision,
+                 prior=book.head.seal, event=digest(raw))
+    try:
+        _check_operation(state, raw, book.head)
+        receipt = book.commit(raw, lambda: status, read_page=read, cancelled=cancelled)
+        require(receipt == Head(state["rev"], state["event"]))
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        raise LibraryError("INVALID", "invalid") from None
+    require(book.find(raw) == receipt)
+    check_cancel(cancelled)
+    recheck()
+    folder = _folder(pins, catalog.root, "videos", fp, "camera")
+    _store_axis(pins, folder/(ref.sha256+".axis"), body, cancelled)
+    check_cancel(cancelled)
+    _store(pins, folder/(state["event"]+".json"), raw)
+    return _result(state), recheck

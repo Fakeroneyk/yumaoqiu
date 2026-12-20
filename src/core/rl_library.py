@@ -305,6 +305,7 @@ class Catalog:
         self.labels = labels.Labels()
         self.editable_quality = editable_quality
         self.quality = quality.History()
+        self.cameras = None
 
     def apply(self, state, verify_copy, protect):
         require(state.keys() == {"archive", "format", "rev", "parent", "operation",
@@ -422,11 +423,11 @@ class Catalog:
         _store(stack, target / (state["quality"] + ".json"), data)
         return result
 
-    def find(self, op, request_hash):
+    def find(self, op, request_hash, *, camera=False):
         argument(valid_id(op) and valid_hash(request_hash))
         if op in self.operations:
             request, rev, result = self.operations[op]
-            if request != request_hash:
+            if request != request_hash or (result.get("state") == "camera") != camera:
                 raise LibraryError("CONFLICT", "conflict")
             return rev, result
         return None

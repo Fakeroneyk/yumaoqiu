@@ -108,7 +108,7 @@ def _managed(stack, work, row):
 
 
 @contextmanager
-def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect):
+def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspect, camera=False):
     argument(isinstance(work, Path) and work == Path.cwd() and valid_id(archive) and valid_id(op)
              and valid_hash(request_hash) and _metadata(row) and (inspect or row["mode"] == "reference")
              and callable(cancelled) and callable(progress))
@@ -127,7 +127,10 @@ def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspe
         if inspect:
             from rl_inspection import describe
             # describe owns the full digest and probes this same borrowed file.
-            result = describe(source, row["fingerprint"], cancelled, progress)
+            if camera:
+                result = describe(source, row["fingerprint"], cancelled, progress, camera=True)
+            else:
+                result = describe(source, row["fingerprint"], cancelled, progress)
         else:
             if ingest._digest(source, size, cancelled, progress, "hash") != row["fingerprint"]:
                 raise LibraryError("CONFLICT", "changed")
@@ -137,15 +140,26 @@ def _reading(work, archive, op, request_hash, row, cancelled, progress, *, inspe
             check_mapping()
         check_source()
         ingest._stop(cancelled)
-        yield result
-        if check_mapping is not None:
-            _location(locks, work, archive, op, row["fingerprint"])
-            ingest._parents(path, locks)
-            check_mapping()
+
+        def recheck():
+            # Ancestors and both source handles remain pinned by the outer lease.
+            with ExitStack() as fresh:
+                if check_mapping is not None:
+                    _location(fresh, work, archive, op, row["fingerprint"])
+                    ingest._parents(path, fresh)
+                    check_mapping()
+                else:
+                    _managed(fresh, work, row)
+                check_source()
+
+        if camera:
+            # The caller checks at the publication point. Do not convert an
+            # already committed revision to cancellation when releasing locks.
+            yield (*result, recheck)
         else:
-            _managed(locks, work, row)
-        check_source()
-        ingest._stop(cancelled)
+            yield result
+            recheck()
+            ingest._stop(cancelled)
 
 
 def verified(work, archive, op, request_hash, row, cancelled, progress):
