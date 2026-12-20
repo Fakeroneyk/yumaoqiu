@@ -50,6 +50,7 @@ internal sealed partial class StudioWindow : Form
     BrowserSlot slot;
     PrivacySession privacy;
     ImportController imports;
+    CameraController camera;
     long nextPrivacyCheck, refreshDeadline;
     bool archiveAvailable, refreshQueued;
     StatusReply previous;
@@ -105,7 +106,8 @@ internal sealed partial class StudioWindow : Form
             if (ended) return;
             if (Expired()) Finish("TIMEOUT");
             else if (client != null && !client.IsRunning) Finish("CORE");
-            else if (refreshQueued && review == null && playback == null && requestDeadline == 0 && imports != null && !imports.Busy)
+            else if (refreshQueued && review == null && playback == null && requestDeadline == 0 && imports != null && !imports.Busy &&
+                     (camera == null || !camera.Pending))
             {
                 refreshQueued = false;
                 RefreshArchive();
@@ -236,6 +238,8 @@ internal sealed partial class StudioWindow : Form
             json => view.CoreWebView2.PostWebMessageAsJson(json),
             waiting => requestDeadline = waiting ? elapsed.ElapsedMilliseconds + 15000 : 0,
             () => Finish("CHANNEL"), client.History);
+        camera = new CameraController(client, imports, () => Trusted() && archiveAvailable,
+            json => view.CoreWebView2.PostWebMessageAsJson(json), () => Finish("CHANNEL"));
         InspectPending();
         imports.Open(previous);
     }
@@ -248,6 +252,18 @@ internal sealed partial class StudioWindow : Form
         catch (ArgumentException) { return; }
         var browser = view.CoreWebView2;
         if (Expired()) { Finish("TIMEOUT"); return; }
+        var lookup = CameraAction.Parse(message);
+        if (lookup != null)
+        {
+            if (camera != null && e.Source == DesktopProtocol.Origin && Trusted())
+                camera.Handle(lookup, refreshQueued || playback != null || review != null || requestDeadline != 0);
+            return;
+        }
+        // The camera dialog owns this connection until its worker has drained.
+        // Privacy and explicit archive refresh remain reachable during a read.
+        if (camera != null && camera.Open && message != "archive.status" &&
+            message != "privacy.inspect" && message != "privacy.set:on" && message != "privacy.set:off")
+            return;
         var quality = QualityAction.Parse(message);
         if (quality != null)
         {
@@ -307,13 +323,15 @@ internal sealed partial class StudioWindow : Form
         {
             if (ready && privacy != null)
             {
-                if ((review != null || requestDeadline != 0 || (imports != null && imports.Listing)) &&
+                if ((review != null || requestDeadline != 0 || (imports != null && imports.Listing) ||
+                     (camera != null && camera.Pending)) &&
                     message == "privacy.set:off") privacy.Poll(true);
                 else privacy.Handle(message);
             }
             return;
         }
         if (review != null) CancelReview();
+        if (camera != null) camera.Dismiss();
         if (imports != null) imports.DismissHistory();
         if (playback != null)
         {
@@ -321,7 +339,7 @@ internal sealed partial class StudioWindow : Form
             afterPlayback = null;
             playback.Cancel(null);
         }
-        if (review != null || playback != null || (imports != null && imports.Busy))
+        if (review != null || playback != null || (imports != null && imports.Busy) || (camera != null && camera.Pending))
         {
             if (!refreshQueued) refreshDeadline = elapsed.ElapsedMilliseconds + 8000;
             refreshQueued = true;
@@ -386,6 +404,7 @@ internal sealed partial class StudioWindow : Form
         ended = true;
         failure = code;
         watchdog.Stop();
+        if (camera != null) camera.Dispose();
         CancelExitPrompt();
         if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
@@ -463,6 +482,7 @@ internal sealed partial class StudioWindow : Form
         }
         base.OnFormClosing(e);
         if (e.Cancel) return;
+        if (camera != null) camera.Dispose();
         CancelExitPrompt();
         if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
@@ -480,6 +500,7 @@ internal sealed partial class StudioWindow : Form
         {
             ended = true;
             watchdog.Dispose();
+            if (camera != null) camera.Dispose();
             CancelExitPrompt();
             if (playback != null) playback.Cancel(null);
             if (privacy != null) privacy.Dispose();

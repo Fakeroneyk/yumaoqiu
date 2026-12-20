@@ -358,6 +358,42 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #historyDialog .historyVersions { margin: 0 }
 }
 
+/* Read-only camera history. Keep navigation reachable when evidence is long. */
+#cameraDialog {
+  width: min(770px,calc(100vw - 24px)); overflow-wrap: anywhere;
+  max-height: calc(100vh - 24px); overflow: hidden;
+}
+#cameraDialog .panel-head, #cameraDialog .panel-actions { flex: none; flex-wrap: wrap; padding: 13px 22px; gap: 8px }
+#cameraDialog .panel-body { min-height: 0; padding: 0 22px 16px; scrollbar-gutter: stable }
+#cameraDialog button { margin: 0; padding: 7px 12px; font-size: 13px }
+#cameraDialog button:focus-visible { outline-offset: 2px }
+#cameraDialog #cameraClose { margin-left: auto }
+#cameraDialog .panel-actions { border-top: 1px solid var(--line); justify-content: flex-end }
+#cameraDialog .panel-actions:not(:has(button:not([hidden]))) { display: none }
+#cameraDialog #cameraReturn { margin-right: auto }
+.camera-read { padding: 1px 8px; color: var(--green); background: #e8f5ed; font-size: 13px; border-radius: 6px }
+.camera-line, .camera-children, #cameraViews { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; margin-top: 8px }
+#cameraDialog [role=status] { justify-content: space-between; margin-top: 12px }
+#cameraDialog p { max-width: none; font-size: 13px; margin-top: 5px }
+#cameraDialog #cameraScope { margin-top: 10px }
+#cameraSummary { border-left: 3px solid #86c8b5; padding-left: 12px; margin: 12px 0; color: var(--ink); font-size: 14px }
+#cameraViews button[aria-pressed=true] { color: white; background: var(--green); border-color: var(--green) }
+#cameraStatus { color: var(--green); font-size: 15px }
+#cameraStatus[data-error=true] { color: #914114 }
+#cameraRange { color: var(--muted); font-size: 13px }
+#cameraRows { margin: 0; list-style: none; padding: 0 }
+#cameraRows li { border-top: 1px solid var(--line); margin-top: 12px; padding: 12px 0 2px }
+#cameraRows h3 { margin: 0; font-weight: 600 }
+#cameraRows p.camera-detail { color: var(--ink); font-size: 14px }
+#cameraRows .camera-children button { padding-block: 5px }
+@media (max-width: 560px), (max-height: 480px) {
+  #cameraDialog .panel-head, #cameraDialog .panel-actions { padding: 9px 12px; gap: 6px }
+  #cameraDialog .panel-body { padding: 0 12px 12px }
+  #cameraDialog button { padding: 6px 8px }
+  #cameraDialog h2 { font-size: 19px }
+  #cameraDialog .source-card { padding: 9px }
+}
+
 /* Source verification and read-only video inspection */
 #catalog:has(.sourceButton) :is(.columns,#recordings li) {
   grid-template-columns: minmax(0,1fr) minmax(82px,12%) minmax(85px,11%) minmax(50px,8%) 332px;

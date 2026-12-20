@@ -76,7 +76,8 @@
     // untyped archive envelope may settle that request.
     if (data && typeof data === 'object' && Object.hasOwn(data,'type')) {
       if (ready) {
-        if (['library','import','catalog','history','source','sample','quality','qualityReturn'].includes(data.type))
+        if (['library','import','catalog','history','source','sample','quality','qualityReturn'].includes(data.type)
+            || data.type === 'camera' || data.type === 'cameraGrant')
           imports.receive(data)
         else privacy.receive(data)
       }
@@ -2044,6 +2045,478 @@
       return {open,reset,receive}
     }
 
+    // Quality history and camera history use different clocks, grants and actions.
+    // A camera view never authorizes editing, opening media, or using a calibration.
+    function cameraTools(nextSequence, invalidate) {
+      const box = get('cameraDialog')
+      const body = box.querySelector('.panel-body')
+      const status = get('cameraStatus')
+      const summary = get('cameraSummary')
+      const rows = get('cameraRows')
+      const back = get('cameraReturn')
+      const prior = get('cameraPrev')
+      const more = get('cameraNext')
+      const abort = get('cameraCancel')
+      const events = get('cameraEvents')
+      const sections = get('cameraSections')
+      const details = {scans:'扫描范围',stable:'稳定证据',risks:'原始风险',opinions:'原始意见',anchors:'标定锚点'}
+      const reasons = {
+        cut:'切镜',motion:'机位移动',lines:'场线异常',fade:'渐变过渡',occlusion:'遮挡',uncertain:'变化待核',
+        unscanned:'未扫描',unstable:'稳定性未确认',conflict:'意见冲突',dismiss:'排除切点'
+      }
+      const directions = {'baseline-a':'底线 A','baseline-b':'底线 B','sideline-a':'边线 A','sideline-b':'边线 B'}
+      const notes = {
+        busy:'档案正忙，请关闭后稍后重试。', timeout:'等待超时，请关闭并刷新录像库。若仍无响应，请重新打开羽迹。',
+        stale:'档案已有更新，请关闭并刷新录像库后重新选择。', denied:'请检查档案读取权限，关闭后重试。',
+        space:'磁盘空间不足，请腾出空间后重试。', conflict:'记录存在冲突，请关闭并刷新录像库后核对。',
+        archive:'当前无法核验历史，请关闭并刷新录像库。', missing:'所需记录不可用，请关闭并刷新录像库。',
+        invalid:'无法核验本次回复，请关闭并刷新录像库后重试。'
+      }
+      const limit = 4
+      let card = null
+      let page = null
+      let task = null
+      let timer
+
+      const number = (n,max=999999999999)=>nonnegative(n) && n<=max
+      const flag = n=>typeof n === 'boolean'
+      const integer = n=>typeof n === 'string' && n.length<=20 && /^(?:0|-?[1-9]\d*)$/.test(n)
+      const pts = n=>integer(n) && BigInt(n)>=-9223372036854775807n && BigInt(n)<=9223372036854775807n
+      const exact = (a,b)=>a===b || (a!==null && typeof a==='object' && b!==null && typeof b==='object'
+        && Array.isArray(a)===Array.isArray(b) && Object.keys(a).length===Object.keys(b).length
+        && Object.keys(a).every(k=>Object.hasOwn(b,k) && exact(a[k],b[k])))
+      function validSummary(s) {
+        if (!matches(s,['head','frames','stream','rotation','first','end','numerator','denominator',
+          'events','sections','pending','links']) || !number(s.head,previous.rev) ||
+          !number(s.frames,20000000) || !s.frames || !number(s.stream,31) ||
+          ![0,90,180,270].includes(s.rotation) || !pts(s.first) || !integer(s.end) ||
+          BigInt(s.end)>18446744073709551614n || BigInt(s.end)-BigInt(s.first)<BigInt(s.frames) ||
+          BigInt(s.first)+BigInt(s.frames-1)>9223372036854775807n ||
+          !number(s.events,s.head-1) || !s.events || !number(s.sections,s.frames) || !s.sections ||
+          !number(s.pending,s.events) || !number(s.links,s.events-s.pending) ||
+          !number(s.numerator,2147483647) || !s.numerator ||
+          !number(s.denominator,2147483647) || !s.denominator) return false
+        let a=s.numerator,b=s.denominator
+        while (b) [a,b]=[b,a%b]
+        return a===1 && (!card.summary || exact(s,card.summary))
+      }
+
+      function validRows(data) {
+        const {view,offset,total,rows:list,summary:s}=data
+        const frame = p=>pts(p) && BigInt(s.first)<=BigInt(p) && BigInt(p)<BigInt(s.end) &&
+          (s.frames!==1 || p===s.first)
+        const interval = v=>matches(v,['first','stop']) && frame(v.first) &&
+          (v.stop===null || (frame(v.stop) && BigInt(v.first)<BigInt(v.stop)))
+        const opinion = r=>interval(r.span) && (r.cut===null ? r.reason==='dismiss' :
+          frame(r.cut) && r.cut!==s.first && ['cut','motion','lines'].includes(r.reason) &&
+          BigInt(r.span.first)<=BigInt(r.cut) && BigInt(r.cut)<BigInt(r.span.stop ?? s.end))
+        const ordered = (a,allowed)=>Array.isArray(a) && a.length<=allowed.length &&
+          a.every((v,i)=>allowed.includes(v) && (!i || v>a[i-1]))
+        const seam = (a,b)=>view==='events' ? a.revision>b.revision :
+          view==='sections' ? a.stop===b.start && a.span.stop===b.span.first : a.position+1===b.position
+        const parent = card.parent
+        const origin = parent?.page.rows[parent.index]
+        const seen = new Set()
+        for (let i=0;i<list.length;i++) {
+          const r=list[i], n=offset+i
+          if (!r || typeof r!=='object') return false
+          if (view==='events') {
+            const shape = keys=>matches(r,['kind','revision',...keys])
+            const target = id=>number(id,r.revision-1) && id>=2
+            if (!number(r.revision,s.head-n) || r.revision<total-n+1 || (!n && r.revision!==s.head)) return false
+            switch (r.kind) {
+              case 'scan':
+                if (!shape(['level','pending','counts']) || !['NORMAL','FINE'].includes(r.level) ||
+                    !flag(r.pending) || !matches(r.counts,['scans','stable','risks','opinions']) ||
+                    !Object.values(r.counts).every(v=>number(v,1048576)) || !r.counts.scans || r.counts.stable) return false
+                break
+              case 'adopt': if (!shape(['scan']) || !target(r.scan)) return false; break
+              case 'adjust':
+                if (!shape(['scan','index','undone','span']) || !target(r.scan) || !number(r.index,1048575) ||
+                    !flag(r.undone) || (r.span!==null && !interval(r.span))) return false
+                break
+              case 'edit':
+                if (!shape(['span','cut','level','reason','undone']) || r.level!=='MANUAL' ||
+                    !flag(r.undone) || !opinion(r)) return false
+                break
+              case 'undo': if (!shape(['edit']) || !target(r.edit)) return false; break
+              case 'confirm': if (!shape(['span']) || !interval(r.span)) return false; break
+              case 'survey':
+                if (!shape(['span','anchors','direction','retained']) || !interval(r.span) || !flag(r.retained) ||
+                    !number(r.anchors,Math.min(1048576,s.frames)) || !r.anchors ||
+                    typeof r.direction!=='string' || !Object.hasOwn(directions,r.direction)) return false
+                break
+              case 'remove': if (!shape(['survey']) || !target(r.survey)) return false; break
+              case 'link':
+                if (!shape(['first','review','survey']) || !frame(r.first) || !target(r.review) ||
+                    (r.survey!==null && (!target(r.survey) || r.review===r.survey))) return false
+                break
+              default: return false
+            }
+          } else if (view==='sections') {
+            if (!matches(r,['start','stop','span','ticks','blocked','cuts']) || !interval(r.span) ||
+                !number(r.start,s.frames-1) || !number(r.stop,s.frames) || r.start>=r.stop ||
+                (r.start===0)!==(!n) || (r.span.first===s.first)!==(!n) ||
+                (r.span.stop===null)!==(n+1===total) || (r.stop===s.frames)!==(n+1===total) ||
+                !integer(r.ticks) || BigInt(r.ticks)!==BigInt(r.span.stop ?? s.end)-BigInt(r.span.first) ||
+                BigInt(r.ticks)<BigInt(r.stop-r.start) || !ordered(r.cuts,['cut','lines','motion']) ||
+                (!n && r.cuts.length) ||
+                !ordered(r.blocked,['conflict','fade','lines','motion','occlusion','uncertain','unscanned','unstable'])) return false
+          } else {
+            if (!origin || r.position!==n) return false
+            if (view==='anchors') {
+              if (!matches(r,['position','pts']) || !frame(r.pts) || seen.has(r.pts) ||
+                  BigInt(r.pts)<BigInt(origin.span.first) || BigInt(r.pts)>=BigInt(origin.span.stop ?? s.end)) return false
+              seen.add(r.pts)
+            } else if (view==='opinions') {
+              if (!matches(r,['position','span','level','cut','reason']) || !opinion(r) || r.level!==origin.level) return false
+            } else if (view==='risks') {
+              if (!matches(r,['position','span','reason']) || !interval(r.span) ||
+                  !['motion','fade','occlusion','lines','uncertain'].includes(r.reason)) return false
+            } else if (!matches(r,['position','span']) || !interval(r.span)) return false
+          }
+          if (i && !seam(list[i-1],r)) return false
+        }
+        if (task.op==='back' && !exact(list,parent.page.rows)) return false
+        if (task.op==='prev' && !seam(list.at(-1),page.rows[0])) return false
+        if (task.op==='next' && !seam(page.rows.at(-1),list[0])) return false
+        if (view==='anchors' && page.view==='anchors' && page.rows.some(r=>seen.has(r.pts))) return false
+        return true
+      }
+
+      function validPage(data) {
+        if (!matches(data,['type','seq','state','rev','token','view','event','offset','limit',
+            'availability','summary','total','rows']) || data.state!=='history' || data.rev!==previous.rev ||
+            data.token!==card.token || data.view!==task.view || data.event!==task.event || data.limit!==limit ||
+            data.offset!==task.offset || !number(data.total) || !Array.isArray(data.rows)) return false
+        if (data.availability!=='available') return task.op==='open' && ['empty','unsupported'].includes(data.availability) &&
+          data.summary===null && data.total===0 && data.rows.length===0
+        if (!validSummary(data.summary) || (data.offset && data.offset>=data.total) ||
+            data.rows.length!==Math.min(limit,data.total-data.offset)) return false
+        const total = task.event===null ? data.summary[task.view] : task.total
+        return data.total===total && validRows(data)
+      }
+
+      // Subtract before converting, and never round the exact PTS or the exclusive end.
+      function time(p) {
+        const s=card.summary
+        const ticks=BigInt(p ?? s.end)-BigInt(s.first)
+        const ms=ticks*BigInt(s.numerator)*1000n/BigInt(s.denominator)
+        const pad=(n,width=2)=>String(n).padStart(width,'0')
+        const value=pad(ms/3600000n)+':'+pad(ms/60000n%60n)+':'+pad(ms/1000n%60n)+'.'+pad(ms%1000n,3)
+        return value+(p===null ? '（片尾，排他末端 '+s.end+'）' : '（PTS '+p+'）')
+      }
+      const intervalText = v=>time(v.first)+' 至 '+time(v.stop)
+      function entry(r,index) {
+        const item=document.createElement('li')
+        const title=document.createElement('h3')
+        const detail=document.createElement('p')
+        detail.className='camera-detail'
+        item.append(title,detail)
+        function note(text) {
+          const node=document.createElement('p')
+          node.textContent=text
+          item.append(node)
+        }
+        function children(counts) {
+          const group=document.createElement('div')
+          group.className='camera-children'
+          const bound=page
+          for (const view of Object.keys(details)) {
+            if (!Object.hasOwn(counts,view)) continue
+            const link=document.createElement('button')
+            link.type='button'
+            link.className='secondary'
+            link.dataset.detail=view
+            link.textContent=details[view]+' · '+counts[view]
+            link.setAttribute('aria-label',link.textContent+'，修订 '+r.revision)
+            link.addEventListener('click',()=>{
+              if (page===bound && rows.contains(link)) read(view,index)
+            })
+            group.append(link)
+          }
+          item.append(group)
+        }
+        const decision=()=>reasons[r.reason]+(r.cut===null ? '，无切点' : '，切点 '+time(r.cut))
+        const undo=()=>r.undone ? '已撤销' : '未撤销'
+        if (page.view==='events') {
+          item.dataset.revision=String(r.revision)
+          const heading='修订 '+r.revision+' · '
+          switch (r.kind) {
+            case 'scan':
+              title.textContent=heading+(r.level==='NORMAL' ? '普通扫描' : '精扫')
+              detail.textContent=r.pending ? '待采用，尚未计入当前分段。' : '已采用。下列明细保留扫描时的原始顺序。'
+              children(r.counts)
+              break
+            case 'adopt':
+              title.textContent=heading+'采用扫描'
+              detail.textContent='采用扫描修订 '+r.scan+'。'
+              break
+            case 'adjust':
+              title.textContent=heading+'风险调界 · '+undo()
+              detail.textContent='扫描修订 '+r.scan+' 的第 '+(r.index+1)+' 条原始风险'
+              note(r.span ? '调整为 '+intervalText(r.span) : '排除该风险，原始风险仍可查阅。')
+              break
+            case 'edit':
+              title.textContent=heading+'人工判定 · '+undo()
+              detail.textContent=decision()
+              note('判定范围 '+intervalText(r.span))
+              break
+            case 'undo':
+              title.textContent=heading+'撤销'
+              detail.textContent='撤销人工修订 '+r.edit+'。'
+              break
+            case 'confirm':
+              title.textContent=heading+'稳定确认'
+              detail.textContent=intervalText(r.span)
+              break
+            case 'survey':
+              title.textContent=heading+'场地标定 · '+directions[r.direction]
+              detail.textContent=r.retained ? '标定已保留，使用前仍需核实。' : '标定未保留，不能据此沿用。'
+              note('当时适用范围 '+intervalText(r.span))
+              children({anchors:r.anchors})
+              break
+            case 'remove':
+              title.textContent=heading+'移除标定'
+              detail.textContent='移除标定修订 '+r.survey+'。'
+              break
+            case 'link':
+              title.textContent=heading+'核对关联'
+              detail.textContent='机位修订 '+r.revision+' 后补关联拍摄核对 '+r.review+
+                (r.survey===null ? '，未关联标定' : ' 与标定 '+r.survey)+'，原核对内容未改。'
+              note('核对起点 '+time(r.first))
+              break
+          }
+        } else if (page.view==='sections') {
+          title.textContent='区间 '+(page.offset+index+1)+' · 帧序号 ['+r.start+', '+r.stop+') · '+r.ticks+' 刻度'
+          detail.textContent=intervalText(r.span)
+          const labels = terms=>terms.map(code=>reasons[code]).join('、')
+          note('段首切点 · '+(labels(r.cuts) || '无'))
+          note('整段限制 · '+(labels(r.blocked) || '未见阻断项，仍需另核标定。'))
+        } else {
+          title.textContent=details[page.view]+' · 第 '+(r.position+1)+' 条'
+          if (page.view==='anchors') detail.textContent=time(r.pts)
+          else {
+            if (page.view==='risks') title.textContent+=' · '+reasons[r.reason]
+            if (page.view==='opinions') title.textContent+=' · '+(r.level==='NORMAL' ? '普通扫描' : '精扫')+' · '+decision()
+            detail.textContent=intervalText(r.span)
+          }
+        }
+        return item
+      }
+
+      function clear() {
+        rows.replaceChildren()
+        summary.replaceChildren()
+        get('cameraRange').textContent=''
+        summary.hidden=get('cameraViews').hidden=back.hidden=prior.hidden=more.hidden=abort.hidden=true
+        events.disabled=sections.disabled=prior.disabled=more.disabled=true
+        status.dataset.error='false'
+      }
+      function focusBody() {
+        body.scrollTop=0
+        body.focus({preventScroll:true})
+      }
+      function show(data,op) {
+        page=data
+        abort.hidden=true
+        if (!data.summary) {
+          status.textContent=data.availability==='empty' ? '本片暂无已保存的机位历史。' :
+            '此档案不支持机位历史，已有资料保持不变。'
+          focusBody()
+          return
+        }
+        const s=card.summary=data.summary
+        summary.hidden=false
+        summary.textContent='档案版本 '+data.rev+' · 本片最新修订 '+s.head+' · 待采用扫描 '+s.pending+' 次 · 核对关联 '+s.links+' 条'
+        const units=document.createElement('p')
+        units.textContent='主流序号 '+s.stream+' · 时基 '+s.numerator+'/'+s.denominator+' 秒 · 首帧 PTS '+s.first+
+          ' · 共 '+s.frames+' 帧 · 旋转 '+s.rotation+'°。时间从首帧算起，显示至毫秒。帧序号从 0 开始，区间含起点，不含终点。'
+        summary.append(units)
+        const child=data.event!==null
+        const history=data.view==='events'
+        back.hidden=!child
+        get('cameraViews').hidden=child
+        events.disabled=child || history
+        sections.disabled=child || !history
+        events.setAttribute('aria-pressed',String(history))
+        sections.setAttribute('aria-pressed',String(data.view==='sections'))
+        const label=child ? '修订 '+data.event+' · '+details[data.view] :
+          history ? '修订记录 · 从新到旧' : '时间区间 · 从片首起'
+        status.textContent=label+(data.total ? '' : ' · 本次无记录')
+        get('cameraRange').textContent=(data.total ? (data.offset+1)+'–'+(data.offset+data.rows.length)+' / ' : '')+
+          '共 '+data.total+' 条'
+        prior.textContent=history ? '较新一页' : '上一页'
+        more.textContent=history ? '较早一页' : '下一页'
+        prior.hidden=more.hidden=data.total<=limit
+        prior.disabled=!data.offset
+        more.disabled=data.offset+data.rows.length>=data.total
+        rows.setAttribute('aria-label',label)
+        rows.replaceChildren(...data.rows.map(entry))
+        if (op==='back') {
+          const {index,detail,scroll}=card.parent
+          card.parent=null
+          body.scrollTop=scroll
+          reveal(rows.children[index].querySelector('[data-detail="'+detail+'"]'))
+        } else focusBody()
+      }
+
+      function release(id) {
+        if (card.released) return true
+        card.released=true
+        try { bridge.postMessage('camera.close:'+id+':'+card.token); return true }
+        catch { return false }
+      }
+      function reset() {
+        clearTimeout(timer)
+        if (card && (task || page)) release(task?.seq ?? page.seq)
+        if (box.open) box.close()
+        card=task=page=null
+        clear()
+        get('cameraName').textContent=get('cameraDigest').textContent=get('cameraMode').textContent=status.textContent=''
+      }
+      function leave() {
+        const {origin,lost}=card
+        reset()
+        invalidate()
+        const note=get('searchNote')
+        if (lost) {
+          note.dataset.error='true'
+          note.textContent='本机服务失联，请重新打开羽迹。'
+          reveal(note)
+          return
+        }
+        note.textContent=''
+        controls('idle')
+        reveal(records.contains(origin) ? origin : get('searchSummary'))
+      }
+      function fail(hint,lost=false) {
+        clearTimeout(timer)
+        card.lost=lost
+        task=page=card.parent=null
+        invalidate()
+        clear()
+        if (!box.open) return leave()
+        status.dataset.error='true'
+        status.textContent='无法读取机位历史。'+(lost ? '本机服务失联或等待超时，请重新打开羽迹。' : notes[hint])
+        focusBody()
+      }
+      function receive(data) {
+        if (stage!=='camera' || !task || data.seq!==task.seq) return
+        clearTimeout(timer)
+        const failed=data.state==='failed' && matches(data,['type','seq','state','hint']) &&
+          typeof data.hint==='string' && Object.hasOwn(notes,data.hint)
+        const cancelled=data.state==='cancelled' && matches(data,['type','seq','state'])
+        if (!failed && !cancelled && !validPage(data)) return fail('invalid',!release(task.seq))
+        if (task.cancelling || cancelled) {
+          page=task=card.parent=null
+          invalidate()
+          clear()
+          if (!box.open) return leave()
+          status.textContent='已取消读取机位历史。关闭后可重新选择录像。'
+          focusBody()
+        } else if (failed) fail(data.hint)
+        else {
+          const op=task.op
+          task=null
+          show(data,op)
+        }
+      }
+      function read(op,index) {
+        if (!card || stage!=='camera' || !box.open || task || (op!=='open' && !page?.summary)) return
+        const target={op,view:'events',event:null,offset:0}
+        let binding=page?.seq
+        if (op==='open') binding=card.grant+':'+index
+        else if (op==='events' || op==='sections') {
+          if (page.event!==null || page.view===op) return
+          target.view=op
+        } else if (op==='back') {
+          if (!card.parent || page.event===null) return
+          target.offset=card.parent.page.offset
+        } else if (op==='next' || op==='prev') {
+          target.offset=page.offset+(op==='next' ? limit : -limit)
+          if (target.offset<0 || target.offset>=page.total) return
+          target.view=page.view
+          target.event=page.event
+          target.total=page.total
+        } else {
+          if (page.view!=='events' || !Object.hasOwn(details,op)) return
+          const r=page.rows[index]
+          if (!r || (op==='anchors' ? r.kind!=='survey' : r.kind!=='scan')) return
+          target.view=op
+          target.event=r.revision
+          target.total=op==='anchors' ? r.anchors : r.counts[op]
+          binding+=':'+index
+          card.parent={page,index,detail:op,scroll:body.scrollTop}
+        }
+        target.seq=nextSequence()
+        if (!target.seq) return fail('invalid',page && !release(page.seq))
+        task=target
+        clear()
+        abort.hidden=abort.disabled=false
+        status.textContent='正在读取机位历史…'
+        focusBody()
+        // The host owns the poll loop and its 130 s watchdog. A silent host
+        // cannot safely give its pipe back to another operation.
+        timer=setTimeout(()=>{
+          if (task!==target) return
+          release(task.seq)
+          fail('timeout',true)
+        },135000)
+        try { bridge.postMessage('camera.'+op+':'+task.seq+':'+card.token+':'+binding) }
+        catch { fail('archive',true) }
+      }
+      function close(exit) {
+        if (!card || !box.open || stage!=='camera') return
+        if (task) {
+          task.cancelling=true
+          abort.disabled=true
+          status.textContent='正在取消读取机位历史…'
+          if (exit) {
+            box.close()
+            const note=get('searchNote')
+            note.dataset.error='false'
+            note.textContent=status.textContent
+            reveal(note)
+          } else focusBody()
+          if (!release(task.seq)) fail('archive',true)
+        } else if (exit) {
+          if (page && !release(page.seq)) card.lost=true
+          leave()
+        }
+      }
+      function open(row,index,origin,grant,token) {
+        if (!grant || card || stage!=='idle' || review.busy()) return
+        card={origin,grant,token}
+        controls('camera')
+        get('cameraFile').open=false
+        get('cameraName').textContent=row.name
+        get('cameraDigest').textContent='SHA-256  '+row.fingerprint.slice(0,6)+'…'+row.fingerprint.slice(-6)
+        get('cameraMode').className='method '+row.mode
+        get('cameraMode').textContent=modeText(row.mode)
+        box.showModal()
+        read('open',index)
+      }
+      box.addEventListener('cancel',event=>{ event.preventDefault(); close(true) })
+      get('cameraClose').addEventListener('click',()=>close(true))
+      abort.addEventListener('click',()=>close(false))
+      events.addEventListener('click',()=>read('events'))
+      sections.addEventListener('click',()=>read('sections'))
+      back.addEventListener('click',()=>read('back'))
+      prior.addEventListener('click',()=>read('prev'))
+      more.addEventListener('click',()=>read('next'))
+      box.addEventListener('keydown',event=>{
+        if (event.key!=='Tab') return
+        const tabs=[...box.querySelectorAll('button:enabled,summary,[tabindex="0"]')].filter(el=>el.getClientRects().length)
+        const edge=event.shiftKey ? 0 : tabs.length-1
+        if (document.activeElement===tabs[edge]) {
+          event.preventDefault()
+          tabs[event.shiftKey ? tabs.length-1 : 0].focus()
+        }
+      })
+      return {open,reset,receive}
+    }
+
     // Mount only after a verified nonempty page. Merely opening a workspace or
     // receiving an import notification must not cause another query.
     function catalogTools() {
@@ -2079,12 +2552,14 @@
       let sequence = 0
       let view = null
       let grant = 0
+      let cameraToken = null
       let inflight = null
       let editing = null
       const nextSequence = ()=>++sequence <= maxSeq ? sequence : 0
-      const invalidate = ()=>{ grant = 0 }
+      const invalidate = ()=>{ grant = 0; cameraToken = null }
       const source = sourceTools(nextSequence,invalidate,()=>find(view.filters,0,null,'',true))
       const history = historyTools(nextSequence,invalidate)
+      const camera = cameraTools(nextSequence,invalidate)
 
       function announce(target, text, error = false) {
         target.dataset.error = String(error)
@@ -2113,7 +2588,7 @@
       }
 
       function lock(state) {
-        if (state === 'picking') grant = 0
+        if (state === 'picking') invalidate()
         const blocked = state !== 'idle'
         for (const el of [...filters, submit, clear, ...records.querySelectorAll('.record-actions button')]) {
           el.disabled = blocked
@@ -2129,6 +2604,14 @@
 
       function openAction(kind,row,index,button) {
         if (kind === 'history') history.open(row,index,button,grant)
+        else if (kind === 'camera') {
+          if (cameraToken) camera.open(row,index,button,grant,cameraToken)
+          else {
+            invalidate()
+            announce(note,'无法确认本次录像选择，请刷新录像库后重试。',true)
+            reveal(note)
+          }
+        }
         else source.open(row,index,button,grant,kind === 'inspect')
       }
 
@@ -2162,6 +2645,7 @@
         actions.append(button)
         addAction('inspect','拍摄检查')
         addAction('history','核对历史')
+        addAction('camera','机位历史')
         if (row.mode === 'reference') {
           const choice = span('','reference-info')
           const method = item.querySelector('.method')
@@ -2184,7 +2668,7 @@
       function legacy(resetFilters) {
         if (resetFilters) setInputs(filters,blank)
         view = null
-        grant = 0
+        invalidate()
         columns.hidden = false
         get('noMatches').hidden = true
         summary.dataset.active = 'false'
@@ -2222,6 +2706,7 @@
           return
         }
         grant = data.seq
+        cameraToken = wanted.cameraToken ?? null
         view = {filters:wanted.filters, matched:data.matched}
         offset = data.offset
         records.replaceChildren(...data.rows.map(video))
@@ -2254,7 +2739,7 @@
       }
 
       function failed(task, hint) {
-        grant = 0
+        invalidate()
         const messages = {
           denied:'没有写入权限或此档案暂不支持修改资料。只有新建的可写档案能保存。',
           stale:'档案已有更新，请刷新后核对。', conflict:'资料冲突，请刷新后核对。',
@@ -2293,7 +2778,7 @@
       }
 
       function find(labels, page, open = null, saved = '', linked = false, quality = false) {
-        grant = 0
+        invalidate()
         controls('finding')
         if (open?.source !== 'inspect') panel.hidden = true
         announce(note,linked ? '已重新关联原片，正在更新列表…' : saved ? '已保存，正在更新列表…' : '正在查找…')
@@ -2303,6 +2788,12 @@
 
       function receive(data) {
         if (!inflight || data.seq !== sequence) return
+        if (data.type === 'cameraGrant') {
+          if (!inflight.write) inflight.cameraToken = !Object.hasOwn(inflight,'cameraToken') &&
+            matches(data,['type','seq','token']) && typeof data.token === 'string' &&
+            /^[0-9a-f]{32}$/.test(data.token) ? data.token : null
+          return
+        }
         const task = inflight
         inflight = null
         clearTimeout(listTimer)
@@ -2462,6 +2953,7 @@
       })
       return {
         legacy, decorate, lock, receive, source:source.receive, history:history.receive,
+        camera:camera.receive,
         takeDraft:source.takeDraft,
         refreshQuality() {
           source.reset(true)
@@ -2473,8 +2965,9 @@
         reset() {
           source.reset()
           history.reset()
+          camera.reset()
           inflight = editing = view = null
-          grant = 0
+          invalidate()
           if (editor.open) editor.close()
           setInputs(fields,blank)
           setInputs(filters,blank)
@@ -2656,11 +3149,12 @@
       receive(data) {
         if (pending || stage === 'closed') return
         if (data.type === 'quality' || data.type === 'qualityReturn') review.receive(data)
-        else if (data.type === 'catalog') search?.receive(data)
+        else if (data.type === 'catalog' || data.type === 'cameraGrant') search?.receive(data)
         else if (data.type === 'library') showList(data)
         else if (data.type === 'history') search?.history(data)
+        else if (data.type === 'camera') search?.camera(data)
         else if (data.type === 'source' || data.type === 'sample') search?.source(data)
-        else if (!['finding','editing','saving','source','history','lookup'].includes(stage)) update(data)
+        else if (!['finding','editing','saving','source','history','lookup','camera'].includes(stage)) update(data)
       }
     }
   }

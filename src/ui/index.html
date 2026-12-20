@@ -176,6 +176,41 @@
               <button type="button" id="historyOlder" class="secondary" hidden>较早一页</button>
             </div>
           </dialog>
+          <dialog id="cameraDialog" aria-labelledby="cameraTitle" aria-describedby="cameraScope">
+            <div class="panel-head">
+              <h2 id="cameraTitle">机位历史</h2>
+              <span class="camera-read">只读</span>
+              <button type="button" id="cameraClose" class="secondary">关闭</button>
+            </div>
+            <div class="panel-body" role="region" aria-label="机位记录与证据" tabindex="0" autofocus>
+              <div class="source-card">
+                <details id="cameraFile">
+                  <summary title="展开或收起录像名称"><strong id="cameraName"></strong></summary>
+                </details>
+                <div class="camera-line">
+                  <span id="cameraMode" class="method"></span>
+                  <span id="cameraDigest" class="digest"></span>
+                </div>
+              </div>
+              <p id="cameraScope">查阅无需原片，未核实来源。历史标定不能直接沿用，请另核目标场地、方向和适用范围。</p>
+              <div id="cameraSummary" hidden></div>
+              <div id="cameraViews" role="group" aria-label="查看方式" hidden>
+                <button type="button" id="cameraEvents" class="secondary">修订记录</button>
+                <button type="button" id="cameraSections" class="secondary">时间区间</button>
+              </div>
+              <div class="camera-line" role="status" aria-atomic="true">
+                <strong id="cameraStatus"></strong>
+                <span id="cameraRange"></span>
+              </div>
+              <ol id="cameraRows"></ol>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="cameraReturn" class="secondary" hidden>返回修订</button>
+              <button type="button" id="cameraPrev" class="secondary" hidden>上一页</button>
+              <button type="button" id="cameraNext" class="secondary" hidden>下一页</button>
+              <button type="button" id="cameraCancel" class="secondary" hidden>取消读取</button>
+            </div>
+          </dialog>
           <dialog id="sourceDialog" aria-labelledby="sourceTitle">
             <div class="panel-head">
               <h2 id="sourceTitle">核对原片</h2>

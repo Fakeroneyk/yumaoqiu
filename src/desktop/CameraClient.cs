@@ -91,11 +91,29 @@ internal sealed class CameraBrowser : IDisposable
 
     internal Task<CameraPage> LoadAsync(CameraQuery query, CameraPage prior = null)
     {
+        return Start(query, prior, null);
+    }
+
+    // Re-read a noninitial event page only through its still-visible child.
+    // The window also compares the entire original row set before delivery.
+    internal Task<CameraPage> ReturnAsync(CameraPage parent, CameraPage child)
+    {
+        if (parent == null || child == null) throw new InvalidDataException();
+        return Start(parent.Query, parent, child);
+    }
+
+    Task<CameraPage> Start(CameraQuery query, CameraPage prior, CameraPage child)
+    {
         if (query == null) throw new ArgumentNullException("query");
         lock (gate)
         {
             if (closed) throw new ObjectDisposedException("CameraBrowser");
             if (prior != null && (prior.Owner != owner || !query.SameSource(prior.Query)))
+                throw new InvalidDataException();
+            if (child != null && (child != visible || !child.Query.Parent.HasValue ||
+                child.State != "history" || prior.State != "history" || query.View != "events" ||
+                !query.SameSource(child.Query) || !child.Summary.Same(prior.Summary) ||
+                !prior.Rows.Exists(row => row.Revision == child.Query.Parent)))
                 throw new InvalidDataException();
             visible = null;
             if (active != null) active.Cancel();
@@ -112,7 +130,12 @@ internal sealed class CameraBrowser : IDisposable
                     var page = await client.CameraAsync(query, stop.Token).ConfigureAwait(false);
                     if (page.State == "history")
                     {
-                        if (prior != null) page.CheckRelated(prior);
+                        if (child != null)
+                        {
+                            if (page.Total != prior.Total || !prior.Summary.Same(page.Summary))
+                                throw new InvalidDataException();
+                        }
+                        else if (prior != null) page.CheckRelated(prior);
                         else if (query.Parent.HasValue || query.Offset != 0) throw new InvalidDataException();
                     }
                     lock (gate)

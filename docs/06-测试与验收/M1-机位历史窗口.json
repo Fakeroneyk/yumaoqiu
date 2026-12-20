@@ -1,0 +1,298 @@
+{
+  "acceptance_sha256": "4d7cf6629a2445b0510f6e98345998a4f9b2a1a6abc29e6a70e32836da74e625",
+  "base": "338e137b2247d5a13026e33843841222c344bc06",
+  "camera_writes": false,
+  "date": "2026-12-21",
+  "defaults_changed": false,
+  "independent": {
+    "controller": {
+      "batch": "tmp_wauz_0q",
+      "input_count": 12,
+      "inputs_sha256": "468f05475e7aede292fe2ada887d77829ffe408aeeb9e3c6cd5c38056058c4de",
+      "result_sha256": "0ce6a28fc9df15bbaad645c20ac552606e191dce5bc92168d954fafe03dcf0ad"
+    },
+    "max": {
+      "batch": "tmpo2epkhaf",
+      "input_count": 81,
+      "inputs_sha256": "49975303e459e210f4e89f9b141fa2840ee4bd2eea2a448c54220848d01cbdb5",
+      "milliseconds": {
+        "back": 189,
+        "cancel": 93,
+        "child": 186,
+        "cold": 15865
+      },
+      "result_sha256": "6c03d35f90963d4b53cb6d08fef7a9ac6a0900c3684db3af45a1782708409ae2"
+    },
+    "ui-int7": {
+      "batch": "run-FJu1Rl",
+      "input_count": 4,
+      "inputs_sha256": "7ca1d41742c3cb4b493ebaf509640397c20fbcfbdce64d2279ce494c7d1ec700",
+      "result_sha256": "e39b0de8c56fab4eff65b328436fd874f09eec2360a91b878cd0629dc32a7cb3"
+    },
+    "window": {
+      "batch": "tmp6g6_wtmo",
+      "exit_ms": {
+        "disconnect": 44,
+        "shutdown": 77
+      },
+      "input_count": 81,
+      "inputs_sha256": "49975303e459e210f4e89f9b141fa2840ee4bd2eea2a448c54220848d01cbdb5",
+      "passed": 8,
+      "result_sha256": "d82a8b0c80e1f7072fafcb89f26c1d51eca722907b0f100c169cdf06613bbcc1"
+    }
+  },
+  "integration": {
+    "camera-host": {
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_host -v",
+      "exit": 0,
+      "log_sha256": "957c32f929445c708ca42888ca7244446a685bd87547702b9771fbef05055e86",
+      "passed": 43
+    },
+    "catalog-host": {
+      "command": "python -I -B -X utf8 -W error tests/catalog/host/check.py",
+      "exit": 0,
+      "log_sha256": "783d819b0adcf13b53f2a64a94c87aa6e55041ed55db2b5403a3f8af8fef54b6"
+    },
+    "compile": {
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/compile_host.py",
+      "exit": 0,
+      "log_sha256": "74b8f3b0d69cdfc9678a689a4ecad38eeca97f9d8b7c3ec35ce953309602afba",
+      "production_cs": 37
+    },
+    "controller": {
+      "batch": "tmp3n6vkm7p",
+      "command": "python -I -B -X utf8 -W error tests/camera_controller/check.py",
+      "exit": 0,
+      "input_count": 12,
+      "inputs_sha256": "468f05475e7aede292fe2ada887d77829ffe408aeeb9e3c6cd5c38056058c4de",
+      "log_sha256": "8dbabd15fc32f5ba6633068bca9f8729e0d40435a53566df33025a502ac7c812",
+      "result_sha256": "e01d8f48f1f946a05ec7b47c544d4fedc618e31c2126d7c2708ec249961be035"
+    },
+    "desktop": {
+      "command": "python -I -B -X utf8 -W error tests/desktop/check.py",
+      "exit": 0,
+      "log_sha256": "ca0c8972289bc99698658e1623a6be4a4b4fb9890f647119d5da77d608081a2e",
+      "passed": 342
+    },
+    "history-host": {
+      "command": "python -I -B -X utf8 -W error tests/catalog/host/history.py",
+      "exit": 0,
+      "log_sha256": "ffa8f73559c5d6ca460ae294e691e7bebb168ce2e206ccb9384e37f2a26f5db3"
+    },
+    "inspect-host": {
+      "command": "python -I -B -X utf8 -W error tests/inspection/host/check.py --regression",
+      "exit": 0,
+      "log_sha256": "5f79bc5ddf1ac9ea7b32476805b4bc46cda420015e6ff2c3da579f9437824d6f"
+    },
+    "max": {
+      "batch": "tmpav131njc",
+      "command": "python -I -B -X utf8 -W error tests/camera_controller/maximum.py",
+      "exit": 0,
+      "frames": 20000000,
+      "generated": true,
+      "input_count": 81,
+      "inputs_sha256": "49975303e459e210f4e89f9b141fa2840ee4bd2eea2a448c54220848d01cbdb5",
+      "log_sha256": "422448fce87edb7c38a300c74957f94ba4e4120eeb6ef16510bc0dcc78e2fb9f",
+      "milliseconds": {
+        "back": 201,
+        "cancel": 92,
+        "child": 204,
+        "cold": 15623
+      },
+      "result_sha256": "345f91bdfdb8402fba60dd66f72e5c4503a8eeb96e32758d53e88ec4b17d5fd7"
+    },
+    "pipe": {
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/pipe.py",
+      "exit": 0,
+      "log_sha256": "130a0ff0ddbce786189dd27b23feaf96e7d0bb5a816d490f449208db4e00203d",
+      "passed": 5
+    },
+    "quality-host": {
+      "command": "python -I -B -X utf8 -W error tests/catalog/host/quality.py",
+      "exit": 0,
+      "log_sha256": "a82e7f4dbdc706ac4081fa39a59d9358731205f7c72b06793747ec0f17a6609d"
+    },
+    "relink-host": {
+      "command": "python -I -B -X utf8 -W error tests/relink/host/check.py",
+      "exit": 0,
+      "log_sha256": "8ab35aebd2bddf2e6ed454059c73655ccd051b0d16fc57abc655f9662dd11f65"
+    },
+    "sample-pipe": {
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/sample_pipe -v",
+      "exit": 0,
+      "log_sha256": "e4dcada3b0520b15878c5b7a2070d338e273f9c630363e0022d26c2a2171b300",
+      "passed": 38
+    },
+    "ui-int0": {
+      "command": "node tests/ui/workspace.cjs --import",
+      "exit": 0,
+      "log_sha256": "80b8b77ed7cee6c9229259158b3ed745a93e1edc45dac133bb8502e0eeff75a1"
+    },
+    "ui-int1": {
+      "command": "node tests/catalog/ui/browser.cjs",
+      "exit": 0,
+      "log_sha256": "c1bb35c5aaa6467dc69b21b4c31c30c57acedd5a5be82c2d25899f22d9f08819"
+    },
+    "ui-int2": {
+      "command": "node tests/relink/ui/browser.cjs",
+      "exit": 0,
+      "log_sha256": "1ccc2eeca24c456ad621bf21d037229a74895513ac230e5a2fbff5535123247f"
+    },
+    "ui-int3": {
+      "command": "node tests/inspection/ui/browser.cjs",
+      "exit": 0,
+      "log_sha256": "90c4e6155b0570d1b2c1b7dffc3501e8b7ce76d60f4867900658c55d927015c7"
+    },
+    "ui-int4": {
+      "command": "node tests/sample_window/ui/browser.cjs",
+      "exit": 0,
+      "log_sha256": "bf78355ece3373256b304d45a60ec238615df3f7fb7adda22a9bfe714968a2d0"
+    },
+    "ui-int5": {
+      "command": "node tests/sample_window/ui/quality.cjs",
+      "exit": 0,
+      "log_sha256": "1fab30a72939fc6e075c4bdb6c4563c04fe754391b3f3b27a22a3879e03951b8"
+    },
+    "ui-int6": {
+      "command": "node tests/catalog/ui/history.cjs",
+      "exit": 0,
+      "log_sha256": "090a05388186b3776c3e049b4dd8881e9122586e9d29fa788288a3de4ad19fd4"
+    },
+    "ui-int7": {
+      "batch": "run-HmFZNo",
+      "command": "node tests/camera_window/ui.cjs",
+      "exit": 0,
+      "input_count": 4,
+      "inputs_sha256": "7ca1d41742c3cb4b493ebaf509640397c20fbcfbdce64d2279ce494c7d1ec700",
+      "log_sha256": "9ce24be58bbc12f60309211b1a420bfe54fdf58f067772f0bc00d0c8afdbd532",
+      "passed": 6,
+      "result_sha256": "e39b0de8c56fab4eff65b328436fd874f09eec2360a91b878cd0629dc32a7cb3"
+    },
+    "vectors": {
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/vectors.py",
+      "exit": 0,
+      "log_sha256": "3a60d8dc987460054eab083abcf1ee8c0793e4978bdd973014533005e8e220e0",
+      "negative": 292,
+      "passed": 328
+    },
+    "window": {
+      "archive_before": 54,
+      "batch": "tmp4ny6nflu",
+      "command": "python -I -B -X utf8 -W error tests/camera_window/window.py",
+      "exit": 0,
+      "input_count": 81,
+      "inputs_sha256": "49975303e459e210f4e89f9b141fa2840ee4bd2eea2a448c54220848d01cbdb5",
+      "intentional_writes_in_advance_only": [
+        "B annotation",
+        "commit 17",
+        "receipt 17"
+      ],
+      "log_sha256": "b6e51b37742d84e0209a214ecbb80f3a70ed868a77a16993c7951bbc7a3052b2",
+      "result_sha256": "be2df9eadfd43dec24afcf7a6c8a6e7662dd3cb0e3ede5d47a6c7dc3de827063",
+      "trials": [
+        {
+          "case": "offline",
+          "code": 0,
+          "files": 56,
+          "log": "e02f6741c16b020841c13834ace87b6e362bed484fca87f68a6a690264a77bb0",
+          "passed": true
+        },
+        {
+          "case": "reopen",
+          "code": 0,
+          "files": 56,
+          "log": "d0ae6d1a1ad21547a54370634c70c62e6aec3223b81d9287a7db0dc8203f4a57",
+          "passed": true
+        },
+        {
+          "case": "advance",
+          "code": 0,
+          "files": 59,
+          "log": "519ac87344edc280d967594c15ea3351c6278dcd5ed69999be4028b3c765e7f0",
+          "passed": true
+        },
+        {
+          "case": "broken",
+          "code": 0,
+          "files": 56,
+          "log": "59a8bbd60187786780744daf370accd2bd7d487c056583af29a503c422f21a68",
+          "passed": true
+        },
+        {
+          "case": "unsupported",
+          "code": 0,
+          "files": 10,
+          "log": "ff1a45acf4ff6d165a9f250824fbab78ea19ff950c080f094522d348e386db20",
+          "passed": true
+        },
+        {
+          "case": "empty",
+          "code": 0,
+          "files": 11,
+          "log": "c721d1ddca46fd3d06faaf7e08506e25a460b472f75ec20aa636aadd315cbf60",
+          "passed": true
+        },
+        {
+          "case": "shutdown",
+          "code": 0,
+          "diagnostic": "normal",
+          "eof": true,
+          "exit_ms": 61,
+          "files": 56,
+          "held": true,
+          "log": "1cb218e92b7c5745f7e19a6e6f762400fee8ff86bc7bbf1437df59545339e035",
+          "passed": true
+        },
+        {
+          "case": "disconnect",
+          "code": 0,
+          "diagnostic": "CHANNEL",
+          "eof": true,
+          "exit_ms": 58,
+          "files": 56,
+          "held": true,
+          "log": "d0de14f33e490787e28053fb0c979a060289e3049cc65075ccd4c424a2b10e27",
+          "passed": true
+        }
+      ],
+      "writer_privacy_initialization": 2
+    }
+  },
+  "interruption": "controlled pipe close after holding genuine running reply",
+  "nonactivating": true,
+  "packaged": false,
+  "physical_input": false,
+  "production_count": 90,
+  "production_sha256": "d8edfedab29449d4a9a5c041d3a1e32149d9178b0a50939b31223a796412a3e0",
+  "regressions": {
+    "363": "same-millisecond fixture",
+    "364": "Enter character dispatch",
+    "365": "invalid open idle or busy",
+    "366": "invalid view transitions",
+    "367": "stale after history invalidation"
+  },
+  "review_sha256": "a1f24685c18ef8a40923db1ea3e115e223918439b6fb3ae3ec4900743fa72b56",
+  "reviewed": {
+    "build-support/production_inputs.py": "50483c420462e24458a817da69c526a4a21f7387f483524da00e2a204443c612",
+    "src/desktop/CameraClient.cs": "a3786ca5489035dc7cff37947cb68832aca4baf747f7544db8b26818ff98ba3b",
+    "src/desktop/CameraController.cs": "23c5c636016f3b2142432e09271db462465a2798c6fef23f096ff959ed3abe23",
+    "src/desktop/CameraNotice.cs": "6820dc1bc703d59e27c822bf73868304ad42093968f7667513ae5cffb0ac0db8",
+    "src/desktop/ImportController.cs": "1af8e4b26bdee9dcebd761514d7958b760573ff6b5ae5e04aafdef3a591ec277",
+    "src/desktop/StudioWindow.cs": "0674397a2d4578fb7997e181e4d102d1fe8b6275d9e085024e5f395045cd9993",
+    "src/ui/app.css": "57ceb733c035de5ecc8723f7952fabe49c62478e8cf515beb0f3c0c68df8976c",
+    "src/ui/app.js": "d2aea53e98b60e5d4396fe8979029cf1ac5ca5626bb26ac28e06f348df15725a",
+    "src/ui/index.html": "fbb715a60e2b27e6229df6ca2c7d31084e8d618ea6211ec8117957986ef665ed",
+    "tests/camera_controller/ControllerTests.cs": "8f88d9bc3ca39c7c6bb869e6d008786cb77ad7410be32953287f9473af1571b6",
+    "tests/camera_controller/check.py": "b591a7aafdef6800c9f6c5e2954e1a08ce86743b4470015573092688ad1411db",
+    "tests/camera_controller/maximum.py": "eef9ca0ad0310cdee28a8bc3a993f830e7e756bf8996a7500466025862807893",
+    "tests/camera_window/WindowTests.cs": "4ed8aa828afe243cc1c78e8691ad794025bf57a75e7147a514f4cdf2168b07b0",
+    "tests/camera_window/ui.cjs": "9493da21fd0c4ec59f2bf586256b31a8dc7b9d35892cabbc2fa844dd2462f81c",
+    "tests/camera_window/window.py": "314d64886bf94ce79e6f337887b01e01f6f7c8914d71af9fda69e0f696c30d09",
+    "tests/desktop/check.py": "a9806f79539115cf4a9809e0cf57efb85d6a2237f0cdd275091ccf1e03b88583",
+    "tests/sample_pipe/test_inputs.py": "1c7998a0cac4a78a80da4b9ea3e99c66a949414d9a695a491c68b5ccc2181af4"
+  },
+  "scope": "M1.58–67 / TASK-109B3e d11c / TEST-222A",
+  "source_service": true,
+  "synthetic_only": true,
+  "webview2": true
+}

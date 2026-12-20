@@ -19,6 +19,7 @@ internal sealed partial class ImportController
     int offset;
     string ticket;
     int catalogSequence, boundSequence, sampleSequence;
+    internal Action<int, int> CameraBound { private get; set; }
     LibraryReply boundPage;
     int sourceRunning, inspectionRunning;
     SourceGrant location;
@@ -377,6 +378,7 @@ internal sealed partial class ImportController
                 throw new InvalidDataException();
             boundPage = r;
             boundSequence = command.Sequence;
+            if (CameraBound != null) CameraBound(boundSequence, boundPage.Rows.Count);
             var page = new StringBuilder(CatalogHeader(command, "found") + ",\"rev\":" + N(r.Revision) +
                 ",\"recordings\":" + N(r.Count) + ",\"matched\":" + N(r.Matched) +
                 ",\"offset\":" + N(r.Offset) + ",\"rows\":[");
