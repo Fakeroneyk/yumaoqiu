@@ -2,6 +2,7 @@
 // JOB_OBJECT_QUERY handle. Never enumerate machine-wide processes or sockets.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -29,17 +30,26 @@ internal static class Probe
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr process, int delay);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
 
-    static bool Inside(IntPtr job, IntPtr handle)
+    internal static string MemberFailure(bool queried, bool inside, uint wait)
+    {
+        if (!queried) return "gone_unknown";
+        if (!inside) return "gone_outside";
+        if (wait == 0) return "gone_exited"; // WAIT_OBJECT_0 on the held process handle.
+        return wait == 258 ? null : "gone_unknown"; // Only WAIT_TIMEOUT confirms still running.
+    }
+
+    static string MemberFailure(IntPtr job, IntPtr handle)
     {
         bool inside;
-        return IsProcessInJob(handle, job, out inside) && inside &&
-               WaitForSingleObject(handle, 0) == 258; // WAIT_TIMEOUT
+        bool queried = IsProcessInJob(handle, job, out inside);
+        uint wait = queried && inside ? WaitForSingleObject(handle, 0) : uint.MaxValue;
+        return MemberFailure(queried, inside, wait);
     }
 
     internal static IntPtr OpenMember(IntPtr job, uint pid)
     {
         var process = OpenProcess(QueryAndWait, false, pid);
-        if (process == IntPtr.Zero || Inside(job, process)) return process;
+        if (process == IntPtr.Zero || MemberFailure(job, process) == null) return process;
         CloseHandle(process);
         return IntPtr.Zero;
     }
@@ -119,11 +129,21 @@ internal static class Probe
         return search;
     }
 
-    static Dictionary<uint, List<string>> Query(uint[] ids, bool tcp, bool preferDirect)
+    internal sealed class Table
     {
+        internal long Start, End;
+        internal bool Direct;
+        internal Dictionary<uint, List<string>> Rows;
+    }
+
+    static Table Query(uint[] ids, bool tcp, bool preferDirect)
+    {
+        long start = Stopwatch.GetTimestamp();
         var rows = ids.ToDictionary(id => id, id => new List<string>());
+        bool direct;
         using (var search = Search(ids, tcp, preferDirect, t => (t ? TcpLeaf : UdpLeaf).Value))
         {
+            direct = search.Options.DirectRead;
             using (var result = search.Get())
             foreach (ManagementBaseObject row in result)
             using (row)
@@ -134,7 +154,25 @@ internal static class Probe
                                           row["RemoteAddress"] as string) : "udp");
             }
         }
-        return rows;
+        return new Table { Start = start, End = Stopwatch.GetTimestamp(), Direct = direct, Rows = rows };
+    }
+
+    internal static int Micros(long start, long end)
+    {
+        if (end < start) throw new InvalidOperationException();
+        return checked((int)((end - start) * 1000000L / Stopwatch.Frequency));
+    }
+
+    internal static void Timings(Dictionary<string, int> totals, long queued, long joined, Table tcp, Table udp)
+    {
+        if (tcp.End > joined || udp.End > joined) throw new InvalidOperationException();
+        totals["join_us"] = Micros(queued, joined);
+        totals["tcp_queue_us"] = Micros(queued, tcp.Start);
+        totals["udp_queue_us"] = Micros(queued, udp.Start);
+        totals["tcp_us"] = Micros(tcp.Start, tcp.End);
+        totals["udp_us"] = Micros(udp.Start, udp.End);
+        totals["tcp_direct"] = tcp.Direct ? 1 : 0;
+        totals["udp_direct"] = udp.Direct ? 1 : 0;
     }
 
     // A member can exit during a successful enumeration. Never combine two
@@ -161,13 +199,36 @@ internal static class Probe
         throw new InvalidOperationException();
     }
 
+    internal static Dictionary<string, int> NewTotals()
+    {
+        return ("seen missed gone stale host core webview other " +
+                "hits_host hits_core hits_webview hits_other listen bound loop remote unknown udp retries " +
+                "member_us tcp_queue_us tcp_us udp_queue_us udp_us join_us recheck_us tcp_direct udp_direct " +
+                "gone_exited gone_outside gone_identity gone_unknown")
+                .Split(' ').ToDictionary(name => name, name => 0);
+    }
+
+    internal static void Tally(Dictionary<string, int> totals, string failure, string role, List<string> endpoints)
+    {
+        if (failure != null || role == null)
+        {
+            totals["gone"]++;
+            totals[failure ?? "gone_identity"]++;
+            totals["stale"] += endpoints.Count;
+            return;
+        }
+        totals["seen"]++;
+        totals[role]++;
+        totals["hits_" + role] += endpoints.Count;
+        foreach (var type in endpoints) totals[type]++;
+    }
+
     internal static Dictionary<string, int> Measure(IntPtr job, bool preferDirect = false)
     {
-        var totals = ("seen missed gone stale host core webview other " +
-                      "hits_host hits_core hits_webview hits_other listen bound loop remote unknown udp")
-                      .Split(' ').ToDictionary(name => name, name => 0);
+        var totals = NewTotals();
         if (IntPtr.Size != 8 || job == IntPtr.Zero) throw new InvalidOperationException();
         int retries;
+        long started = Stopwatch.GetTimestamp();
         var members = Snapshot(data => QueryInformationJobObject(
             job, ProcessIdList, data, data.Length, IntPtr.Zero), out retries);
         totals["retries"] = retries;
@@ -180,27 +241,24 @@ internal static class Probe
                 if (handle == IntPtr.Zero) totals["missed"]++;
                 else held.Add(pid, handle);
             }
+            totals["member_us"] = Micros(started, Stopwatch.GetTimestamp());
             if (held.Count == 0) return totals; // No unscoped fallback, even on process exit.
             var ids = held.Keys.ToArray();
+            long queued = Stopwatch.GetTimestamp();
             var tcp = Task.Run(() => Query(ids, true, preferDirect));
             var udp = Task.Run(() => Query(ids, false, preferDirect));
             Task.WaitAll(tcp, udp); // Keep process handles alive until both providers have completed.
-            foreach (var pair in tcp.Result)
+            long joined = Stopwatch.GetTimestamp();
+            foreach (var pair in tcp.Result.Rows)
             {
                 var process = held[pair.Key];
-                var endpoints = pair.Value.Concat(udp.Result[pair.Key]).ToList();
-                string role = Inside(job, process) ? Role(process) : null;
-                if (role == null)
-                {
-                    totals["gone"]++;
-                    totals["stale"] += endpoints.Count;
-                    continue;
-                }
-                totals["seen"]++;
-                totals[role]++;
-                totals["hits_" + role] += endpoints.Count;
-                foreach (var type in endpoints) totals[type]++;
+                var endpoints = pair.Value.Concat(udp.Result.Rows[pair.Key]).ToList();
+                string failure = MemberFailure(job, process);
+                string role = failure == null ? Role(process) : null;
+                Tally(totals, failure, role, endpoints);
             }
+            totals["recheck_us"] = Micros(joined, Stopwatch.GetTimestamp());
+            Timings(totals, queued, joined, tcp.Result, udp.Result);
             return totals;
         }
         finally { foreach (var handle in held.Values) CloseHandle(handle); }

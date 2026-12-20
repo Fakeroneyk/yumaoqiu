@@ -1,7 +1,7 @@
 """TEST-106B b4. Observe only an explicitly pinned, privately launched RallyLens job."""
 import _winapi as win
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
@@ -42,6 +42,10 @@ ROLES = ("host", "core", "webview", "other")
 ENDPOINTS = ("listen", "bound", "loop", "remote", "unknown", "udp")
 HITS = tuple("hits_" + role for role in ROLES)
 COUNTERS = ("seen", "missed", "gone", "stale", "retries") + ROLES + HITS + ENDPOINTS
+LOST = ("gone_exited", "gone_outside", "gone_identity", "gone_unknown")
+QUERY = ("tcp_queue_us", "tcp_us", "udp_queue_us", "udp_us", "join_us", "recheck_us", "tcp_direct", "udp_direct")
+DETAIL = ("member_us",) + QUERY + LOST
+STAMPS = ("start_ms", "worker_ms", "flushed_ms", "read_ms", "checked_ms", "end_ms")
 terminate_group = startup.bind("TerminateJobObject", w.BOOL, w.HANDLE, w.UINT)
 associate = startup.bind("SetInformationJobObject", w.BOOL, w.HANDLE, c.c_int, w.LPVOID, w.DWORD)
 create_port = startup.bind("CreateIoCompletionPort", w.HANDLE, w.HANDLE, w.HANDLE, c.c_size_t, w.DWORD)
@@ -244,14 +248,41 @@ def verify_client(driver, meta, checksum):
         require(regular(path) and digest(path) == value, "driver changed")
 
 
-def decode(line):
-    counts = json.loads(line, object_pairs_hook=unique)
-    require(isinstance(counts, dict) and counts.keys() == set(COUNTERS), "unexpected fields")
+def validate_counts(counts, reader):
+    require(type(reader) is int and reader in (0, 1), "invalid reader")
+    require(counts.keys() == set(COUNTERS), "unexpected fields")
     require(all(type(n) is int and 0 <= n <= 2**31 - 1 for n in counts.values()), "invalid counts")
     require(counts["retries"] <= 2, "job retry count")
     require(sum(counts[key] for key in ROLES) == counts["seen"], "coverage mismatch")
     require(sum(counts[key] for key in HITS) == sum(counts[key] for key in ENDPOINTS), "hit mismatch")
-    return counts
+    require(all(not counts["hits_" + k] or counts[k] for k in ROLES), "hit mismatch")
+    held = counts["seen"] + counts["gone"]
+    require(held + counts["missed"] <= 128, "coverage mismatch")
+    require(not counts["stale"] or counts["gone"], "recheck mismatch")
+    return held
+
+
+def validate_probe(counts, detail, reader):
+    held = validate_counts(counts, reader)
+    require(detail.keys() == set(DETAIL), "unexpected fields")
+    require(all(type(n) is int and 0 <= n <= 2**31 - 1 for n in detail.values()), "invalid counts")
+    require(sum(detail[k] for k in LOST) == counts["gone"], "recheck mismatch")
+    require(held or not any(detail[k] for k in QUERY), "unscoped timing")
+    for table in ("tcp", "udp"):
+        require(detail[table + "_direct"] <= reader, "invalid reader mode")
+        require(detail[table + "_queue_us"] + detail[table + "_us"] <= detail["join_us"],
+                "invalid query timing")
+
+
+def decode(line, reader):
+    require(0 < len(line) < 2048 and line.endswith(b"\n") and line.count(b"\n") == 1,
+            "incomplete probe response")
+    fields = json.loads(line, object_pairs_hook=unique)
+    require(isinstance(fields, dict) and fields.keys() == set(COUNTERS + DETAIL), "unexpected fields")
+    counts = {key: fields[key] for key in COUNTERS}
+    detail = {key: fields[key] for key in DETAIL}
+    validate_probe(counts, detail, reader)
+    return counts, detail
 
 
 def record(row, counts):
@@ -303,9 +334,14 @@ def start_probe(binary, job, guard, index):
         require(startup.resume(thread) == 1, "probe resume")
 
         def sample():
+            worker = time.perf_counter_ns()
             send.write(sample_command(index))
             send.flush()
-            return decode(receive_stream.readline(2048))
+            flushed = time.perf_counter_ns()
+            line = receive_stream.readline(2048)
+            received = time.perf_counter_ns()
+            counts, detail = decode(line, index)
+            return counts, detail, (worker, flushed, received, time.perf_counter_ns())
 
         yield lambda: pool.submit(sample)
         send.close()
@@ -372,19 +408,166 @@ def tree(job, observed, priority=None):
     return counters
 
 
+def elapsed(start, stamp):
+    return (stamp - start) // 1000 / 1000
+
+
+def collect(row, pending, origin, *, drain):
+    # Never block tree sampling on a running reader. During drain, the earliest
+    # deadline governs the wait, independently of submission order.
+    failures = []
+
+    def poll():
+        expired = False
+        for reader, (seq, sent, future) in list(pending.items()):
+            if not future.done():
+                continue
+            del pending[reader]
+            try:
+                counts, detail, stamps = future.result()
+            except Exception as exc:
+                # A failed reply must not hide a completed peer's hit.
+                failures.append(exc)
+                continue
+            record(row, counts)
+            end = time.perf_counter_ns()
+            times = dict(zip(STAMPS, (elapsed(origin, t) for t in (sent, *stamps, end)), strict=True))
+            row["network"].append(dict(reader=reader, seq=seq, elapsed_ns=end - sent, detail=detail, **times, **counts))
+            expired |= end - sent >= QUERY_TIMEOUT * 10**9
+        return expired
+
+    def fail():
+        # A peer may have finished since we last checked it. Preserve any
+        # such reply once, without waiting or restarting a deadline.
+        poll()
+        if failures:
+            raise failures[0]
+        raise ValueError("probe timeout")
+
+    while pending:
+        if poll() or failures:
+            fail()
+        if not pending:
+            return
+        due = min(sent for _, sent, _ in pending.values()) + QUERY_TIMEOUT * 10**9
+        remaining = (due - time.perf_counter_ns()) / 10**9
+        if remaining <= 0:
+            fail()
+        if not drain:
+            return
+        ready, _ = wait([task for _, _, task in pending.values()], timeout=remaining,
+                        return_when=FIRST_COMPLETED)
+        if not ready:
+            fail()
+
+
+def reader_totals(samples):
+    # Only use fields shared with the original records. Old coverage can
+    # be re-evaluated without manufacturing timing or submission evidence.
+    readers = [dict(reader=i, requests=0, confirmed=0, gone=0, hits=0) for i in range(2)]
+    for sample in samples:
+        idx = sample["reader"]
+        validate_counts({k: sample.get(k) for k in COUNTERS}, idx)
+        state = readers[idx]
+        state["requests"] += 1
+        state["confirmed"] += int(sample["seen"] > 0)
+        state["gone"] += sample["gone"]
+        state["hits"] += sample["stale"] + sum(sample[key] for key in HITS)
+    return readers
+
+
+def summarize_readers(row):
+    sequence = [0, 0]
+    last = [0, 0]
+    totals = dict.fromkeys(COUNTERS, 0)
+    previous = 0
+    for sample in row["network"]:
+        require(sample.keys() == set(STAMPS + COUNTERS + ("seq", "reader", "detail", "elapsed_ns")), "unexpected fields")
+        idx = sample["reader"]
+        detail = sample["detail"]
+        counts = {key: sample[key] for key in COUNTERS}
+        require(isinstance(detail, dict), "unexpected fields")
+        validate_probe(counts, detail, idx)
+        sequence[idx] += 1
+        require(type(sample["seq"]) is int and sample["seq"] == sequence[idx], "probe sequence")
+        times = [sample[key] for key in STAMPS]
+        require(all(type(t) in (float, int) and 0 <= t < float("inf") for t in times)
+                and times == sorted(times) and max(previous, last[idx]) <= times[0], "probe chronology")
+        # Runtime deadlines use unrounded nanoseconds. A genuine <8s interval
+        # may print as exactly 8000.000 ms after conversion at both ends.
+        duration = sample["elapsed_ns"]
+        require(type(duration) is int and 0 <= duration < QUERY_TIMEOUT * 10**9, "probe timeout")
+        require(abs(duration - round((times[-1] - times[0]) * 10**6)) < 1000, "probe chronology")
+        previous, last[idx] = times[0], times[-1]
+        # Compare only intervals, never the origins of two processes' clocks.
+        inner = detail["member_us"] + detail["join_us"] + detail["recheck_us"]
+        require(inner <= round((sample["read_ms"] - sample["worker_ms"]) * 1000) + 1,
+                "invalid query timing")
+        for key in COUNTERS:
+            totals[key] += counts[key]
+    submitted = row.get("submitted")
+    require(submitted == sequence and all(type(n) is int for n in submitted), "probe sequence")
+    require(all(type(row.get("probe_" + k)) is int and row["probe_" + k] == n
+                for k, n in totals.items()), "coverage mismatch")
+    readers = reader_totals(row["network"])
+    require(all(type(row.get(k)) is int and row[k] == sum(reader[label] for reader in readers)
+                for k, label in (("probes", "requests"), ("confirmed", "confirmed"), ("hits", "hits"))),
+            "reader mismatch")
+    row["readers"] = readers
+
+
+def verdict(report):
+    # Preserve the original four stages and aggregate result. A missing
+    # running sample is an evidence gap, never evidence of an endpoint.
+    rows = report["runs"]
+    require([row["phase"] for row in rows] == ["first", "reopen", "privacy", "restore"], "missing phase")
+    for row in rows:
+        readers = reader_totals(row["network"])
+        require(row.get("readers") == readers and all(type(n) is int for r in row["readers"] for n in r.values())
+                and row["hits"] == sum(r["hits"] for r in readers), "reader mismatch")
+    hits = any(row["hits"] for row in rows)
+    gaps = [dict(phase=row["phase"], reader=r["reader"]) for row in rows
+            for r in row["readers"] if not r["confirmed"]]
+    report.update(reader_gaps=gaps, aggregate_status="investigate" if hits else "sampled")
+    if hits:
+        report["status"] = "investigate"
+        return 3
+    if gaps:
+        report.update(status="incomplete", reason="insufficient reader coverage")
+        return 1
+    report["status"] = "sampled"
+    return 0
+
+
+def warmup(row, workers, roots):
+    # Separate origin and counters. Both requests start with their own budget.
+    warm = dict(network=[], hits=0, probes=0)
+    origin = time.perf_counter_ns()
+    pending = {i: (1, time.perf_counter_ns(), submit()) for i, submit in enumerate(workers)}
+    try:
+        collect(warm, pending, origin, drain=True)
+    finally:
+        results = sorted(warm["network"], key=lambda x: x["reader"])
+        row["suspended"] = [{key: sample[key] for key in COUNTERS} for sample in results]
+        row["warm_details"] = [{key: sample[key] for key in ("reader", "elapsed_ns", "detail", *STAMPS)}
+                               for sample in results]
+    require(len(results) == 2 and not warm["hits"] and all(
+        sample["host"] == sample["seen"] == len(roots) and not sample["gone"] and not sample["missed"]
+        for sample in results), "suspended coverage")
+    warm.update(network=results, submitted=[1, 1], confirmed=2)
+    summarize_readers(warm)
+
+
 def observe(row, job, port, roots, workers, markers):
     # Warm the providers on our own suspended launchers. Exclude this check
     # from running coverage and refuse to proceed on any unexplained hit.
     row.update(tree=[], network=[], probes=0, hits=0, missed=0, suspended=[], marker_ms={})
-    for check in [submit() for submit in workers]:
-        warm = check.result(timeout=QUERY_TIMEOUT)
-        row["suspended"].append(warm)
-        require(warm["host"] == len(roots) and warm["seen"] == len(roots)
-                and not any(warm[key] for key in HITS + ("stale",)), "suspended coverage")
-    start = time.perf_counter()
+    warmup(row, workers, roots)
+    start = time.perf_counter_ns()
+    sequence = row["submitted"] = [0, 0]
 
     def ms():
-        return round(1000 * (time.perf_counter() - start), 3)
+        return elapsed(start, time.perf_counter_ns())
 
     for _, thread in roots:
         require(startup.resume(thread) == 1, "resume")
@@ -412,13 +595,7 @@ def observe(row, job, port, roots, workers, markers):
             row.update(exit=[win.GetExitCodeProcess(p) for p, _ in roots], wall_ms=end,
                        at_exit=last["active"], at_exit_retries=last["retries"])
         stop = end is not None and (not values["active"] or ms() - end >= 5000)
-        for index, (sent, future) in list(pending.items()):
-            require(ms() - sent < QUERY_TIMEOUT * 1000, "probe timeout")
-            if future.done() or stop:
-                result = future.result(timeout=max(0, QUERY_TIMEOUT - (ms() - sent) / 1000))
-                del pending[index]
-                record(row, result)
-                row["network"].append(dict(start_ms=sent, end_ms=ms(), reader=index, **result))
+        collect(row, pending, start, drain=stop)
         if stop:
             info = Accounting()
             require(startup.query(job, 1, c.byref(info), c.sizeof(info), None), "job accounting")
@@ -436,7 +613,8 @@ def observe(row, job, port, roots, workers, markers):
         # the first reader. Neither may query before verifying job membership.
         for index, submit in enumerate(workers):
             if index not in pending and values["active"] and (index == 0 or row["peak_core"]):
-                pending[index] = (ms(), submit())
+                sequence[index] += 1
+                pending[index] = (sequence[index], time.perf_counter_ns(), submit())
         require(ms() < 90000, "program timeout")
         candidate = receive(port, PERIOD_MS)
     row["network"].sort(key=lambda sample: sample["start_ms"])
@@ -447,6 +625,7 @@ def observe(row, job, port, roots, workers, markers):
         ticks = [0, *(x[field] for x in samples), max(end, row["tree"][-1]["ms"])]
         gaps = [b - a for a, b in zip(ticks, ticks[1:])]
         row[label + "_max_gap_ms"] = round(max(gaps), 3)
+    summarize_readers(row)
     complete(row)
 
 
@@ -486,7 +665,10 @@ def failure_code(exc):
                "job retry count", "program failed", "insufficient coverage", "job not drained",
                "missed process lifetime", "unverified notification", "notification read",
                "invalid member notification", "probe timeout", "probe exit", "program timeout",
-               "drain timeout", "no samples", "unexpected notification key"}
+               "drain timeout", "no samples", "unexpected notification key", "probe sequence",
+               "suspended coverage", "invalid reader", "unscoped timing", "invalid counts",
+               "probe chronology", "invalid query timing", "recheck mismatch", "reader mismatch",
+               "incomplete probe response", "coverage mismatch", "invalid reader mode", "hit mismatch"}
     if type(exc) is ValueError and str(exc) in allowed:
         return str(exc)
     return "unspecified"
@@ -503,7 +685,7 @@ def measure(argv):
                     TEST / "Probe.cs", WINDOW]
     sources = {path.name: digest(path) for path in dependencies}
     report = dict(build=build, manifest=pin, sources=sources, at=datetime.now().astimezone().isoformat(),
-                  python=sys.version.split()[0], period_ms=PERIOD_MS, trigger="job_port_or_timeout",
+                  python=sys.version.split()[0], period_ms=PERIOD_MS, trigger="job_port_or_timeout", timing_version=1,
                   runs=[], status="running", scope="job_samples_only")
 
     def save():
@@ -551,8 +733,7 @@ def measure(argv):
             save()
             print(phase, row["probes"], row["hits"], row["residual"], flush=True)
         verify_inputs()
-        report["status"] = "investigate" if any(row["hits"] for row in report["runs"]) else "sampled"
-        return 3 if report["status"] == "investigate" else 0
+        return verdict(report)
     except BaseException as exc:
         report.update(status="incomplete", error=type(exc).__name__, reason=failure_code(exc))
         raise

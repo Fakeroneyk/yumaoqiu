@@ -73,10 +73,58 @@ internal static class ProbeCases
                                   value => { throw new InvalidOperationException(); }));
     }
 
+    static void CheckTiming()
+    {
+        long tick = Stopwatch.Frequency;
+        var counts = Probe.NewTotals();
+        // Overlap: TCP waits longer in the queue, UDP takes longer to read.
+        var tcp = new Probe.Table { Start = 4*tick, End = 5*tick, Direct = false };
+        var udp = new Probe.Table { Start = 2*tick, End = 6*tick, Direct = true };
+        Probe.Timings(counts, tick, 7*tick, tcp, udp);
+        Check(counts["tcp_queue_us"] == 3000000 && counts["tcp_us"] == 1000000);
+        Check(counts["udp_queue_us"] == 1000000 && counts["udp_us"] == 4000000);
+        Check(counts["join_us"] == 6000000 && counts["tcp_direct"] == 0 && counts["udp_direct"] == 1);
+        Reject(() => Probe.Timings(counts, 3*tick, 7*tick, tcp, udp));
+        Reject(() => Probe.Timings(counts, tick, 5*tick, tcp, udp));
+        tcp.End = tcp.Start - 1;
+        Reject(() => Probe.Timings(counts, tick, 7*tick, tcp, udp));
+        Check(Probe.Micros(tick, tick) == 0);
+        Reject(() => Probe.Micros(tick, tick - 1));
+    }
+
+    static void CheckRecheck()
+    {
+        // Ignore the out parameter on failure. Never infer exit from a failed wait.
+        Check(Probe.MemberFailure(false, false, 0) == "gone_unknown");
+        Check(Probe.MemberFailure(false, true, 258) == "gone_unknown");
+        Check(Probe.MemberFailure(true, false, 0) == "gone_outside");
+        Check(Probe.MemberFailure(true, true, 0) == "gone_exited");
+        Check(Probe.MemberFailure(true, true, uint.MaxValue) == "gone_unknown");
+        Check(Probe.MemberFailure(true, true, 128) == "gone_unknown");
+        Check(Probe.MemberFailure(true, true, 258) == null);
+        var counts = Probe.NewTotals();
+        var hits = new List<string> { "remote", "udp" };
+        Probe.Tally(counts, Probe.MemberFailure(true, true, 0), null, hits);
+        Probe.Tally(counts, Probe.MemberFailure(true, false, 258), null, hits);
+        Probe.Tally(counts, Probe.MemberFailure(true, true, 258), null, hits);
+        Probe.Tally(counts, Probe.MemberFailure(false, false, 0), null, hits);
+        Check(counts["gone_exited"] == 1 && counts["gone_outside"] == 1 &&
+              counts["gone_identity"] == 1 && counts["gone_unknown"] == 1);
+        Check(counts["gone"] == 4 && counts["stale"] == 8 && counts["seen"] == 0);
+        Check(counts["remote"] == 0 && counts["udp"] == 0 && counts["unknown"] == 0);
+        Probe.Tally(counts, null, "other", hits);
+        Check(counts["other"] == 1 && counts["hits_other"] == 2 && counts["seen"] == 1);
+        Check(counts["remote"] == 1 && counts["udp"] == 1 && counts["gone"] == 4 && counts["stale"] == 8);
+        Probe.Tally(counts, null, null, new List<string>());
+        Check(counts["gone_identity"] == 2 && counts["gone"] == 5 && counts["stale"] == 8);
+    }
+
     public static int Main()
     {
         CheckSnapshots();
         CheckReaders();
+        CheckTiming();
+        CheckRecheck();
         Check(Probe.Tcp(2, "0.0.0.0") == "listen");
         Check(Probe.Tcp(100, "::") == "bound");
         Check(Probe.Tcp(5, "127.31.22.1") == "loop");
@@ -103,7 +151,11 @@ internal static class ProbeCases
         {
             var outside = (uint)Process.GetCurrentProcess().Id;
             Check(Probe.OpenMember(job, outside) == IntPtr.Zero);
-            Check(Probe.Measure(job)["seen"] == 0);
+            var empty = Probe.Measure(job);
+            Check(empty.Count == 32 && empty["seen"] == 0 && empty["member_us"] >= 0);
+            foreach (string key in new[] { "tcp_queue_us", "tcp_us", "udp_queue_us", "udp_us", "join_us",
+                "recheck_us", "tcp_direct", "udp_direct", "gone", "gone_exited", "gone_outside",
+                "gone_identity", "gone_unknown" }) Check(empty[key] == 0);
             Reject(() => Probe.Measure(IntPtr.Zero));
         }
         finally { CloseHandle(job); }
