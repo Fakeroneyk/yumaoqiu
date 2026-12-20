@@ -550,13 +550,67 @@ static class QualitySessionTests
         Console.WriteLine("joined");
     }
 
+    static void RestoreTransfer()
+    {
+        foreach (string mode in new[] { "normal", "cancel", "stale", "foreign", "swapped", "other", "wrong-answer" })
+        {
+            var c = new Case { WithHistory = true, Absent = true };
+            var shared = new object();
+            var target = c.TargetPage(c.Current,Fp).Rows[1];
+            var original = c.Start().Restore(Fp,target).Write;
+            byte[] initial = original.Request(false);
+            c.Disk.Publish(initial,1);
+            var prior = new QualitySession(c.Work,c.Current,()=>c.Current,c.Page,c.Send,()=>0,shared);
+            var seen = prior.Lookup();
+            Check(seen.Restore == 2 && seen.State == "absent");
+            c.Absent = false;
+            QualitySession next = null;
+            Func<StatusReply> fresh = delegate
+            {
+                if (mode == "cancel") Check(next.CancelBeforeSend());
+                return mode == "stale" ? Snapshot(6) : c.Current;
+            };
+            next = new QualitySession(c.Work,c.Current,fresh,c.Page,c.Send,()=>0,
+                mode == "foreign" ? new object() : shared);
+            QualityComparison confirmed;
+            if (mode == "other")
+            {
+                next.Begin(c.Ready,c.Frame,Choices,false);
+                confirmed = next.AfterClose(c.Closed);
+            }
+            else confirmed = next.Restore(Fp,target);
+            if (mode == "swapped")
+            {
+                c.Disk.Resolve(initial,1);
+                c.Disk.Publish(initial,1);
+            }
+            if (mode == "wrong-answer") seen = new QualityOutcome();
+            if (mode == "normal")
+            {
+                var done = next.CommitRestore(confirmed,prior,seen);
+                Check(c.Saves == 1 && c.Lookups == 1 && done.State == "saved" && done.Restore == 2);
+                Check(c.Last.Id != original.Id && c.Last.Id == confirmed.Write.Id);
+                Reject(() => prior.Acknowledge(seen));
+                Reject(() => next.CommitRestore(confirmed,prior,seen));
+                next.Acknowledge(done);
+                Check(c.Disk.Read() == null);
+            }
+            else
+            {
+                Reject(() => next.CommitRestore(confirmed,prior,seen));
+                Check(c.Saves == 0 && c.Lookups == 1 && c.Disk.Read().SequenceEqual(initial));
+            }
+        }
+        Console.WriteLine("restore-transfer");
+    }
+
     static int Main()
     {
         try
         {
             if (Directory.GetCurrentDirectory().IndexOf(@"\.local\",StringComparison.OrdinalIgnoreCase)<0 ||
                 Directory.GetFileSystemEntries(".").Length!=0) return 1;
-            Guard(); Compare(); History(); Cancelled(); CancelBeforeSend(); RefreshBounds(); Durable(); Unconfirmed(); InFlight(); Handoff(); ReceiptBoundary(); Joined();
+            Guard(); Compare(); History(); Cancelled(); CancelBeforeSend(); RefreshBounds(); Durable(); Unconfirmed(); InFlight(); Handoff(); ReceiptBoundary(); Joined(); RestoreTransfer();
             Console.WriteLine("checks="+checks);
             return 0;
         }

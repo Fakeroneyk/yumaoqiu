@@ -117,20 +117,77 @@ def verify_live(mode, live):
         assert 0 < shot["responseMs"] <= shot["confirmedMs"] and 0 < shot["sampleMs"] <= shot["confirmedMs"]
 
 
+def exit_steps(pending, stay, both=False):
+    return [f"exit exit-request pending={pending} stay={stay} both={both}",
+            "exit wait QualityExitConfirmation", "exit prompt-active", "exit exit-verified"]
+
+
 def verify_dialog_steps(mode, text):
-    """Require a foreground owner and one ready, active prompt per decision."""
-    expected = ["foreground foreground-confirmed"]
+    """Match the order of readiness, negative gestures, actual decisions and exits."""
+    expected = ["startup start " + mode, "foreground wait StudioWindow", "foreground foreground-confirmed"]
     for decision in DIALOGS[mode]:
-        stage = "dialog-" + decision.split(":")[0]
-        expected.extend([stage + " prompt-shown", stage + " prompt-active", stage + " decision " + decision])
+        kind, response = decision.split(":")
+        prefix = "dialog-" + kind + " "
+        expected.extend(prefix + action for action in ("wait QualityDialog", "prompt-shown", "prompt-active"))
+        if kind not in ("reader", "unchanged"):
+            expected.append(prefix + "negative-gestures")
+        if kind == "stale":
+            expected.append(prefix + "stale-mutation")
+        if response == "yes":
+            expected.append(prefix + "press")
+        expected.append(prefix + "decision " + decision)
+    if mode == "conflict":
+        expected.extend(exit_steps(True, True, True))
+    expected.append("settled exercise-finished")
+    exits = mode not in ("save", "lookup")
+    if exits:
+        for stay in (True, False):
+            expected.extend(exit_steps(mode != "restore", stay))
+    expected.append(("exit" if exits else "settled") + " application-exit True")
+
+    last = -1
+    since = None
+    waiting_ms = -1
     observed = []
     for line in text.splitlines():
-        stamp, event = line.split(" ", 1)
-        assert re.fullmatch(r"[0-9]+", stamp)
-        if event == "exit prompt-active":
+        stamp, stage, note = line.split(" ", 2)
+        assert re.fullmatch(r"[0-9]{1,8}", stamp) and re.fullmatch(r"[A-Za-z0-9-]{1,52}", stage)
+        assert last <= int(stamp) < 60000
+        last = int(stamp)
+        if re.fullmatch(r"heartbeat|preview-(?:start|requested|closed|bound)"
+                        r"|active=(?:none|studio|review|exit|other) windows=[0-9]+ modal=(?:True|False)"
+                        r" prompts=[0-9]+ replies=[0-9]+ requests=[0-9]+ responses=[0-9]+"
+                        r"|command quality\.(?:preview|restore|lookup|received|conflict|cancel|confirm)"
+                        r"|result (?:saved|failed|returned|cancelled) (?:True|False) (?:stale|conflict|unchanged)? "
+                        r"\[[0-9]+,[0-9]+,[0-9]+,[0-9]+\]", note):
             continue
-        if any(token in event.split() for token in ("foreground-confirmed", "prompt-shown", "prompt-active", "decision")):
-            observed.append(event)
+        if note.startswith("pass ") and note[5:] in CHECKS[mode]:
+            continue
+        event = stage + " " + note
+        assert len(observed) < len(expected)
+        target = expected[len(observed)]
+        if note == "waiting-shown" or note.startswith("waiting "):
+            assert since is not None and last - since < 16000
+            if stage == "foreground":
+                assert target == "foreground foreground-confirmed" and note != "waiting-shown"
+            elif stage == "exit":
+                assert target == "exit prompt-active" and note != "waiting-shown"
+            else:
+                assert target == stage + " prompt-shown"
+            if note != "waiting-shown":
+                wait = re.fullmatch(r"waiting ms=([0-9]{1,5}) system=(?:own|none|other) "
+                                    r"active=(?:True|False) thread=(?:True|False)", note)
+                assert wait and waiting_ms < int(wait[1]) <= last - since
+                waiting_ms = int(wait[1])
+            continue
+        assert event == target
+        if note.startswith("wait "):
+            since, waiting_ms = last, -1
+        if note in ("foreground-confirmed", "prompt-shown", "prompt-active"):
+            assert since is not None and last > 0 and last - since < 16000
+            if note != "prompt-shown":
+                since = None
+        observed.append(event)
     assert observed == expected
 
 

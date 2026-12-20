@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 // One immutable request per workspace and archive. The caller owns the archive
 // writer lock, validates the complete protocol and decides when lookup is final.
@@ -234,14 +235,20 @@ internal sealed class QualityPending
         using (var sha = SHA256.Create()) return sha.ComputeHash(input);
     }
 
-    byte[] Record(string id, byte[] request, int recordings)
+    byte[] Record(string id, byte[] request, int recordings, byte[] previous = null)
     {
-        byte[] data = new byte[Header + request.Length + Digest];
+        int start = Header + (previous == null ? 0 : Digest);
+        byte[] data = new byte[start + request.Length + Digest];
         header.CopyTo(data, 0);
         // quality.save omits the original count. Bind it to the exact request
         // and both digests as a little-endian Int32 on the Windows x64 host.
         BitConverter.GetBytes(recordings).CopyTo(data, CountOffset);
-        request.CopyTo(data, Header);
+        if (previous != null)
+        {
+            data[3] = (byte)'3';
+            previous.CopyTo(data, Header);
+        }
+        request.CopyTo(data, start);
         Hash(id, data, data.Length - Digest).CopyTo(data, data.Length - Digest);
         return data;
     }
@@ -308,20 +315,174 @@ internal sealed class QualityPending
         }
     }
 
+    // The normal record and witness stay unchanged. A replacement binds the
+    // predecessor's exact bytes (including its NTFS identity digest).
+    static byte[] Fingerprint(byte[] data)
+    {
+        using (var sha = SHA256.Create()) return sha.ComputeHash(data);
+    }
+
+    // An absent root marker and absent directory entries may come from
+    // different points of *multiple* transfers. Only the all-empty result
+    // requires a second snapshot serialized with the naming transition.
+    sealed class TransferLock : IDisposable
+    {
+        readonly Mutex mutex;
+
+        internal TransferLock(string workId, byte[] header)
+        {
+            var key = Hash("transfer:" + workId, header, header.Length);
+            mutex = new Mutex(false, @"Global\RallyLens.Quality." + BitConverter.ToString(key));
+            try
+            {
+                if (!mutex.WaitOne(0)) throw new IOException();
+            }
+            catch (AbandonedMutexException)
+            {
+                // We own the mutex now. The records must still pass every
+                // ordinary identity and content check under this handle.
+            }
+            catch
+            {
+                mutex.Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            try { mutex.ReleaseMutex(); }
+            finally { mutex.Dispose(); }
+        }
+    }
+
+    sealed class Entry
+    {
+        internal readonly FileStream File;
+        internal readonly string Id;
+        internal readonly byte[] Data, Request, Previous;
+        internal readonly int Count;
+
+        internal Entry(FileStream file, string id, byte[] data, byte[] request, int count, byte[] previous)
+        {
+            File = file;
+            Id = id;
+            Data = data;
+            Request = request;
+            Count = count;
+            Previous = previous;
+        }
+    }
+
+    Entry Load(FileStream file, string parent)
+    {
+        string id = workId + parent + Identity(file.SafeFileHandle, false);
+        byte[] data = ReadBytes(file, Header + Limit + 2 * Digest);
+        if (data.Length <= Header + Digest) throw new InvalidDataException();
+        int count = BitConverter.ToInt32(data, CountOffset);
+        byte[] previous = null;
+        int start = Header;
+        if (data[3] == (byte)'3')
+        {
+            start += Digest;
+            if (data.Length <= start + Digest) throw new InvalidDataException();
+            previous = new byte[Digest];
+            Buffer.BlockCopy(data, Header, previous, 0, Digest);
+        }
+        byte[] request = new byte[data.Length - start - Digest];
+        Buffer.BlockCopy(data, start, request, 0, request.Length);
+        Validate(request, count);
+        Verify(data, Record(id, request, count, previous));
+        return new Entry(file, id, data, request, count, previous);
+    }
+
     internal byte[] Read()
     {
         Recordings = 0;
-        return Inspect(null, 0);
+        return Inspect(null, 0, null, 0, null);
     }
 
     internal void Resolve(byte[] request, int recordings)
     {
         if (readOnly) throw new IOException();
         Validate(request, recordings);
-        Inspect(request, recordings);
+        lock (publication) Inspect(request, recordings, null, 0, null);
     }
 
-    byte[] Inspect(byte[] expected, int expectedCount)
+    // Carry forward the identity actually inspected by the prior lookup.
+    internal void Replace(QualityPending prior, byte[] request, int recordings, byte[] next, int count,
+                          Action beginSwitch = null)
+    {
+        if (readOnly || prior.readOnly || prior.observed == null || observed != null ||
+            prior.active != active || prior.workId != workId || prior.folderId != folderId ||
+            count < recordings) throw new IOException();
+        Validate(request, recordings);
+        Validate(next, count);
+        lock (publication)
+        {
+            observed = prior.observed;
+            Inspect(request, recordings, next, count, beginSwitch);
+        }
+    }
+
+    void RetireToStage(Entry entry, FileStream final, FileStream guard, FileStream temp)
+    {
+        if (entry.File == guard)
+        {
+            // Interrupted replacement. We already verified every surviving
+            // predecessor byte, and the new request remains at the root.
+            if (temp != null)
+            {
+                Remove(temp);
+                temp.Dispose();
+            }
+            Rename(guard, stage);
+        }
+        else
+        {
+            if (final != null) Rename(final, stage);
+            if (guard != null)
+            {
+                Remove(guard);
+                guard.Dispose();
+            }
+        }
+    }
+
+    void Switch(Entry old, string parent, FileStream final, FileStream guard, FileStream temp,
+                byte[] next, int count, Action beginSwitch)
+    {
+        string token = Guid.NewGuid().ToString("N") + ".prepare";
+        using (var transition = new TransferLock(workId, header))
+        using (var file = Open(Path.Combine(folder, token), true, true))
+        using (var proof = Open(Path.Combine(work, "quality-" + token), true, true))
+        {
+            string id = workId + parent + Identity(file.SafeFileHandle, false);
+            byte[] data = Record(id, next, count, Fingerprint(old.Data));
+            WriteNew(file, data);
+            byte[] witness = Witness(proof, data);
+            WriteNew(proof, witness);
+            if (beginSwitch != null) beginSwitch();
+            RetireToStage(old, final, guard, temp);
+            // Before this rename a restart finds the old stage. After it, the
+            // root record alone proves the successor, including its predecessor.
+            Rename(file, active);
+            FlushAndCheck(file, data);
+            Remove(old.File);
+            old.File.Dispose();
+            Rename(file, stage);
+            Rename(proof, active);
+            FlushAndCheck(proof, witness);
+            Rename(file, pending);
+            FlushAndCheck(file, data);
+            using (var conflict = Open(stage, false, false))
+                if (conflict != null) throw new InvalidDataException();
+            observed = id;
+            Recordings = count;
+        }
+    }
+
+    byte[] Inspect(byte[] expected, int expectedCount, byte[] next, int count, Action beginSwitch)
     {
         bool clear = expected != null;
         using (var pins = new Pins())
@@ -332,45 +493,54 @@ internal sealed class QualityPending
             using (var final = parent == null ? null : Open(pending, clear, false))
             using (var temp = parent == null ? null : Open(stage, clear, false))
             {
-                if (final == null && temp == null)
+                Entry entry;
+                if (guard != null && guard.Length != Digest)
                 {
-                    if (clear || guard != null) throw new InvalidDataException();
-                    return null;
-                }
-                if (final != null && (guard == null || temp != null)) throw new InvalidDataException();
-                var file = final ?? temp;
-                string id = workId + parent + Identity(file.SafeFileHandle, false);
-                byte[] data = ReadBytes(file, Header + Limit + Digest);
-                if (data.Length <= Header + Digest) throw new InvalidDataException();
-                int recordings = BitConverter.ToInt32(data, CountOffset);
-                byte[] request = new byte[data.Length - Header - Digest];
-                Buffer.BlockCopy(data, Header, request, 0, request.Length);
-                Validate(request, recordings);
-                Verify(data, Record(id, request, recordings));
-                if (guard != null) Verify(ReadBytes(guard, Digest), Witness(guard, data));
-                if (clear)
-                {
-                    Verify(request, expected);
-                    if (recordings != expectedCount || (observed != null && observed != id))
-                        throw new InvalidDataException();
-                    // Undo the publication steps in reverse order. A crash at
-                    // either boundary leaves a complete stage for lookup.
-                    if (final != null) Rename(final, stage);
-                    if (guard != null)
-                    {
-                        Remove(guard);
-                        guard.Dispose();
-                    }
-                    Remove(file);
-                    observed = null;
-                    Recordings = 0;
+                    if (parent == null || final != null) throw new InvalidDataException();
+                    entry = Load(guard, parent);
+                    if (entry.Previous == null) throw new InvalidDataException();
+                    if (temp != null) Verify(Fingerprint(Load(temp, parent).Data), entry.Previous);
                 }
                 else
                 {
-                    observed = id;
-                    Recordings = recordings;
+                    if (final == null && temp == null)
+                    {
+                        if (clear || guard != null) throw new InvalidDataException();
+                        // Another process may have moved a stage to the root
+                        // between our first root probe and the stage probe.
+                        // Recheck in publication order, including the last rename.
+                        using (var transition = new TransferLock(workId, header))
+                        using (var moving = Open(active, false, false))
+                        using (var staging = parent == null ? null : Open(stage, false, false))
+                        using (var published = parent == null ? null : Open(pending, false, false))
+                            if (moving != null || staging != null || published != null) throw new IOException();
+                        return null;
+                    }
+                    if (final != null && (guard == null || temp != null)) throw new InvalidDataException();
+                    entry = Load(final ?? temp, parent);
+                    if (guard != null) Verify(ReadBytes(guard, Digest), Witness(guard, entry.Data));
                 }
-                return request;
+                if (clear)
+                {
+                    Verify(entry.Request, expected);
+                    if (entry.Count != expectedCount || (observed != null && observed != entry.Id))
+                        throw new InvalidDataException();
+                    if (next != null)
+                        Switch(entry, parent, final, guard, temp, next, count, beginSwitch);
+                    else
+                    {
+                        RetireToStage(entry, final, guard, temp);
+                        Remove(entry.File);
+                        observed = null;
+                        Recordings = 0;
+                    }
+                }
+                else
+                {
+                    observed = entry.Id;
+                    Recordings = entry.Count;
+                }
+                return entry.Request;
             }
         }
     }

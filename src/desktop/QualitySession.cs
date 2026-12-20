@@ -86,7 +86,7 @@ internal sealed class QualityOutcome
 // a pipe reader or deleting evidence of a possibly completed transaction.
 internal sealed class QualitySession
 {
-    enum Phase { New, WaitingForClose, Reading, Comparing, Publishing, Sending, Checking, Answered, Done }
+    enum Phase { New, WaitingForClose, Reading, Comparing, Publishing, Switching, Sending, Checking, Answered, Done }
     readonly object gate = new object(), owner;
     readonly StatusReply basis;
     readonly QualityPending pending;
@@ -310,6 +310,47 @@ internal sealed class QualitySession
 
     internal QualityOutcome Commit(QualityComparison confirmed)
     {
+        return PublishConfirmed(confirmed, null, null);
+    }
+
+    internal QualityOutcome CommitRestore(QualityComparison confirmed, QualitySession prior, QualityOutcome seen)
+    {
+        if (prior == null || prior == this || prior.owner != owner || seen == null)
+            throw new InvalidOperationException();
+        return PublishConfirmed(confirmed, prior, seen);
+    }
+
+    void Transfer(QualitySession prior, QualityOutcome seen, QualityWrite next, StatusReply current)
+    {
+        lock (prior.gate)
+        {
+            prior.Require(Phase.Answered);
+            if (prior.basis.ReadOnly || seen != prior.answer || seen.State != "absent" || seen.Restore == 0 ||
+                current.ArchiveId != prior.basis.ArchiveId || current.Revision < prior.knownRevision ||
+                current.RecordingCount < prior.knownCount ||
+                current.RecordingCount - prior.knownCount > current.Revision - prior.knownRevision)
+                throw new InvalidOperationException();
+            var old = QualityWrite.Recover(prior.original, current.ArchiveId, prior.originalCount);
+            if (old.Id == next.Id || old.Restore != next.Restore || next.Version < old.Version ||
+                old.Fingerprint != next.Fingerprint || !old.Clip.Same(next.Clip) ||
+                !System.Linq.Enumerable.SequenceEqual(old.Answers, next.Answers))
+                throw new InvalidDataException();
+            prior.phase = Phase.Done;
+        }
+        pending.Replace(prior.pending, prior.original, prior.originalCount, original, originalCount, () =>
+        {
+            // This short section is the last cancellation point that keeps
+            // the old identity. A later cancellation still prevents the send.
+            lock (gate)
+            {
+                Require(Phase.Publishing);
+                phase = Phase.Switching;
+            }
+        });
+    }
+
+    QualityOutcome PublishConfirmed(QualityComparison confirmed, QualitySession prior, QualityOutcome seen)
+    {
         lock (gate)
         {
             Require(Phase.Comparing);
@@ -325,10 +366,11 @@ internal sealed class QualitySession
             original = request.Request(false);
             lock (gate) { Require(Phase.Publishing); CheckTime(); }
             originalCount = request.Recordings;
-            pending.Publish(original, originalCount);
+            if (prior == null) pending.Publish(original, originalCount);
+            else Transfer(prior, seen, request, current);
             lock (gate)
             {
-                Require(Phase.Publishing);
+                Require(prior == null ? Phase.Publishing : Phase.Switching);
                 CheckTime();
                 phase = Phase.Sending;
             }

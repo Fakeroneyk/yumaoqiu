@@ -273,9 +273,10 @@ internal sealed partial class StudioWindow
         item.Publishing = true;
         var prior = item.Session;
         item.Session = next;
-        await Task.Run(() => prior.Acknowledge(result));
+        // Keep the exact prior request until its replacement is durable.
+        await Task.Run(() => prior.Refresh(result));
         await VerifySelection(item);
-        var published = await Task.Run(() => next.Commit(comparison));
+        var published = await Task.Run(() => next.CommitRestore(comparison, prior, result));
         await DeliverReview(item,published);
     }
 

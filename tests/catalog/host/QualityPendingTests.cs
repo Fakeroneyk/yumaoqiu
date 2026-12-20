@@ -44,6 +44,25 @@ internal sealed class FileStream : System.IO.FileStream
     }
 }
 
+// The test binary can pause after an actual missing-file result without
+// changing that result or altering the application assembly.
+internal static class Marshal
+{
+    [ThreadStatic] internal static Action FirstMissing;
+
+    internal static int GetLastWin32Error()
+    {
+        int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+        if (error == 2 && FirstMissing != null)
+        {
+            var pause = FirstMissing;
+            FirstMissing = null;
+            pause();
+        }
+        return error;
+    }
+}
+
 internal static class QualityPendingTests
 {
     static readonly string Archive = new string('a', 32), Other = new string('b', 32);
@@ -439,6 +458,145 @@ internal static class QualityPendingTests
         }
     }
 
+    static Case CutReplacement(int point)
+    {
+        var c = new Case();
+        var start = new ProcessStartInfo(typeof(QualityPendingTests).Assembly.Location, "--replace " + point)
+        {
+            WorkingDirectory = c.Work, UseShellExecute = false, CreateNoWindow = true
+        };
+        using (var child = Process.Start(start))
+            Check(child.WaitForExit(10000) && child.ExitCode == 80 + point);
+        Check(File.Exists(c.Pending) == (point <= 2 || point == 7));
+        Check(File.Exists(c.Stage) == (point == 3 || point == 4 || point == 6));
+        Check(File.Exists(c.Active) == (point != 3));
+        if (point == 4 || point == 5) Check(new FileInfo(c.Active).Length > 32);
+        return c;
+    }
+
+    static void ReplaceInterrupted()
+    {
+        // Storage layer only. Session tests separately bind real restore commands.
+        for (int point = 1; point <= 7; point++)
+        {
+            var c = CutReplacement(point);
+            byte[] expected = point <= 3 ? A : B;
+            var reader = c.Open(true);
+            Check(reader.Read().SequenceEqual(expected));
+            Reject(() => reader.Resolve(expected, 1));
+            Reject(() => c.Open(false).Publish(A, 1));
+            var prior = c.Open(false);
+            Check(prior.Read().SequenceEqual(expected));
+            var update = c.Open(false);
+            Reject(() => update.Replace(prior, expected, 2, B, 2));
+            update = c.Open(false);
+            byte[] next = point <= 3 ? B : A;
+            update.Replace(prior, expected, 1, next, 1);
+            Check(c.Open(true).Read().SequenceEqual(next));
+            Check(File.ReadAllBytes(c.Pending)[3] == (byte)'3');
+            Check(new FileInfo(c.Active).Length == 32 && !File.Exists(c.Stage));
+            update.Resolve(next, 1);
+            Check(c.Open(false).Read() == null);
+        }
+        foreach (int point in new[] { 4, 5 })
+        {
+            var c = CutReplacement(point);
+            var writer = c.Open(false);
+            Check(writer.Read().SequenceEqual(B));
+            writer.Resolve(B, 1);
+            Check(c.Open(true).Read() == null);
+        }
+        var torn = CutReplacement(4);
+        byte[] old = File.ReadAllBytes(torn.Stage);
+        File.WriteAllBytes(torn.Stage, old.Take(old.Length - 1).ToArray());
+        torn.Blocked();
+        File.WriteAllBytes(torn.Stage, old);
+        Check(torn.Open(true).Read().SequenceEqual(B));
+        var swapped = CutReplacement(5);
+        File.Move(swapped.Active, swapped.Active + ".held");
+        File.Copy(swapped.Active + ".held", swapped.Active);
+        swapped.Blocked();
+        var staged = CutReplacement(5);
+        File.Move(staged.Active, staged.Stage);
+        Check(staged.Open(true).Read().SequenceEqual(B));
+        staged.Open(false).Resolve(B, 1);
+        Check(staged.Open(true).Read() == null);
+
+        for (int point = 1; point <= 2; point++)
+        {
+            var c = new Case();
+            c.Writer.Publish(A, 1);
+            var record = File.ReadAllBytes(c.Pending);
+            var proof = File.ReadAllBytes(c.Active);
+            int writes = 0;
+            FileStream.BeforeWrite = delegate
+            {
+                if (++writes == point) throw new IOException("disk full", unchecked((int)0x80070070));
+            };
+            try { Reject(() => c.Open(false).Replace(c.Writer, A, 1, B, 1)); }
+            finally { FileStream.BeforeWrite = null; }
+            Check(writes == point && File.ReadAllBytes(c.Pending).SequenceEqual(record) &&
+                  File.ReadAllBytes(c.Active).SequenceEqual(proof));
+            Check(c.Open(true).Read().SequenceEqual(A));
+        }
+    }
+
+    // Freeze the writer between durable names while the reader observes
+    // absence at two different moments. It must not infer an empty workspace.
+    static void MovingRecord()
+    {
+        var c = new Case();
+        c.Writer.Publish(A, 1);
+        var writer = c.Open(false);
+        var reader = c.Open(true);
+        using (var stage = new ManualResetEventSlim())
+        using (var inspected = new ManualResetEventSlim())
+        using (var moved = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
+        {
+            int closes = 0;
+            var task = Task.Run(() =>
+            {
+                int current = Thread.CurrentThread.ManagedThreadId;
+                FileStream.AfterClose = delegate
+                {
+                    if (Thread.CurrentThread.ManagedThreadId != current) return;
+                    if (++closes == 1)
+                    {
+                        stage.Set();
+                        if (!inspected.Wait(5000)) throw new TimeoutException();
+                    }
+                    else if (closes == 2)
+                    {
+                        moved.Set();
+                        if (!release.Wait(5000)) throw new TimeoutException();
+                    }
+                };
+                try { writer.Replace(c.Writer, A, 1, B, 1); }
+                finally { FileStream.AfterClose = null; }
+            });
+            try
+            {
+                Check(stage.Wait(5000));
+                Marshal.FirstMissing = delegate
+                {
+                    inspected.Set();
+                    Check(moved.Wait(5000));
+                };
+                Reject(() => reader.Read());
+                Check(inspected.IsSet && moved.IsSet);
+            }
+            finally
+            {
+                Marshal.FirstMissing = null;
+                inspected.Set();
+                release.Set();
+                Check(task.Wait(10000));
+            }
+            Check(reader.Read().SequenceEqual(B));
+        }
+    }
+
     static void Writers()
     {
         var c = new Case();
@@ -475,6 +633,21 @@ internal static class QualityPendingTests
     {
         string cwd = Directory.GetCurrentDirectory();
         if (cwd.IndexOf(@"\.local\", StringComparison.OrdinalIgnoreCase) < 0) return 1;
+        if (args.Length == 2 && args[0] == "--replace")
+        {
+            Guid worker;
+            int point = Int32.Parse(args[1]), step = 0;
+            if (point < 1 || point > 7 || !Guid.TryParseExact(Path.GetFileName(cwd), "N", out worker) ||
+                Directory.GetFileSystemEntries(".").Length != 0) return 1;
+            var prior = new QualityPending(cwd, Archive, false);
+            prior.Publish(A, 1);
+            var next = new QualityPending(cwd, Archive, false);
+            Action cut = delegate { if (++step == point) Environment.Exit(80 + point); };
+            FileStream.AfterFlush = cut;
+            FileStream.AfterClose = cut;
+            next.Replace(prior, A, 1, B, 1);
+            return 2;
+        }
         if (args.Length == 2 && args[0] == "--interrupt")
         {
             Guid worker;
@@ -497,6 +670,8 @@ internal static class QualityPendingTests
         Replacement();
         Paths(args.Length == 1);
         Interruptions();
+        ReplaceInterrupted();
+        MovingRecord();
         Writers();
         Console.WriteLine("checks=" + checks);
         return 0;

@@ -23,7 +23,7 @@ SUITES = {
     "QualitySessionTests": (*PROTOCOL, "SampleProtocol", "SampleRange", "SampleResource", "SamplePlayback",
                             "QualityPending", "CoreClient", "QualitySession"),
 }
-GROUPS = ["gates", "comparison", "restore", "cancel", "before-send", "refresh-bounds", "restart", "absent", "late", "handoff", "receipt-boundary", "joined"]
+GROUPS = ["gates", "comparison", "restore", "cancel", "before-send", "refresh-bounds", "restart", "absent", "late", "handoff", "receipt-boundary", "joined", "restore-transfer"]
 
 
 def sha(p):

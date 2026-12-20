@@ -90,6 +90,60 @@ internal static partial class PlaybackWindow
                 f.DialogResult = DialogResult.Cancel;
     }
 
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetActiveWindow();
+
+    static bool InFront(Form window)
+    {
+        return window.Visible && window.IsHandleCreated && Form.ActiveForm == window &&
+               GetForegroundWindow() == window.Handle;
+    }
+
+    // No activation requests. Compare handles locally without recording the
+    // identity, title or content of any window outside this test.
+    static void TraceWait(Form window, long milliseconds)
+    {
+        IntPtr foreground = GetForegroundWindow();
+        TraceReview("waiting ms=" + milliseconds + " system=" +
+            (foreground == window.Handle ? "own" : foreground == IntPtr.Zero ? "none" : "other") +
+            " active=" + (Form.ActiveForm == window) + " thread=" + (GetActiveWindow() == window.Handle));
+    }
+
+    static async Task AwaitForeground()
+    {
+        stage = "foreground";
+        string title = owner.Text;
+        int last = 0;
+        TraceReview("wait StudioWindow");
+        var activation = Stopwatch.StartNew();
+        try
+        {
+            while (activation.ElapsedMilliseconds < 16000)
+            {
+                if (InFront(owner))
+                {
+                    TraceReview("foreground-confirmed");
+                    return;
+                }
+                long ms = activation.ElapsedMilliseconds;
+                int left = 16 - (int)(ms / 1000);
+                if (left != last)
+                {
+                    last = left;
+                    owner.Text = title + " · 等待本窗口取得前台 · 剩余 " + left + " 秒";
+                    TraceWait(owner, ms);
+                }
+                await Task.Delay(40);
+            }
+            TraceReview("owner-timeout");
+            throw new TimeoutException();
+        }
+        finally { if (!owner.IsDisposed) owner.Text = title; }
+    }
+
     [DllImport("user32.dll", EntryPoint="SendMessageW")]
     static extern IntPtr LocalKey(IntPtr target, int message, IntPtr key, IntPtr flags);
 
@@ -98,7 +152,7 @@ internal static partial class PlaybackWindow
         // Directly exercise only this modal control on our STA. Never route a
         // gesture through the system input queue or an arbitrary active window.
         var form = target.FindForm();
-        Check(form != null && form.Owner == owner && form.Modal && form == Form.ActiveForm &&
+        Check(form != null && form.Owner == owner && form.Modal && InFront(form) &&
               target.IsHandleCreated && Control.FromHandle(target.Handle) == target && target.Focused);
         LocalKey(target.Handle, message, new IntPtr(32), new IntPtr(flags));
     }
@@ -125,13 +179,18 @@ internal static partial class PlaybackWindow
     {
         TraceReview("wait " + name);
         var watch = Stopwatch.StartNew();
+        long last = -1;
+        string blocked = "appearance";
         while (watch.ElapsedMilliseconds < 16000)
         {
             await Task.Delay(35);
             var prompt = Application.OpenForms.Cast<Form>().SingleOrDefault(f => f.Name == name);
+            if (watch.ElapsedMilliseconds >= 16000) break;
+            blocked = "appearance";
             if (prompt == null || !prompt.Visible || prompt.DialogResult != DialogResult.None) continue;
             Check(prompt.Modal && prompt.Owner == owner);
-            if (Form.ActiveForm == prompt)
+            blocked = "foreground";
+            if (InFront(prompt))
             {
                 // ActiveForm can be set before the posted Shown callback. Wait
                 // for the real dialog to arm itself before sending any keys.
@@ -140,6 +199,7 @@ internal static partial class PlaybackWindow
                     var shown = (Stopwatch)prompt.GetType().GetField("shown",Private).GetValue(prompt);
                     if (!shown.IsRunning)
                     {
+                        blocked = "shown";
                         TraceReview("waiting-shown");
                         continue;
                     }
@@ -149,7 +209,13 @@ internal static partial class PlaybackWindow
                 TraceReview("prompt-active");
                 return prompt;
             }
+            if (last != watch.ElapsedMilliseconds / 1000)
+            {
+                last = watch.ElapsedMilliseconds / 1000;
+                TraceWait(prompt, watch.ElapsedMilliseconds);
+            }
         }
+        TraceReview("prompt-timeout " + blocked);
         throw new TimeoutException();
     }
 
@@ -187,7 +253,7 @@ internal static partial class PlaybackWindow
                 TraceReview("negative-gestures");
                 // Programmatic clicks, lone key releases and autorepeat must
                 // never generate approval, even while the button has focus.
-                Check(confirm.Focus());
+                Check(InFront(prompt) && confirm.Focus());
                 confirm.PerformClick();
                 Key(confirm, 0x101, 0xC0000001L);
                 Key(confirm, 0x100, 0x40000001L);
@@ -211,7 +277,11 @@ internal static partial class PlaybackWindow
                 Key(confirm, 0x101, 0xC0000001L);
                 Check(prompt.DialogResult == DialogResult.Yes);
             }
-            else cancel.PerformClick();
+            else
+            {
+                Check(InFront(prompt));
+                cancel.PerformClick();
+            }
             Dialogs.Add(kind + (accept ? ":yes" : ":cancel"));
             TraceReview("decision " + Dialogs.Last());
         }
@@ -462,11 +532,7 @@ internal static partial class PlaybackWindow
         // A background process may not activate another app's foreground
         // window. Wait for this test window to become active before playback.
         // Do not inject system input, alter focus policy or waive the gate.
-        stage = "foreground";
-        var activation = Stopwatch.StartNew();
-        while (Form.ActiveForm != owner && activation.ElapsedMilliseconds < 16000) await Task.Delay(40);
-        Check(Form.ActiveForm == owner);
-        TraceReview("foreground-confirmed");
+        await AwaitForeground();
         await Observe();
         await Expect("listen", @"(q.results=[],chrome.webview.addEventListener('message',({data:d})=>{
               if(d.type==='quality'&&d.seq>0)q.results.push(d)
@@ -531,6 +597,7 @@ internal static partial class PlaybackWindow
             if (pending) Check(label.Contains("保留"));
             if (pending && !both) Check(!label.Contains("丢失") && drop.Text == "保留待查并退出");
             else Check(label.Contains("尚未保存") && label.Contains("丢失") && drop.Text == "放弃并退出");
+            Check(InFront(prompt));
             (stay ? keep : drop).PerformClick();
             TraceReview("exit-verified");
         }

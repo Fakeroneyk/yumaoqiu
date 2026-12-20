@@ -256,6 +256,31 @@ static class QualitySessionPipe
             Check(request.SequenceEqual(Read()));
             Console.WriteLine("request " + Convert.ToBase64String(request));
         }
+        else if (mode == "transfer")
+        {
+            byte[] old = Read();
+            Check(!reader && old != null);
+            object prior = Call(session, "Lookup");
+            Check(Get<string>(prior, "State") == "absent" && Get<long>(prior, "Restore") == 4);
+            Check(Get<string>(prior, "Fingerprint") == fingerprint && Get<long>(prior, "Version") == 23);
+            Clip(Get<object>(prior, "Clip"));
+            Check(Get<string[]>(prior, "Choices").SequenceEqual(Restored));
+            Call(session, "Refresh", prior);
+            object next = Session();
+            object comparison = Call(next, "Restore", fingerprint, Target());
+            Compare(comparison, 23, true);
+            Call(session, "Refresh", prior);
+            Check(old.SequenceEqual(Read()));
+            object saved = Call(next, "CommitRestore", comparison, session, prior);
+            ++rev;
+            Check(Get<string>(saved, "State") == "saved" && Get<long>(saved, "Revision") == rev);
+            byte[] request = Read();
+            Check(request != null && !old.SequenceEqual(request));
+            Reject(session, "Acknowledge", prior);
+            Reject(next, "CommitRestore", comparison, session, prior);
+            Check(request.SequenceEqual(Read()));
+            Console.WriteLine("request " + Convert.ToBase64String(request));
+        }
         else if (mode == "restore" || mode == "blocked")
         {
             object target = Target();
