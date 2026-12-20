@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src/core"))
 sys.path.insert(0, str(ROOT / "tools"))
 from bundle_check import unique, verify_bundle
+import launch_history as history
+from launch_history import BUILD, REJECT, Skip, check, marker, pin
 import rl_files as fs
 from rl_wire import decode
 
@@ -28,35 +30,13 @@ PINS = {
 }
 RUNS = {"launch": r"首次 启动-[a-z0-9_]{8}", "offline": r"tmp[a-z0-9_]{8}",
         "109a-control": r"window-[a-z0-9_]{8}"}
-BUILD = r"[0-9a-f]{12}"
 AGE = 3600
 STREAMS = fs._bind("GetFileInformationByHandleEx", w.BOOL, w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD)
 DISPOSITION = fs._bind("SetFileInformationByHandle", w.BOOL, w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD)
 
 
-class Skip(Exception):
-    pass
-
-
-def check(ok):
-    if not ok:
-        raise Skip
-
-
-def pin(stack, path):
-    stack.enter_context(fs.pin(path))
-    return path
-
-
 def marked(run):
     return ".keep" in {name.lower() for name in os.listdir(run)}
-
-
-def marker(stack, path):
-    stream = stack.enter_context(fs._file(path))
-    data = stream.read((1 << 20) + 1)
-    check(len(data) <= 1 << 20)
-    return data
 
 
 def label(stack, run, category):
@@ -130,14 +110,16 @@ def inventory():
             try:
                 with candidate(category, name) as (group, stamp, media):
                     groups.setdefault(group, []).append((stamp, name, category, media))
-            except (Skip, OSError, fs.UnsafePath, TypeError, KeyError, ValueError, AttributeError):
+            except REJECT:
                 continue
+    for group, *fields in history.inventory(LOCAL, PINS):
+        groups.setdefault(group, []).append(fields)
     cutoff = time.time_ns() - AGE * 1_000_000_000
     for group, items in groups.items():
         latest = max(item[0] for item in items)
-        for stamp, name, category, path in items:
-            if stamp < min(cutoff, latest):
-                yield group, stamp, name, category, path
+        for item in items:
+            if item[0] < min(cutoff, latest):
+                yield (group, *item)
 
 
 def locked_copy(stack, path, apply):
@@ -164,9 +146,14 @@ def record(log, **item):
 
 
 def retire(item, log):
-    group, stamp, name, category, expected = item
-    with candidate(category, name) as (kind, current, media), ExitStack() as stack:
-        check((kind, current, media) == (group, stamp, expected))
+    group, stamp, name, category, expected = item[:5]
+    proof = {}
+    with ExitStack() as stack:
+        if group.startswith("history-"):
+            media, proof = history.verify(stack, ROOT, LOCAL, PINS, item)
+        else:
+            kind, current, media = stack.enter_context(candidate(category, name))
+            check((kind, current, media) == (group, stamp, expected))
         if group == "desktop":
             client = media.parent.parent
             app = pin(stack, pin(stack, pin(stack, ROOT / "out") / "app") / client.name)
@@ -176,7 +163,7 @@ def retire(item, log):
         if log is None:
             return
         relative = media.relative_to(LOCAL).as_posix()
-        record(log, verified=relative, group=group)
+        record(log, verified=relative, group=group, **proof)
         for key, handle in handles.items():
             delete = ctypes.c_ubyte(1)
             if not DISPOSITION(handle, 4, ctypes.byref(delete), ctypes.sizeof(delete)):
@@ -216,7 +203,7 @@ def main(apply):
         for item in items:
             try:
                 retire(item, log)
-            except (Skip, OSError, fs.UnsafePath, TypeError, KeyError, ValueError, AttributeError) as exc:
+            except REJECT as exc:
                 skipped += 1
                 if log:
                     record(log, skipped=item[1:4], reason=type(exc).__name__)
