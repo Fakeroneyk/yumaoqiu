@@ -416,3 +416,101 @@ progress { flex: 1; min-width: 0; width: 100%; height: 12px; accent-color: var(-
   #sampleTime { font-size: 12px }
   #sampleVideo { max-height: 38vh }
 }
+
+/* Manual sample review, scoped to the current window. */
+#qualityHint, #qualityRestoreNote, #qualityBody:has([value=adjust]:checked) #qualityAdvice {
+  color: #914114; font-weight: 600;
+}
+#qualitySaved, .quality-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px;
+}
+#qualitySaved, #quality { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
+#qualitySaved, #quality, #qualityLeaveText { overflow-wrap: anywhere }
+#qualitySaved button, #quality button {
+  margin: 0; max-width: 100%; min-width: 0; scroll-margin-block: 8px;
+}
+#qualitySaved button { font-size: 13px; text-align: left }
+#quality p { max-width: none }
+#quality p:empty { display: none }
+#quality #qualityStatus { margin: 0; flex: 1 1 125px; font-weight: 600; color: var(--ink) }
+#qualityOpen, #qualityReturn, #qualityRestore { color: var(--green) }
+#qualityOpen[aria-expanded=true] { background: #e8f5ed; border-color: var(--green) }
+#qualityOpen::after {
+  content: ""; width: 6px; height: 6px; margin-top: -3px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#qualityOpen[aria-expanded=true]::after { transform: rotate(225deg); margin-top: 3px }
+#qualityBody { padding-top: 12px; scroll-margin-block: 10px }
+#qualityBody:focus-visible, #qualityStatus:focus-visible { outline: 2px solid #139b7d; outline-offset: 3px }
+.quality-row { justify-content: space-between }
+#quality #qualityContext { color: var(--ink); white-space: pre-wrap; unicode-bidi: isolate }
+#quality #qualityInterval { margin-top: 2px; color: var(--green); font-weight: 600 }
+#quality #qualityRestore { margin-top: 7px }
+.quality-fields {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap: 12px 20px; margin-block: 16px;
+}
+#quality fieldset {
+  min-width: 0; margin: 0; padding: 0;
+  border: none; border-top: 1px solid var(--line); font-size: 13px;
+}
+#quality legend { padding: 0 10px 0 0; font-size: 15px; font-weight: 600 }
+#quality fieldset p { margin-top: 3px }
+.quality-options { display: grid; grid-template-columns: 1fr 1.15fr 1.35fr; gap: 5px; margin-block: 7px }
+#quality label { display: flex; align-items: center; gap: 5px; min-width: 0; cursor: pointer }
+#quality input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--green); cursor: inherit }
+.quality-motion { padding-top: 6px }
+.quality-options label {
+  justify-content: center; padding: 7px 2px; border: 1px solid #cedbd6; border-radius: 8px;
+}
+.quality-options label:has(:enabled):hover { border-color: var(--green) }
+.quality-options label:has(:checked) { color: #155741; border-color: var(--green); background: #e8f5ed; font-weight: 600 }
+.quality-options label:has([value=adjust]:checked) {
+  color: #87431a; border-color: #b56935; background: #fff4e8;
+}
+#quality input[value=adjust] { accent-color: #914114 }
+#quality label:has(:disabled) { color: var(--muted); cursor: default }
+.quality-options label:has(:disabled) { background: var(--fog); border-color: var(--line) }
+#quality label:has(:focus-visible) { outline: 2px solid #139b7d; outline-offset: 1px }
+#samplePanel #quality input:focus-visible { outline: none }
+#quality [data-result] { color: var(--muted); font-weight: 600 }
+#quality button[data-undo] { padding: 4px 12px; font-size: 13px; border-radius: 8px }
+#qualitySummary {
+  background: var(--fog); color: var(--ink); padding: 11px 13px; border-radius: 10px;
+  white-space: pre-line; font-weight: 600;
+}
+.quality-actions { margin-top: 12px }
+#qualityDiscard:enabled, #qualityDrop { color: #914114 }
+#qualityDiscard:enabled:hover, #qualityDrop:enabled:hover { border-color: #b56935; background: #fff4e8 }
+#qualityLeave { width: min(520px,calc(100vw - 24px)) }
+#qualityLeaveText { white-space: pre-line; color: var(--ink) }
+#qualityStay:enabled:hover { background: #00513c }
+@media (max-width: 490px) {
+  #qualityLeave .panel-actions { flex-direction: column; align-items: stretch }
+  #qualityLeave button { justify-content: center; padding-block: 7px }
+  .quality-actions { gap: 6px }
+}
+
+/* Keep the sampled action in sight while the user works through the checklist. */
+#sampleView { min-width: 0 }
+@media (min-width: 850px) and (min-height: 600px) {
+  #sourceDialog .panel-body:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) {
+    display: block;
+  }
+  #sourceDialog .panel-body:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) #sourceSummary {
+    display: none;
+  }
+  #samplePanel:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+    align-items: start; gap: 24px; border: 0; padding: 0;
+  }
+  #samplePanel:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) #sampleView {
+    position: sticky; top: 0;
+  }
+  #samplePanel:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) #sampleVideo {
+    max-height: min(36vh,calc(100vh - 382px));
+  }
+  #samplePanel:has(#samplePlayer:not([hidden])):has(#qualityBody:not([hidden])) #quality {
+    min-width: 0; margin: 0; padding: 0 0 0 20px; border: 0; border-left: 1px solid var(--line);
+  }
+}

@@ -392,6 +392,324 @@
       let inspected
       let job
 
+      // Drafts contain plain values only. A new lease may access a matching
+      // draft but it cannot inherit the old lease's evidence or confirmations.
+      function qualityTools() {
+        const root = get('quality')
+        const toggle = get('qualityOpen')
+        const body = get('qualityBody')
+        const motion = get('qualityMotion')
+        const restore = get('qualityRestore')
+        const discard = get('qualityDiscard')
+        const confirm = get('qualityConfirm')
+        const leave = get('qualityLeave')
+        const saved = get('qualitySaved')
+        const scope = get('inspectScope')
+        const ledger = new Map()
+        const titles = {court:'全场', feet:'脚底', far:'远端球员', shake:'抖动'}
+        const keys = Object.keys(titles)
+        const groups = keys.map(key=>{
+          const group = body.querySelector('[data-quality="'+key+'"]')
+          return {key, radios:group.querySelectorAll('input[type="radio"]'),
+            undo:group.querySelector('[data-undo]'), result:group.querySelector('[data-result]')}
+        })
+        let session = null
+        let question = null
+        const blank = ()=>({value:'unknown', confirmed:false})
+        const perKey = init=>Object.fromEntries(keys.map(k=>[k,init(k)]))
+        const label = (key,value)=>value === 'unknown' ? '待核' :
+          key === 'shake' ? (value === 'good' ? '稳定' : '有抖动') : value === 'good' ? '看得清' : '需要调整'
+        const summary = rows=>keys.map(k=>titles[k]+' · '+label(k,rows[k].value)).join('，')
+        const access = ()=>previous.readOnly ? '只读窗口，核对结果不会保存。' : '仅在本窗口暂存，尚未保存到档案。'
+        const current = ()=>session && session.active && job && !job.closing && job.video &&
+          job.seq === session.seq && inspected?.seq === session.inspection && !inspected.invalid &&
+          inspected.rev === previous.rev && inspected.archive === previous.archive && stage === 'source'
+        const editable = ()=>current() && !session.waiting && !session.prior &&
+          !job.seeking && !job.video.seeking && !leave.open && !body.hidden
+        const known = item=>item.value !== 'unknown'
+        const observed = ()=>session.continuous && motion.checked
+
+        function updateLedger() {
+          document.documentElement.dataset.qualityDirty = String(ledger.size > 0)
+          const hint = get('qualityHint')
+          hint.hidden = !ledger.size
+          hint.textContent = ledger.size ? '本窗口有 '+ledger.size+' 段未保存的拍摄核对，可在对应录像中找回。' : ''
+        }
+
+        function shortcuts() {
+          saved.replaceChildren()
+          saved.hidden = true
+          if (job || !inspected || inspected.invalid) return
+          for (const item of ledger.values()) {
+            if (item.fingerprint !== inspected.fingerprint || item.archive !== inspected.archive ||
+                item.stream !== inspected.stream) continue
+            const link = document.createElement('button')
+            link.type = 'button'
+            link.className = 'secondary'
+            link.textContent = '重新核对 · '+item.interval
+            link.addEventListener('click',()=>{
+              if (!saved.contains(link) || saved.hidden || job) return
+              if (item.position !== 'end') start.value = item.position
+              begin(item.position === 'end')
+            })
+            saved.append(link)
+            saved.hidden = false
+          }
+        }
+
+        function record() {
+          const s = session
+          if (s.reference || keys.some(k=>known(s.rows[k]) || s.history[k].length)) {
+            ledger.set(s.id,{...s.descriptor,rows:perKey(k=>({...s.rows[k]})),reference:s.reference})
+          } else ledger.delete(s.id)
+          updateLedger()
+          render()
+        }
+
+        function render() {
+          const s = session
+          if (!s) return
+          const active = current()
+          const can = editable()
+          const loaded = ledger.has(s.id)
+          const waiting = s.waiting && active
+          const pending = keys.filter(k=>known(s.rows[k]) && !s.rows[k].confirmed)
+          const checked = keys.filter(k=>s.rows[k].confirmed)
+          const state = !active ? '样片已关闭，原选择仅供复核。' : waiting ? '正在核对当前画面…' :
+            s.prior ? '本段有未保存的核对，请选择是否带回。' : pending.length ? '草稿 · '+pending.length+' 项待确认。' :
+            checked.length ? '已核对 '+checked.length+' 项，未保存。' : '四项待核。'
+          const ref = s.prior ? summary(s.prior.rows) : ''
+          const priorMotion = s.reference || s.prior?.reference
+          const info = [ref,priorMotion && '此前抖动判断为「'+label('shake',priorMotion)+'」，请重新观察。'].filter(Boolean)
+          const old = get('qualityRestoreNote')
+          old.hidden = !info.length
+          old.textContent = info.length ? '原选择 · '+info.join(' ') : ''
+          get('qualityStatus').textContent = state+' '+access()
+          scope.textContent = loaded ? '拍摄质量仅按本段人工核对。'+state : '拍摄质量尚未检查。请按样片逐项核对。'
+          get('sourceNote').textContent = access()
+          get('qualityReturn').disabled = !active
+          restore.hidden = !s.prior || !active
+          restore.disabled = !!waiting
+          discard.hidden = !loaded
+          motion.disabled = !can || !s.continuous
+          get('qualityMotionHint').textContent = !active ? '重开同一段样片后再观察。' : !s.continuous ?
+            '请保持画面可见并连续播放。静帧不能判断抖动。' : '请确认看到了连续动作。无法判断时保留待核。'
+          for (const {key,radios,undo,result} of groups) {
+            const row = s.rows[key]
+            for (const radio of radios) {
+              radio.checked = radio.value === row.value
+              radio.disabled = !can || key === 'shake' && radio.value !== 'unknown' && !observed()
+            }
+            const last = s.history[key].at(-1)
+            undo.disabled = !can || !last || key === 'shake' && known(last.row) && !observed()
+            result.textContent = row.confirmed ? '已核对' : known(row) ? '待确认' : '待核'
+          }
+          get('qualitySummary').textContent = summary(s.rows)
+          const needs = keys.filter(k=>s.rows[k].value === 'adjust')
+          get('qualityAdvice').textContent = needs.length ?
+            needs.map(k=>titles[k]).join('、')+'需调整。建议移到端线中点后方，抬高并固定机位，避开逆光和遮挡后重拍。无法重拍时可只回看清晰片段或记笔记。' :
+            '按这一段实际画面判断。远端无人经过或看不清时，可以保留待核。'
+          confirm.disabled = !can || !pending.length
+        }
+
+        // Only after the matching, validated native frame lookup.
+        function frame() {
+          if (current()) {
+            if (session.waiting) { session.waiting = false; render() }
+            return
+          }
+          const {fingerprint, archive, stream, seq} = inspected
+          const id = [archive,fingerprint,stream,job.first,job.begin,job.stop,job.frames].join('/')
+          const descriptor = {archive,fingerprint,stream,interval:interval.textContent,position:job.input}
+          session = {id,seq:job.seq,inspection:seq,active:true,descriptor,prior:ledger.get(id),
+            history:perKey(()=>[]),rows:perKey(blank),reference:null,continuous:false,last:null}
+          get('qualityContext').textContent = get('sourceName').textContent+' · '+get('sourceDigest').textContent
+          get('qualityInterval').textContent = descriptor.interval
+          motion.checked = false
+          root.hidden = false
+          expand(false)
+          render()
+        }
+
+        function expand(value) {
+          body.hidden = !value
+          toggle.setAttribute('aria-expanded',String(value))
+          toggle.textContent = value ? '收起核对' : '核对拍摄'
+        }
+
+        function reset() {
+          if (leave.open) leave.close()
+          question = null
+          session = null
+          motion.checked = false
+          root.hidden = body.hidden = saved.hidden = true
+          saved.replaceChildren()
+          for (const id of ['Context','Interval','RestoreNote','Summary','Status','Advice']) {
+            get('quality'+id).textContent = ''
+          }
+          scope.textContent = '拍摄质量尚未检查。样片仅供查看。'
+        }
+
+        function freeze() {
+          if (!session || !session.active) return
+          if (!ledger.has(session.id)) { reset(); return }
+          session.active = session.continuous = motion.checked = false
+          session.last = null
+          render()
+        }
+
+        function seeking() {
+          if (!current()) return
+          session.last = null
+          session.waiting = true
+          render()
+        }
+
+        function visible(video) {
+          if (document.hidden || !document.hasFocus() || video.error || video.readyState < 2 ||
+              video.seeking || !video.isConnected || leave.open) return false
+          const r = video.getBoundingClientRect()
+          if (r.width < 1 || r.height < 1) return false
+          // Check actual hit targets, including scroll clipping and overlays.
+          return [[.5,.5],[.06,.06],[.94,.06],[.06,.94],[.94,.94]].every(([x,y])=>
+            document.elementFromPoint(r.left+x*r.width,r.top+y*r.height) === video)
+        }
+
+        function interrupt() {
+          if (session) session.last = null
+        }
+
+        function playing(video) {
+          interrupt()
+          if (!current() || session.continuous || session.waiting || job.seeking || video.ended) return
+          if (job.shown != null && pts.dataset.ticks === String(job.shown) && visible(video)) session.last = job.shown
+        }
+
+        function observeFrame(video,ticks) {
+          if (!current() || session.continuous || session.waiting || job.frames < 2) return
+          if (video.paused || video.ended || !visible(video)) { interrupt(); return }
+          if (session.last != null && ticks > session.last) {
+            session.continuous = true
+            render()
+          }
+          session.last = ticks
+        }
+
+        function change(key,value) {
+          if (!editable() || !['unknown','good','adjust'].includes(value)) return
+          if (key === 'shake' && value !== 'unknown' && !observed()) return
+          const row = session.rows[key]
+          if (row.value === value) return
+          // Replacing an old motion reference is itself reversible. Retain
+          // it alongside that row only, never as current viewing evidence.
+          session.history[key].push({row,reference:key === 'shake' ? session.reference : null})
+          session.rows[key] = {value,confirmed:false}
+          if (key === 'shake' && value !== 'unknown') session.reference = null
+          record()
+        }
+
+        function ask(done) {
+          if (!session || !ledger.has(session.id)) return false
+          if (leave.open) return true
+          if (current() && !job.video.paused) job.video.pause()
+          question = {done,origin:document.activeElement,id:session.id}
+          get('qualityLeaveText').textContent = session.descriptor.interval+
+            (done ? ' 的人工核对未保存。可保留在本窗口，回到列表后再打开同一段录像。' :
+              ' 的人工核对未保存。放弃后无法恢复本段选择。')
+          get('qualityKeep').hidden = !done
+          leave.showModal()
+          get('qualityStay').focus()
+          return true
+        }
+
+        function resolve(action) {
+          if (!leave.open || !question || question.id !== session?.id) return
+          const {done,origin} = question
+          question = null
+          leave.close()
+          if (action === 'drop') {
+            ledger.delete(session.id)
+            updateLedger()
+            if (current()) {
+              session.rows = perKey(blank)
+              session.history = perKey(()=>[])
+              session.reference = session.prior = null
+              motion.checked = false
+            } else reset()
+          }
+          if (done && action !== 'stay') { done(); return }
+          render()
+          shortcuts()
+          if (origin?.isConnected && !origin.disabled && origin.getClientRects().length) origin.focus()
+          else (root.hidden ? open : toggle).focus()
+        }
+
+        for (const {key,radios,undo} of groups) {
+          for (const radio of radios) radio.addEventListener('change',()=>{
+            if (radio.checked && !radio.disabled) change(key,radio.value)
+          })
+          undo.addEventListener('click',()=>{
+            if (!editable() || !session.history[key].length) return
+            const prior = session.history[key].at(-1)
+            if (key === 'shake' && known(prior.row) && !observed()) return
+            session.history[key].pop()
+            session.rows[key] = prior.row
+            if (key === 'shake') session.reference = prior.reference
+            record()
+          })
+        }
+        motion.addEventListener('change',()=>{
+          if (!editable() || !session.continuous) { motion.checked = false; return }
+          if (!motion.checked && known(session.rows.shake)) {
+            session.reference = session.rows.shake.value
+            session.rows.shake = blank()
+            session.history.shake = []
+            record()
+          } else render()
+        })
+        confirm.addEventListener('click',()=>{
+          if (!editable()) return
+          for (const key of keys) {
+            if (known(session.rows[key]) && (key !== 'shake' || observed())) session.rows[key].confirmed = true
+          }
+          record()
+        })
+        restore.addEventListener('click',()=>{
+          if (!current() || session.waiting || !session.prior || leave.open || body.hidden) return
+          const {rows,reference} = session.prior
+          session.rows = perKey(k=>k === 'shake' ? blank() : {value:rows[k].value,confirmed:false})
+          session.reference = known(rows.shake) ? rows.shake.value : reference
+          session.prior = null
+          record()
+        })
+        toggle.addEventListener('click',()=>{
+          if (!session || leave.open) return
+          expand(body.hidden)
+          render()
+          if (!body.hidden) toggle.scrollIntoView({block:'start'})
+        })
+        get('qualityReturn').addEventListener('click',()=>{
+          if (!current() || leave.open) return
+          expand(false)
+          render()
+          play.focus({preventScroll:true})
+          player.scrollIntoView({block:'center'})
+        })
+        discard.addEventListener('click',()=>ask(null))
+        get('qualityStay').addEventListener('click',()=>resolve('stay'))
+        get('qualityKeep').addEventListener('click',()=>resolve('keep'))
+        get('qualityDrop').addEventListener('click',()=>resolve('drop'))
+        leave.addEventListener('cancel',event=>{ event.preventDefault(); resolve('stay') })
+        document.addEventListener('scroll',()=>{
+          if (session?.last != null && !session.continuous && current() && !visible(job.video)) interrupt()
+        },true)
+        window.addEventListener('blur',interrupt)
+        updateLedger()
+        return {frame,playing,observeFrame,seeking,interrupt,freeze,reset,shortcuts,ask}
+      }
+
+      const quality = qualityTools()
+
       function message(text, error = false) {
         status.dataset.error = String(error)
         if (status.textContent !== text) status.textContent = text
@@ -410,8 +728,9 @@
         message(text, state === 'failed')
       }
 
-      function bind({seq,stream,frames,durationMs}) {
-        inspected = {seq,stream,frames,durationMs}
+      function bind({seq,stream,frames,durationMs,rev,fingerprint}) {
+        inspected = {seq,stream,frames,durationMs,rev,fingerprint,archive:previous.archive}
+        quality.shortcuts()
         start.value = '0'
         start.removeAttribute('aria-invalid')
         panel.hidden = false
@@ -426,6 +745,7 @@
       }
 
       function clear(current) {
+        quality.freeze()
         clearTimeout(current.timer)
         const video = current.video
         current.video = null
@@ -468,6 +788,7 @@
         if (hint === 'cancelled') hint = ''
         if (hint) show('failed',guidance[hint] || hints[hint])
         else show('idle','样片已关闭，可调整起点再次生成。')
+        quality.shortcuts()
         if (restore) (picker.hidden ? status : open).focus()
       }
 
@@ -507,6 +828,7 @@
           }
         }
         try { bridge.postMessage('library.dismiss:' + inspected.seq) } catch { invalidate() }
+        quality.reset()
         inspected = null
         panel.hidden = player.hidden = true
         status.textContent = start.value = ''
@@ -534,7 +856,8 @@
           show('failed',guidance.malformed)
           return
         }
-        job = {seq,position,serial:0,epoch:0}
+        quality.reset()
+        job = {seq,position,serial:0,epoch:0,input:last ? 'end' : start.value.trim()}
         show('preparing','正在核对录像并生成样片…')
         close.focus()
         arm(job,120000)
@@ -610,6 +933,7 @@
           }
           current.shown = ticks
           if (current.seeking || video.seeking) return
+          quality.observeFrame(video,ticks)
           // A displayed frame can span several keyboard steps. Keep the seek
           // target for the slider, but look up the frame's actual timestamp.
           updateTime(video.paused && current.target != null ? current.target : ticks)
@@ -631,6 +955,7 @@
           message('已暂停')
           return
         }
+        quality.seeking()
         current.epoch++
         current.pending = current.shown = null
         current.seeking = true
@@ -655,6 +980,8 @@
         current.first = BigInt(data.firstPts)
         current.frames = data.frames
         const begin = BigInt(data.startTicks), stop = BigInt(data.stopTicks)
+        current.begin = begin
+        current.stop = stop
         current.length = Number(stop - begin)*2
         const label = n=>n === 0n ? '00:00:00.000' : durationText(Number(n/60n))
         interval.textContent = label(begin) + ' – ' + label(stop) + ' · ' + data.frames + ' 帧' +
@@ -672,12 +999,15 @@
         video.addEventListener('error',()=>{ if (active()) release('playback') })
         video.addEventListener('play',()=>{
           if (!active()) return
+          quality.playing(video)
           current.target = null
           play.textContent = '暂停'
           message('正在播放')
         })
+        video.addEventListener('seeking',()=>{ if (active()) quality.interrupt() })
         video.addEventListener('pause',()=>{
           if (!active()) return
+          quality.interrupt()
           play.textContent = '播放'
           if (current.seeking) return
           message('已暂停')
@@ -722,6 +1052,7 @@
           pts.dataset.stream = String(data.stream)
           pts.dataset.ticks = String(data.ticks)
           pts.parentElement.hidden = false
+          quality.frame()
           if (play.disabled) {
             show('ready','已核对原帧。暂停 30 秒后样片自动关闭。')
             play.focus({preventScroll:true})
@@ -767,7 +1098,7 @@
       seek.addEventListener('input',()=>seekTo(seek.valueAsNumber))
       seek.addEventListener('change',()=>seekTo(seek.valueAsNumber))
       window.addEventListener('pagehide',reset)
-      return {bind,receive,reset}
+      return {bind,receive,reset,ask:quality.ask}
     }
 
     // Keep playback metadata separate from an original-file verification or
@@ -1054,10 +1385,13 @@
       function close() {
         if (task) { abort(); return }
         if (!card) return
-        const button = card.button
-        reset()
-        controls('idle')
-        reveal(button)
+        const exit = ()=>{
+          const button = card.button
+          reset()
+          controls('idle')
+          reveal(button)
+        }
+        if (!sample.ask(exit)) exit()
       }
 
       verify.addEventListener('click',()=>send('verify'))

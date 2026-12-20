@@ -43,6 +43,8 @@ internal sealed partial class StudioWindow : Form
     readonly WebView2 view = new WebView2();
     readonly Timer watchdog = new Timer { Interval = 200 };
     readonly Stopwatch elapsed = new Stopwatch();
+    readonly QualityExit qualityExit = new QualityExit();
+    QualityExitConfirmation exitPrompt;
     CoreWebView2Environment environment;
     CoreClient client;
     BrowserSlot slot;
@@ -247,7 +249,14 @@ internal sealed partial class StudioWindow : Form
         var sample = SampleAction.Parse(message);
         if (sample != null)
         {
-            if (e.Source == DesktopProtocol.Origin && Trusted()) HandleSample(sample);
+            if (e.Source == DesktopProtocol.Origin && Trusted())
+            {
+                HandleSample(sample);
+                // A draft can outlive the sample, its inspection and even an
+                // archive refresh. Arm only after the host grants a sample.
+                if (sample.Kind == "library.sample" && playback != null && playback.Sequence == sample.Sequence)
+                    qualityExit.Arm();
+            }
             return;
         }
         if (!DesktopProtocol.Accepts(e.Source, browser.Source, message)) return;
@@ -357,17 +366,76 @@ internal sealed partial class StudioWindow : Form
         ended = true;
         failure = code;
         watchdog.Stop();
+        CancelExitPrompt();
         if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
         // WebView2 events must return before the controller is disposed.
         BeginInvoke(new Action(Close));
     }
 
+    async Task<string> ReadQualityFlag()
+    {
+        // Only a boolean may leave the top-level document. No names, draft
+        // values, media references or caller-supplied strings enter this script.
+        if (!Trusted()) return null;
+        var result = await view.ExecuteScriptAsync(
+            "(()=>{const d=document.documentElement.dataset.qualityDirty;" +
+            "return d==='true'?true:d==='false'?false:null})()");
+        return Trusted() ? result : null;
+    }
+
+    bool CanCheckExit()
+    {
+        return !ended && !Disposing && !IsDisposed && IsHandleCreated;
+    }
+
+    void CancelExitPrompt()
+    {
+        if (exitPrompt != null && !exitPrompt.IsDisposed) exitPrompt.DialogResult = DialogResult.Cancel;
+    }
+
+    bool ConfirmExit(bool dirty)
+    {
+        using (exitPrompt = new QualityExitConfirmation(this, dirty))
+        {
+            try { return exitPrompt.ShowDialog(this) == DialogResult.Yes; }
+            finally { exitPrompt = null; }
+        }
+    }
+
+    async void RequestExit()
+    {
+        bool enabled = view.Enabled, focused = view.ContainsFocus;
+        try
+        {
+            // Do not accept another edit between the snapshot and Close().
+            view.Enabled = false;
+            await qualityExit.Check(ReadQualityFlag, CanCheckExit, ConfirmExit, Close);
+        }
+        finally
+        {
+            // A cancelled native prompt or a veto in FormClosing is reversible.
+            if (CanCheckExit())
+            {
+                view.Enabled = enabled;
+                if (focused && enabled) view.Focus();
+            }
+        }
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (!e.Cancel && CanCheckExit() && qualityExit.Defer(e.CloseReason))
+        {
+            e.Cancel = true;
+            if (!qualityExit.Pending) RequestExit();
+            return;
+        }
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+        CancelExitPrompt();
         if (playback != null) playback.Cancel(null);
         if (privacy != null) privacy.Dispose();
-        base.OnFormClosing(e);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -382,12 +450,115 @@ internal sealed partial class StudioWindow : Form
         {
             ended = true;
             watchdog.Dispose();
+            CancelExitPrompt();
             if (playback != null) playback.Cancel(null);
             if (privacy != null) privacy.Dispose();
             if (client != null) client.Dispose();
         }
         base.Dispose(disposing);
         if (disposing && slot != null) slot.Dispose();
+    }
+}
+
+// UI-thread only. Closing after an approval re-enters OnFormClosing exactly
+// once. A second request during evaluation, or even during a modal prompt,
+// must not get the same permit.
+internal sealed class QualityExit
+{
+    bool armed, permit;
+    internal bool Pending { get; private set; }
+
+    internal void Arm() { armed = true; }
+
+    internal bool Defer(CloseReason reason)
+    {
+        if (!armed || reason != CloseReason.UserClosing) return false;
+        if (!permit) return true;
+        permit = false;
+        return false;
+    }
+
+    static async Task<string> Read(Func<Task<string>> query)
+    {
+        // Also observe failures of a query that lost the timeout race.
+        try { return await query(); }
+        catch (Exception) { return null; }
+    }
+
+    internal async Task Check(Func<Task<string>> query, Func<bool> active,
+                              Func<bool,bool> confirm, Action close)
+    {
+        const int timeout = 3000;
+        if (Pending) return;
+        Pending = true;
+        try
+        {
+            // Leave WM_CLOSE before asking the renderer. Leave any WebView
+            // callback before opening a modal dialog or disposing the control.
+            await Task.Yield();
+            if (!active()) return;
+            var watch = Stopwatch.StartNew();
+            var deadline = Task.Delay(timeout);
+            var request = Read(query);
+            var completed = await Task.WhenAny(request, deadline);
+            await Task.Yield();
+            if (!active()) return;
+            // The UI thread itself may have stalled after the renderer replied.
+            string result = completed == request && watch.ElapsedMilliseconds < timeout ? await request : null;
+            if (result != "false")
+            {
+                try { if (!confirm(result == "true")) return; }
+                catch (Exception) { return; }
+            }
+            if (!active()) return;
+            permit = true;
+            close();
+        }
+        finally { Pending = permit = false; }
+    }
+}
+
+internal sealed class QualityExitConfirmation : Form
+{
+    internal QualityExitConfirmation(Form owner, bool dirty)
+    {
+        Name = "QualityExitConfirmation";
+        Text = "退出羽迹？";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        Opacity = owner.Opacity;
+        AutoScaleMode = AutoScaleMode.Font;
+        Font = SystemFonts.MessageBoxFont;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Padding = new Padding(18);
+        var body = new TableLayoutPanel {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill,
+            ColumnCount = 1, RowCount = 2
+        };
+        body.Controls.Add(new Label {
+            AutoSize = true, MaximumSize = new Size(360, 0), Margin = new Padding(0, 0, 0, 18),
+            Text = (dirty ? "本窗口有尚未保存的拍摄核对。" : "未能确认本窗口是否有尚未保存的拍摄核对。") +
+                   "\r\n\r\n退出后将丢失本窗口所有未保存的核对结果。"
+        }, 0, 0);
+        var buttons = new FlowLayoutPanel {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+            Margin = Padding.Empty, Anchor = AnchorStyles.Right
+        };
+        var keep = new Button {
+            Name = "KeepQualityDrafts", Text = "取消退出", DialogResult = DialogResult.Cancel,
+            AutoSize = true, Padding = new Padding(8, 4, 8, 4), TabIndex = 0
+        };
+        buttons.Controls.Add(keep);
+        buttons.Controls.Add(new Button {
+            Name = "DiscardQualityDrafts", Text = "放弃并退出", DialogResult = DialogResult.Yes,
+            AutoSize = true, Padding = new Padding(8, 4, 8, 4), TabIndex = 1
+        });
+        body.Controls.Add(buttons, 0, 1);
+        Controls.Add(body);
+        AcceptButton = CancelButton = keep;
+        Shown += delegate { keep.Focus(); };
     }
 }
 

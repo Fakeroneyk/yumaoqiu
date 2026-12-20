@@ -132,6 +132,7 @@
             <span id="searchSummary" role="status" tabindex="-1"></span>
             <span id="searchNote" role="status" tabindex="-1"></span>
             <span id="draftHint" hidden></span>
+            <span id="qualityHint" hidden></span>
           </div>
           <div id="noMatches" hidden>
             <strong>没有匹配的录像</strong>
@@ -175,32 +176,116 @@
                 </div>
               </div>
               <section id="samplePanel" hidden aria-labelledby="sampleHeading">
-                <div class="sample-head">
-                  <h3 id="sampleHeading">动态样片</h3>
-                  <span class="sample-limit">最长 10 秒</span>
-                  <button id="sampleClose" class="secondary" type="button" hidden>关闭样片</button>
-                </div>
-                <div id="samplePicker">
-                  <label for="sampleStart">起点（秒）</label>
-                  <div class="sample-controls">
-                    <input id="sampleStart" type="text" value="0" inputmode="decimal" autocomplete="off"
-                      aria-describedby="sampleStatus" spellcheck="false">
-                    <button id="sampleOpen" type="button">生成样片</button>
-                    <button id="sampleEnd" class="secondary" type="button">看末帧</button>
+                <div id="sampleView">
+                  <div class="sample-head">
+                    <h3 id="sampleHeading">动态样片</h3>
+                    <span class="sample-limit">最长 10 秒</span>
+                    <button id="sampleClose" class="secondary" type="button" hidden>关闭样片</button>
                   </div>
-                </div>
-                <div id="samplePlayer" hidden>
-                  <div id="sampleStage"></div>
-                  <div class="sample-transport">
-                    <button id="samplePlay" type="button" disabled>播放</button>
-                    <input id="sampleSeek" type="range" min="0" max="0" value="0" step="1"
-                      aria-label="样片播放位置" disabled>
-                    <span id="sampleTime"></span>
+                  <div id="samplePicker">
+                    <label for="sampleStart">起点（秒）</label>
+                    <div class="sample-controls">
+                      <input id="sampleStart" type="text" value="0" inputmode="decimal" autocomplete="off"
+                        aria-describedby="sampleStatus" spellcheck="false">
+                      <button id="sampleOpen" type="button">生成样片</button>
+                      <button id="sampleEnd" class="secondary" type="button">看末帧</button>
+                    </div>
+                    <div id="qualitySaved" role="group" aria-label="重看本窗口暂存的片段" hidden></div>
                   </div>
-                  <p id="sampleInterval"></p>
-                  <p class="sample-origin" hidden>原帧 PTS <span id="samplePts"></span> <span>· 1/60000 秒</span></p>
+                  <div id="samplePlayer" hidden>
+                    <div id="sampleStage"></div>
+                    <div class="sample-transport">
+                      <button id="samplePlay" type="button" disabled>播放</button>
+                      <input id="sampleSeek" type="range" min="0" max="0" value="0" step="1"
+                        aria-label="样片播放位置" disabled>
+                      <span id="sampleTime"></span>
+                    </div>
+                    <p id="sampleInterval"></p>
+                    <p class="sample-origin" hidden>原帧 PTS <span id="samplePts"></span> <span>· 1/60000 秒</span></p>
+                  </div>
+                  <p id="sampleStatus" role="status" aria-atomic="true" tabindex="-1"></p>
                 </div>
-                <p id="sampleStatus" role="status" aria-atomic="true" tabindex="-1"></p>
+                <section id="quality" aria-label="人工拍摄核对" hidden>
+                  <div class="quality-row">
+                    <button type="button" id="qualityOpen" class="secondary" aria-expanded="false"
+                      aria-controls="qualityBody">核对拍摄</button>
+                    <p id="qualityStatus" role="status" aria-atomic="true" tabindex="-1"></p>
+                  </div>
+                  <div id="qualityBody" tabindex="-1" hidden>
+                    <div class="quality-row">
+                      <strong>本段拍摄情况</strong>
+                      <button type="button" id="qualityReturn" class="secondary">返回画面</button>
+                    </div>
+                    <p id="qualityContext"></p>
+                    <p id="qualityInterval"></p>
+                    <p>只核对能判断的项目。结果暂存在本窗口，退出后不保留。</p>
+                    <p id="qualityRestoreNote" hidden></p>
+                    <button type="button" id="qualityRestore" class="secondary" hidden>带回本段草稿</button>
+                    <div class="quality-fields">
+                      <fieldset data-quality="court" aria-describedby="courtTip">
+                        <legend>全场</legend>
+                        <p id="courtTip">两端底线、边线和网前都在画面内吗？</p>
+                        <div class="quality-options">
+                          <label><input type="radio" name="quality-court" value="unknown" checked>待核</label>
+                          <label><input type="radio" name="quality-court" value="good">看得清</label>
+                          <label><input type="radio" name="quality-court" value="adjust">需要调整</label>
+                        </div>
+                        <div class="quality-row">
+                          <span data-result="court">待核</span>
+                          <button type="button" class="secondary" data-undo="court" aria-label="撤销全场选择" disabled>撤销</button>
+                        </div>
+                      </fieldset>
+                      <fieldset data-quality="feet" aria-describedby="feetTip">
+                        <legend>脚底</legend>
+                        <p id="feetTip">跑到场边时，双脚还在画面内吗？</p>
+                        <div class="quality-options">
+                          <label><input type="radio" name="quality-feet" value="unknown" checked>待核</label>
+                          <label><input type="radio" name="quality-feet" value="good">看得清</label>
+                          <label><input type="radio" name="quality-feet" value="adjust">需要调整</label>
+                        </div>
+                        <div class="quality-row">
+                          <span data-result="feet">待核</span>
+                          <button type="button" class="secondary" data-undo="feet" aria-label="撤销脚底选择" disabled>撤销</button>
+                        </div>
+                      </fieldset>
+                      <fieldset data-quality="far" aria-describedby="farTip">
+                        <legend>远端球员</legend>
+                        <p id="farTip">能看清远端球员的跑动和举拍吗？</p>
+                        <div class="quality-options">
+                          <label><input type="radio" name="quality-far" value="unknown" checked>待核</label>
+                          <label><input type="radio" name="quality-far" value="good">看得清</label>
+                          <label><input type="radio" name="quality-far" value="adjust">需要调整</label>
+                        </div>
+                        <div class="quality-row">
+                          <span data-result="far">待核</span>
+                          <button type="button" class="secondary" data-undo="far" aria-label="撤销远端球员选择" disabled>撤销</button>
+                        </div>
+                      </fieldset>
+                      <fieldset data-quality="shake" aria-describedby="qualityMotionHint">
+                        <legend>抖动</legend>
+                        <p id="qualityMotionHint"></p>
+                        <label class="quality-motion">
+                          <input type="checkbox" id="qualityMotion" aria-describedby="qualityMotionHint" disabled>我已观察到连续动作
+                        </label>
+                        <div class="quality-options">
+                          <label><input type="radio" name="quality-shake" value="unknown" checked>待核</label>
+                          <label><input type="radio" name="quality-shake" value="good" disabled>稳定</label>
+                          <label><input type="radio" name="quality-shake" value="adjust" disabled>有抖动</label>
+                        </div>
+                        <div class="quality-row">
+                          <span data-result="shake">待核</span>
+                          <button type="button" class="secondary" data-undo="shake" aria-label="撤销抖动选择" disabled>撤销</button>
+                        </div>
+                      </fieldset>
+                    </div>
+                    <p id="qualityAdvice"></p>
+                    <p id="qualitySummary"></p>
+                    <div class="quality-row quality-actions">
+                      <button type="button" id="qualityConfirm" aria-describedby="qualitySummary" disabled>确认本次核对</button>
+                      <button type="button" id="qualityDiscard" class="secondary" hidden>放弃本段核对</button>
+                    </div>
+                  </div>
+                </section>
               </section>
             </div>
             <div class="panel-actions">
@@ -210,6 +295,17 @@
               <button type="button" id="sourceVerify">核对原片</button>
               <button type="button" id="sourceStop" class="secondary" hidden>取消核对</button>
               <button type="button" id="sourceConfirm" hidden>确认关联</button>
+            </div>
+          </dialog>
+          <dialog id="qualityLeave" aria-labelledby="qualityLeaveTitle" aria-describedby="qualityLeaveText">
+            <div class="panel-head"><h2 id="qualityLeaveTitle">未保存的拍摄核对</h2></div>
+            <div class="panel-body">
+              <p id="qualityLeaveText"></p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="qualityStay" autofocus>继续核对</button>
+              <button type="button" id="qualityKeep" class="secondary">返回并保留本窗口草稿</button>
+              <button type="button" id="qualityDrop" class="secondary">放弃本次核对</button>
             </div>
           </dialog>
           <dialog id="infoDialog" aria-labelledby="infoTitle">

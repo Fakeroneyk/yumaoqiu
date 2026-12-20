@@ -220,7 +220,12 @@ internal static partial class PlaybackWindow
                 if (!before.Take(11).SequenceEqual((await ObserveFrame()).Take(11))) continue;
                 stream.Position = 0;
                 using (var image = new Bitmap(stream))
+                {
                     errors = ReadPatches(image, before, expected);
+#if QUALITY_TEST
+                    if (errors[0] <= 10 && errors[1] <= 28) CheckCourt(image, before, expected);
+#endif
+                }
             }
             if (errors[0] > 10 || errors[1] > 28) continue;
             lastRectangle = before;
@@ -426,7 +431,9 @@ internal static partial class PlaybackWindow
                     try
                     {
                         await Expect("ready-window", "enabled('importPick') && enabled('findVideos')");
-#if TRANSFER_TEST
+#if QUALITY_TEST
+                        await Quality(studio);
+#elif TRANSFER_TEST
                         await Transfers(studio);
 #elif SOUND_TEST
                         await Sound(studio, args[1]);
@@ -439,13 +446,18 @@ internal static partial class PlaybackWindow
                     }
                     catch (Exception ex) { Fail(ex); }
                     if (!passed) await Diagnose();
+#if QUALITY_TEST
+                    if (!passed) { studio.Dispose(); Application.ExitThread(); return; }
+#endif
                     studio.Close();
                 };
                 Application.ThreadException += (s,e) => { Fail(e.Exception); Application.Exit(); };
                 Application.Run(studio);
             }
             Console.WriteLine(Json.Serialize(new { passed, failures = Failures, captures = Captures,
-#if TRANSFER_TEST
+#if QUALITY_TEST
+                quality = QualityChecks, courtErrors = CourtErrors,
+#elif TRANSFER_TEST
                 transfers = TransferResults,
 #endif
                 requests = Requests, responses = Responses, cleared = Cleared, residual = Residual, revisionMs }));

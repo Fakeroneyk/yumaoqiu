@@ -148,6 +148,8 @@ def main():
     for name in ('host','resource'):
         checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/'+name+'.py'],{}))
     checks.append(('playback-ui', ['node','tests/sample_window/ui/browser.cjs'],{}))
+    checks.append(('quality-ui', ['node','tests/sample_window/ui/quality.cjs'],{}))
+    checks.append(('quality-exit', [*ISOLATED,'-W','error','tests/sample_window/quality_exit.py'],{}))
     for name in ('encoding','markers','sound'):
         checks.append(('playback-'+name, [*ISOLATED,'-W','error','tests/sample_window/test_'+name+'.py'],{}))
     if flags.desktop:
@@ -157,6 +159,7 @@ def main():
             checks.append(('playback-audio-'+mode,
                            [*ISOLATED,'-W','error','tests/sample_window/sound.py',mode],{}))
         checks.append(('playback-transfer', [*ISOLATED,'-W','error','tests/sample_window/transfer.py'],{}))
+        checks.append(('quality-window', [*ISOLATED,'-W','error','tests/sample_window/quality.py'],{}))
     for name,command,extra in checks:
         verify_bundle(bundle,meta)
         if (APPS/'current').read_text().strip()!=key:

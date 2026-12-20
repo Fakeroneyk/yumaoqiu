@@ -112,8 +112,8 @@ def snap(work):
             if p.is_file() and p != work / "archive/writer.lock"}
 
 
-def compile_test(base, package, meta, *, sound=False, transfer=False):
-    assert not (sound and transfer)
+def compile_test(base, package, meta, *, sound=False, transfer=False, quality=False):
+    assert sum((sound, transfer, quality)) <= 1
     assert sha(CSC) == meta["compiler"]
     target = base / "Playback.exe"
     command = [CSC, "/nologo", "/platform:x64", "/utf8output", "/codepage:65001", "/warnaserror",
@@ -127,6 +127,8 @@ def compile_test(base, package, meta, *, sound=False, transfer=False):
     if transfer:
         command.extend(["/define:TRANSFER_TEST", TEST.with_name("TransferWindow.cs"),
                         TEST.with_name("TransferTiming.cs")])
+    if quality:
+        command.extend(["/define:QUALITY_TEST", TEST.with_name("QualityWindow.cs")])
     if sound:
         command.extend(["/define:SOUND_TEST", TEST.with_name("AudioWindow.cs")])
     result = subprocess.run([*command, TEST], cwd=base, capture_output=True, timeout=30,
