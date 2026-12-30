@@ -178,6 +178,25 @@ internal sealed partial class LiteWindow
         await SelectFile("saved2.json", "bookFile");
         await WaitFor("no mixing", "events.includes('ready') && !el('A').disabled && v()?.videoWidth===480 && el('filename').textContent==='direct.mp4' && el('away').textContent==='0' && !rallyDirty()");
         Console.WriteLine("PASS read interrupted, no foreign score");
+        await Js("v().currentTime=3");
+        await WaitFor("new end", "!v().seeking && v().readyState>=2");
+        await Js("el('A').click();document.querySelector('#rows .adjust').click();v().currentTime=1.5");
+        await WaitFor("new start", "!v().seeking && v().readyState>=2");
+        await Js("el('setStart').click();el('applyTime').click();v().currentTime=0");
+        await WaitFor("gap", "!v().seeking && v().readyState>=2");
+        await Js("el('mark').click();v().currentTime=1");
+        await WaitFor("gap end", "!v().seeking && v().readyState>=2");
+        await Js("el('pending').click();el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved5.json"));
+        await WaitFor("saved insert", "!el('confirmSave').hidden && el('home').textContent==='1'");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("saved5.json", "bookFile");
+        await WaitFor("saved gap", "el('issue').textContent==='1 球待确认' && el('home').textContent==='1'");
+        await SelectFile("direct.mp4");
+        await WaitFor("reopened gap", "v()?.currentTime===3 && !v().seeking && !el('A').disabled");
+        await Js("el('undo').click()");
+        await WaitFor("undo insert", "el('count').textContent==='已记 1 球' && el('home').textContent==='1'");
+        Console.WriteLine("PASS adjust, insert, reopen and undo");
     }
 }
 

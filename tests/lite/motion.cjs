@@ -1,4 +1,4 @@
-// TEST-255. Only in-memory generated videos are decoded.
+// TEST-255 and TEST-259. Only in-memory generated videos are decoded.
 'use strict'
 const assert = require('node:assert/strict')
 const path = require('node:path')
@@ -17,7 +17,7 @@ function sample(kind) {
       for (let x = 0; x < 96; x++) {
         const bg = 35 + (x > 48 ? 50 : 0)
         const bright = kind === 'exposure' && active
-        const moving = (kind === 'move' || kind === 'long') && active &&
+        const moving = (((kind === 'move' || kind === 'long') && active) || (kind === 'tail' && n < 24)) &&
           y > 20 && y < 39 && Math.abs(x - 8 * (n % 8 + 1)) < 5
         frames[n * 96 * 54 + y * 96 + x] = moving ? 230 : bright ? 2 * bg + 20 : bg
       }
@@ -38,14 +38,14 @@ async function run() {
     await page.route('**/*', route => { requests.push(route.request().url()); return route.abort() })
     await page.addScriptTag({path:script})
     const result = await page.evaluate(async clips => {
-      const test = async (kind, cancel) => {
+      const test = async (kind, cancel, range) => {
         const blob = new Blob([Uint8Array.from(atob(clips[kind]), c => c.charCodeAt(0))], {type:'video/mp4'})
         const url = URL.createObjectURL(blob)
         const progress = []
         const control = new AbortController()
         if (cancel === 'before') control.abort()
         try {
-          const rows = await RallyMotion.scan(url, {signal:control.signal, onProgress:ratio => {
+          const rows = await RallyMotion.scan(url, {...range, signal:control.signal, onProgress:ratio => {
             progress.push(ratio)
             if (cancel && ratio > 0) control.abort()
           }})
@@ -56,11 +56,21 @@ async function run() {
           URL.revokeObjectURL(url)
         }
       }
+      const invalidRanges = [{startMs:-1}, {startMs:1.2}, {startMs:'3'}, {startMs:12000},
+        {startMs:9000, endMs:9000}, {startMs:7000, endMs:6500}, {endMs:null}, {endMs:1.1}]
       return [await test('still'), await test('exposure'), await test('move'),
         await test('move',true), await test('bad'), await RallyMotion.scan('invalid').then(() => false, () => true),
-        await test('long'), await test('move','before')]
-    }, {still:sample('still'), exposure:sample('exposure'), move:sample('move'), bad:'AA==', long:sample('long')})
-    const [still, exposure, motion, abort, broken, invalid, long, cancelled] = result
+        await test('long'), await test('move','before'),
+        await test('long',false,{startMs:600000}),
+        await test('long',false,{startMs:602725, endMs:605550}),
+        await test('long',false,{startMs:609900, endMs:800000}),
+        await test('long',true,{startMs:600000}),
+        await test('tail',false,{startMs:7000}),
+        await Promise.all(invalidRanges.map(range => test('move', false, range)))]
+    }, {still:sample('still'), exposure:sample('exposure'), move:sample('move'), bad:'AA==',
+        long:sample('long'), tail:sample('tail')})
+    const [still, exposure, motion, abort, broken, invalid, long, cancelled,
+      late, clipped, end, lateAbort, quiet, rejected] = result
     assert.deepEqual(still.rows, [])
     assert.deepEqual(exposure.rows, [])
     assert.equal(motion.rows.length, 2)
@@ -76,6 +86,15 @@ async function run() {
     assert.equal(long.rows.length, 12)
     assert(long.progress.length <= 241)
     assert(long.rows.every(({start,end}, i, a) => start < end && start >= (i ? a[i-1].end : 0) && end <= 600000))
+    assert(late.rows.length > 0 && late.rows.every(({start,end}) => start >= 600000 && start < end && end <= 610000))
+    assert.equal(late.progress.length,21)
+    assert.deepEqual(clipped.rows,[{start:602725,end:605550}])
+    assert.deepEqual(end.rows,[])
+    assert.equal(end.progress.at(-1),1)
+    assert.equal(lateAbort.error,'AbortError')
+    assert.deepEqual(quiet.rows,[]) // Never compare the first tail sample to the first frame of the file.
+    assert(rejected.every(item => item.error))
+    console.log('PASS absolute tail, trim, near-end, late abort, quiet tail, invalid bounds',late.rows,clipped.rows)
     assert(broken.error)
     assert(invalid)
     assert.deepEqual(requests, [])

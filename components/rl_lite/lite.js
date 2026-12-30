@@ -6,6 +6,7 @@
   const config = {initial: [0, 0], target: 21, mode: 'unknown', game: null}
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
+  let timing = null
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -23,16 +24,18 @@
     $('status').classList.toggle('error', error)
   }
   function progress(v = project()) {
-    const ready = !!media && !busy
-    for (const id of ['back', 'forward', 'rate', 'scan', 'mark', 'A', 'B', 'pending']) {
-      $(id).disabled = !ready
+    const locked = busy || !!timing
+    for (const id of ['back', 'forward', 'rate']) $(id).disabled = busy || !media
+    for (const id of ['scan', 'scanHere', 'mark', 'A', 'B', 'pending', 'highlight']) {
+      $(id).disabled = locked || !media
     }
-    for (const id of ['reset', 'pick', 'restore']) $(id).disabled = busy
-    $('save').disabled = $('export').disabled = busy || !draft
-    $('undo').disabled = busy || !v.canUndo
-    $('redo').disabled = busy || !v.canRedo
-    $('highlight').disabled = !ready
-    const checking = dirty() && draft === requested && !busy
+    $('scanHere').hidden = !media || media.end <= 600000 || !!scanning
+    $('timing').hidden = !timing
+    for (const id of ['reset', 'pick', 'restore']) $(id).disabled = locked
+    $('save').disabled = $('export').disabled = locked || !draft
+    $('undo').disabled = locked || !v.canUndo
+    $('redo').disabled = locked || !v.canRedo
+    const checking = dirty() && draft === requested && !locked
     $('confirmSave').hidden = !checking
     $('state').hidden = checking
     $('reset').hidden = !draft
@@ -40,7 +43,7 @@
     $('state').classList.toggle('dirty', dirty())
     $('mark').textContent = mark === null ? '标记起点' : '取消起点'
     $('spanTime').textContent = mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
-    $('rows').inert = $('clips').inert = busy
+    $('rows').inert = $('clips').inert = locked
   }
 
   function analyze(v) {
@@ -97,6 +100,7 @@
       const pos = v.rows.length - i
       const line = document.createElement('div')
       line.className = 'game'
+      line.dataset.id = row.id
       const play = element('button', '▶ ' + stamp(row.start))
       play.disabled = !media
       play.title = '回看 ' + length(row.end - row.start)
@@ -111,7 +115,12 @@
           edit.value = row.choice
         }
       }
-      line.append(element('small', '#' + pos), play, edit, element('b', row.score.join('∶')))
+      const adjust = element('button', '调时间')
+      adjust.className = 'adjust'
+      adjust.setAttribute('aria-label', '调整第 ' + pos + ' 条记录的时间')
+      adjust.disabled = !media
+      adjust.onclick = () => beginTiming(row, pos)
+      line.append(element('small', '#' + pos), play, adjust, edit, element('b', row.score.join('∶')))
       rows.append(line)
     })
     rows.scrollTop = top
@@ -126,33 +135,124 @@
     $('highlight').onclick = () => replay(report.focus)
   }
 
+  function locate(id) {
+    const row = $('rows').querySelector('[data-id="' + id + '"]')
+    if (row) {
+      row.classList.add('current')
+      $('rows').scrollTop += row.getBoundingClientRect().top - $('rows').getBoundingClientRect().top
+    }
+  }
+
   function change(action) {
-    if (busy || !draft) return false
+    if (busy || !draft || timing) return false
     try {
-      draft = book.apply(draft, draft.ops.length, action)
+      const next = book.apply(draft, draft.ops.length, action)
+      if (media && book.project(next).rows.at(-1)?.end > media.end) {
+        throw new Error('这条记录超过当前画面范围，请核对原录像。')
+      }
+      draft = next
       requested = null
       mark = until = null
       render()
       if (action.type === 'add') $('rows').scrollTop = 0
+      if (action.type === 'insert') locate(draft.ops.length)
+      if (action.type === 'edit') locate(action.id)
       say(action.type === 'add' ? '已记下。按播放继续，或在逐球回看里改判。' : '已按最新记录更新比分和报告。')
       return true
     } catch (e) { say(e.message, true); return false }
   }
 
-  function point(choice) {
-    if (!media || busy) return
-    if (media.player.seeking || media.player.readyState < 2 || media.player.error) {
-      return say('画面还在定位，请看到这球结束后再记分。', true)
+  function frameReady() {
+    if (!media || busy) return false
+    const v = media.player
+    if (v.seeking || v.readyState < 2 || v.error) {
+      say('画面还在定位，请看到这球的画面后再操作。', true)
+      return false
     }
+    return true
+  }
+
+  function validRange({start, end, id}) {
+    if (!media || start < 0 || end > media.end) {
+      say('片段超过当前画面范围，请核对录像。', true)
+      return false
+    }
+    if (start >= end) {
+      say('终点需要晚于起点，请重新定位。', true)
+      return false
+    }
+    const rows = project().rows
+    const index = rows.findIndex(r => r.id !== id && start < r.end && r.start < end)
+    if (index >= 0) {
+      say('与第 ' + (index + 1) + ' 条记录重叠。请核对原记录，或在空档标记起点再补球。', true)
+      return false
+    }
+    return true
+  }
+
+  function recordPoint(entry) {
+    if (!validRange(entry)) return
+    const type = entry.start < (project().rows.at(-1)?.end || 0) ? 'insert' : 'add'
+    if (change({type, entry})) {
+      if (entry.choice === 'pending') say('已记为待确认。回看后在逐球记录中选择得分方。')
+      else if (type === 'insert') say('已按时间补入，后面的比分和报告已更新。')
+    }
+  }
+
+  function point(choice) {
+    if (timing || !frameReady()) return
     media.player.pause()
     const end = now()
     const last = project().rows.at(-1)?.end || 0
-    if (end <= last || (mark !== null && mark < last)) {
-      return say('请播放到上一条记录之后再记下一球。已记的球可以直接改判。', true)
+    if (end <= last && mark === null) {
+      return say('已记的球请直接改判。补记漏球时，先到空档标记起点。', true)
     }
     const start = mark ?? Math.max(last, end - 8000)
     if (start >= end) return say('请播放到这球结束再记分。', true)
-    change({type: 'add', entry: {choice, start, end, note: mark === null ? '快捷回看' : '已标起点'}})
+    recordPoint({choice, start, end, note: mark === null ? '快捷回看' : '已标起点'})
+  }
+
+  function beginTiming(row, pos) {
+    if (timing || !frameReady()) return
+    if (scanning) stopScan()
+    until = null
+    media.player.pause()
+    timing = {...row}
+    $('timeTitle').textContent = '调整第 ' + pos + ' 条记录'
+    $('timeStart').textContent = book.clock(row.start)
+    $('timeEnd').textContent = book.clock(row.end)
+    progress()
+    $('setStart').focus()
+    say('应用前可先试看。原来的判定和备注都会保留。')
+  }
+  for (const [id, key, output] of [['setStart','start','timeStart'], ['setEnd','end','timeEnd']]) {
+    $(id).onclick = () => {
+      if (!timing || !frameReady()) return
+      until = null
+      media.player.pause()
+      timing[key] = now()
+      $(output).textContent = book.clock(timing[key])
+      say('已选当前画面。点「应用」保存这次调整。')
+    }
+  }
+  $('previewTime').onclick = () => {
+    if (timing && validRange(timing)) replay(timing)
+  }
+  $('cancelTime').onclick = () => {
+    if (!timing) return
+    media.player.pause()
+    timing = until = null
+    progress()
+    say('已取消调整，原记录不变。')
+  }
+  $('applyTime').onclick = () => {
+    if (!timing || !validRange(timing)) return
+    const copy = timing
+    const {id, start, end, choice, note} = copy
+    media.player.pause()
+    timing = null
+    if (!change({type:'edit', id, entry:{start, end, choice, note}})) timing = copy
+    else say('起止时间已更新，判定未改。可点「撤销」恢复。')
   }
   function replay(row) {
     if (!media || busy || !row) return
@@ -170,35 +270,62 @@
     $('clips').replaceChildren()
     $('clips').hidden = true
   }
-  async function scan() {
-    if (busy || !media) return
-    if (scanning) { stopScan(); say('已取消，记录不变。'); return }
+  async function scan(startMs = 0) {
+    if (busy || timing || !media) return
+    if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
+    if (startMs >= media.end) return say('已到录像末尾，请往前定位后再找。', true)
+    const endMs = Math.min(media.end, startMs + 600000)
+    const span = stamp(startMs) + ' – ' + stamp(endMs)
     stopScan()
     const job = new AbortController()
     scanning = job
+    progress()
     const onProgress = x => {
       if (scanning === job) $('scan').textContent = '取消扫描 ' + Math.round(x * 100) + '%'
     }
     onProgress(0)
-    say('正在抽看前 10 分钟的画面变化。可继续看球，扫描不记分。')
+    say('正在查找 ' + span + ' 的运动片段。可继续看球，扫描不记分。')
     try {
-      const found = await RallyMotion.scan(media.url, {signal: job.signal, onProgress})
+      const found = await RallyMotion.scan(media.url, {signal: job.signal, onProgress, startMs, endMs})
       if (scanning !== job) return
+      if (found.some(row => row.start < startMs || row.end > endMs || row.start >= row.end)) {
+        throw new Error('片段超出扫描范围。')
+      }
       const clips = $('clips')
       clips.hidden = false
-      clips.append(element('p', found.length
-        ? '前 10 分钟内的运动片段，点击回看。切镜也可能入选，短动作可能遗漏。'
-        : '前 10 分钟未找到明显运动，仍可以手动标记。'))
+      clips.append(element('p', span + (found.length
+        ? '　点击时间回看，确认是这一球再补入。切镜可能入选，短球可能遗漏。'
+        : '　未找到明显运动，仍可以手动标记。')))
       for (const row of found) {
+        const pair = document.createElement('div')
+        pair.className = 'clip'
         const go = element('button', '▶ ' + stamp(row.start) + ' – ' + stamp(row.end))
         go.onclick = () => replay(row)
-        clips.append(go)
+        const accept = element('button', '补为待确认')
+        accept.className = 'accept'
+        accept.onclick = () => {
+          if (!clips.contains(accept) || timing || !frameReady()) return
+          media.player.pause()
+          recordPoint({...row, choice:'pending', note:'运动片段'})
+        }
+        pair.append(go, accept)
+        clips.append(pair)
+      }
+      if (endMs < media.end) {
+        const next = element('button', '接着找 →')
+        next.id = 'scanNext'
+        next.onclick = () => { if (clips.contains(next)) scan(endMs) }
+        clips.append(next)
       }
       say('扫描完成。请按实际画面确认每一球，片段不会自动记分。')
     } catch {
       if (scanning === job) say('未能读取画面变化，可继续手动记分。', true)
     } finally {
-      if (scanning === job) { scanning = null; $('scan').textContent = '自动找片段' }
+      if (scanning === job) {
+        scanning = null
+        $('scan').textContent = '自动找片段'
+        progress()
+      }
     }
   }
 
@@ -228,7 +355,7 @@
   function detach() {
     stopScan()
     const old = media
-    media = mark = until = null
+    media = mark = until = timing = null
     dispose(old)
   }
 
@@ -448,7 +575,7 @@
     }
     if (!/^(简版|对齐)-[0-9a-f]{40}$/.test(loaded.base.title) ||
         JSON.stringify(loaded.base.initial) !== '[0,0]' || loaded.base.target !== 21 ||
-        loaded.ops.some(o => !['add','edit','undo','redo'].includes(o.action.type) ||
+        loaded.ops.some(o => !['add','insert','edit','undo','redo'].includes(o.action.type) ||
           (o.action.entry && (!Object.hasOwn(types, o.action.entry.choice) || o.action.entry.start === null)))) {
       throw new Error('请选择由羽迹简版保存的单局进度。')
     }
@@ -470,6 +597,7 @@
 
   async function open(file, isBook) {
     if (!file || busy) return
+    if (timing) return say('请先应用或取消本次时间调整。', true)
     busy = true
     progress()
     media?.player.pause()
@@ -552,18 +680,22 @@
     render()
     say('请选择下一局录像，或打开一份已保存的进度。')
   }
-  $('scan').onclick = scan
+  $('scan').onclick = () => scan()
+  $('scanHere').onclick = () => { if (frameReady()) scan(now()) }
   $('rate').onchange = e => { media.player.playbackRate = Number(e.target.value) }
   for (const [id, delta] of [['back', -5], ['forward', 5]]) $(id).onclick = () => {
     until = null
     media.player.currentTime = Math.max(0, Math.min(media.end / 1000, media.player.currentTime + delta))
   }
   $('mark').onclick = () => {
-    if (media.player.seeking || media.player.readyState < 2) return say('画面还在定位，请稍候。', true)
-    if (mark === null && now() < (project().rows.at(-1)?.end || 0)) {
-      return say('请在上一条记录结束之后再标起点。', true)
+    if (!frameReady()) return
+    const time = now()
+    if (mark === null) {
+      const index = project().rows.findIndex(r => time >= r.start && time < r.end)
+      if (index >= 0) return say('起点与第 ' + (index + 1) + ' 条记录重叠，请选空档或调整原记录。', true)
+      if (time >= media.end) return say('已到录像末尾，请往前定位。', true)
     }
-    mark = mark === null ? now() : null
+    mark = mark === null ? time : null
     until = null
     progress()
     say(mark === null ? '已取消起点。' : '起点已记下。播放到这球结束，点得分方或待确认。')

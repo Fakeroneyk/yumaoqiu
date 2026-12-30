@@ -10,7 +10,7 @@ NAME = "羽迹简版.html"
 def build():
     page = (ROOT / NAME).read_text(encoding="utf-8")
     for kind, files in (("style", ["components/rl_lite/lite.css"]),
-                        ("script", ["components/rl_scorebook/ledger.js",
+                        ("script", ["components/rl_lite/ledger.js",
                                     "components/rl_lite/motion.js", "components/rl_lite/lite.js"])):
         sources = []
         for file in files:

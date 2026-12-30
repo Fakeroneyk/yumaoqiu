@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SDK = ROOT / "out/app/ddadca0cf491"
 TESTS = ROOT / "tests/lite"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-ASSETS = {"index.html": "羽迹简版.html", "ledger.js": "components/rl_scorebook/ledger.js",
+ASSETS = {"index.html": "羽迹简版.html", "ledger.js": "components/rl_lite/ledger.js",
           **{name: "components/rl_lite/" + name for name in ("lite.css", "motion.js", "lite.js")}}
 SOURCES = ["components/rl_lite/Window.cs", "components/rl_lite/Preview.cs", "tests/lite/WindowChecks.cs"]
 DLLS = {

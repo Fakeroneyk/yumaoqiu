@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>羽迹 · 单局复盘</title>
   <link rel="stylesheet" href="components/rl_lite/lite.css">
-  <script defer src="components/rl_scorebook/ledger.js"></script>
+  <script defer src="components/rl_lite/ledger.js"></script>
   <script defer src="components/rl_lite/motion.js"></script>
   <script defer src="components/rl_lite/lite.js"></script>
 </head>
@@ -49,6 +49,7 @@
       <div class="toolbar">
         <button id="cancelPreview" hidden>取消转换</button>
         <button id="scan" disabled>自动找片段</button>
+        <button id="scanHere" hidden>从这里找</button>
         <button id="back" disabled>退 5 秒</button>
         <button id="forward" disabled>进 5 秒</button>
         <select id="rate" aria-label="播放速度" disabled>
@@ -56,11 +57,22 @@
           <option value="1.5">1.5 倍</option><option value="2">2 倍</option>
         </select>
       </div>
-      <div id="clips" hidden></div>
+      <section id="timing" aria-labelledby="timeTitle" hidden>
+        <div class="line"><h2 id="timeTitle"></h2><button id="cancelTime">取消</button></div>
+        <p>拖动播放进度条，停在想要的画面后设置起点或终点。</p>
+        <div class="toolbar">
+          <button id="setStart">设为起点 <b id="timeStart"></b></button>
+          <button id="setEnd">设为终点 <b id="timeEnd"></b></button>
+          <button id="previewTime">试看</button>
+          <button id="applyTime" class="green">应用</button>
+        </div>
+      </section>
       <p class="tip" id="status" role="status">播放到一球结束，点得分方。想记完整时长，可先点「标记起点」。</p>
+      <div id="clips" hidden></div>
       <details id="help"><summary>录像打不开，或想继续上次的复盘</summary>
         <p>建议使用最新版 Edge 播放本机 MP4 或 WebM。遇到 HEVC 等不支持的编码，可在项目根目录双击「转换不兼容录像.cmd」，将生成的 MP4 拖到这里。</p>
         <p>离开前点「保存进度」，确认 JSON 文件已下载。下次打开进度，再选同一份录像。进度不含视频，换电脑时要同时带上录像。</p>
+        <p>漏记了一球时，回到空档标记起点，再到结束画面记分。也可把扫描片段补为待确认。点「调时间」修正起止，改动可撤销。中途补球后请用新版打开进度。</p>
       </details>
     </section>
     <aside class="panel">

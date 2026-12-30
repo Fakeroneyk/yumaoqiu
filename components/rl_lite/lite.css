@@ -38,10 +38,18 @@ main>.line{margin:23px 0 16px}
 #screen video{width:100%;height:100%;position:absolute;object-fit:contain;background:#061615}
 body.drag #screen{outline:4px solid #41ad90;outline-offset:3px}
 .toolbar{margin-top:14px;flex-wrap:wrap}
-#scan{color:var(--teal);margin-right:auto}
+#scan,#scanHere,#scanNext,.accept{color:var(--teal)}
+#back{margin-left:auto}
+#timing{background:white;border:1px solid #9fcbbd;border-radius:14px;padding:14px;margin-top:14px}
+#timing h2{font-size:16px}
+#timing p{font-size:14px;color:var(--sub);margin-top:6px}
+#timing button{padding:6px 10px;font-variant-numeric:tabular-nums}
+#timing b{display:block;font-weight:500}
 #clips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 #clips p{width:100%;font-size:13px;color:var(--sub)}
 #clips button{padding:5px 10px;font-variant-numeric:tabular-nums}
+.clip{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.clip .accept{background:#e2f1e8;border-color:#d2e9de;font-size:13px}
 .tip{margin:14px 0 8px;overflow-wrap:anywhere}
 .tip.error,#issue,#state.dirty{color:#90400d}
 details p{margin:8px 0}
@@ -61,9 +69,11 @@ summary{cursor:pointer;color:var(--teal);width:fit-content}
 .section h2{font-size:16px}
 #rows{max-height:185px;overflow:auto}
 .blank{text-align:center;padding:23px 0}
-.game{font-variant-numeric:tabular-nums;gap:6px;justify-content:space-between;padding:7px 0}
+.game{font-variant-numeric:tabular-nums;gap:5px;justify-content:space-between;padding:7px 0;flex-wrap:wrap}
 .game+.game{border-top:1px solid #edf3ef}
 .game button{color:var(--teal);background:#eef7f4;border:0;padding:6px 9px;font-size:13px}
+.game .adjust{background:transparent;padding:6px 2px}
+.game.current{background:#e8f6ee}
 .game select{padding:5px 1px;font-size:13px;border-radius:7px}
 .game small{color:var(--sub)}
 .game b{white-space:nowrap}

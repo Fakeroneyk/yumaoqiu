@@ -19,7 +19,7 @@ internal sealed partial class LiteWindow : Form
     static readonly Dictionary<string, string> Assets = new Dictionary<string, string> {
         {Page, "index.html"},
         {Origin + "components/rl_lite/lite.css", "lite.css"},
-        {Origin + "components/rl_scorebook/ledger.js", "ledger.js"},
+        {Origin + "components/rl_lite/ledger.js", "ledger.js"},
         {Origin + "components/rl_lite/motion.js", "motion.js"},
         {Origin + "components/rl_lite/lite.js", "lite.js"}
     };

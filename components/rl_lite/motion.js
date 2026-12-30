@@ -32,12 +32,12 @@
     return hits / a.light.length
   }
 
-  function segments(samples, limit) {
+  function segments(samples, startMs, limit) {
     const spans = []
     for (const {time, previous, amount} of samples) {
       if (amount < 0.006) continue
       const last = spans.at(-1)
-      const start = Math.max(0, previous - 400)
+      const start = Math.max(startMs, previous - 400)
       const end = Math.min(limit, time + 600)
       if (last && start <= last.end && last.end - last.start < 10000) {
         last.end = end
@@ -50,8 +50,12 @@
       .slice(0,12).sort((a,b) => a.start - b.start).map(({start,end}) => ({start,end}))
   }
 
-  async function scan(url, {signal, onProgress = () => {}} = {}) {
+  async function scan(url, {signal, onProgress = () => {}, startMs = 0, endMs} = {}) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
+    if (!Number.isSafeInteger(startMs) || startMs < 0 ||
+        (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
+      throw new Error('请检查查找范围。')
+    }
     const video = document.createElement('video')
     video.muted = true
     video.preload = 'auto'
@@ -86,16 +90,20 @@
     try {
       onProgress(0)
       await wait('loadeddata', () => { video.src = url })
-      const limit = Math.floor(Math.min(video.duration * 1000, 600000))
+      const limit = Math.min(Math.floor(video.duration * 1000), endMs ?? Infinity, startMs + 600000)
       if (!Number.isFinite(video.duration) || limit < 1 || !video.videoWidth) {
         throw new Error('无法读取视频时长或画面。')
       }
-      const count = Math.min(240, Math.max(1, Math.ceil(limit / 500)))
+      if (startMs >= limit) throw new Error('已到片尾，请向前拖动后再查找。')
+      const duration = limit - startMs
+      const count = Math.min(240, Math.ceil(duration / 500))
       const samples = []
-      let prior = frame(ctx, video), previous = 0
+      // The reference frame must be inside the same window as the samples.
+      if (startMs) await wait('seeked', () => { video.currentTime = startMs / 1000 })
+      let prior = frame(ctx, video), previous = startMs
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
-        const time = Math.floor(i * limit / count)
+        const time = startMs + Math.floor(i * duration / count)
         await wait('seeked', () => { video.currentTime = time / 1000 })
         const next = frame(ctx, video)
         samples.push({time, previous, amount:change(prior, next)})
@@ -105,7 +113,7 @@
       }
       onProgress(1)
       if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
-      return segments(samples, limit)
+      return segments(samples, startMs, limit)
     } finally {
       video.removeAttribute('src')
       video.load()

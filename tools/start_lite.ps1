@@ -14,7 +14,7 @@ $dlls = [ordered]@{
 $resources = [ordered]@{
     '羽迹简版.html' = 'index.html'
     'components\rl_lite\lite.css' = 'lite.css'
-    'components\rl_scorebook\ledger.js' = 'ledger.js'
+    'components\rl_lite\ledger.js' = 'ledger.js'
     'components\rl_lite\motion.js' = 'motion.js'
     'components\rl_lite\lite.js' = 'lite.js'
 }
