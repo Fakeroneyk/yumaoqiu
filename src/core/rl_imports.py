@@ -5,6 +5,7 @@ The worker owns the archive until it returns its terminal result. Cancellation
 signals never wait for storage, media tools or the commit lock.
 """
 import base64
+from contextlib import contextmanager
 from dataclasses import dataclass
 import errno
 import hashlib
@@ -256,11 +257,13 @@ class ImportSession:
     def camera_prepare(self, ticket, op, change, cancelled, progress):
         return self._camera.prepare(self, ticket, op, change, cancelled, progress)
 
-    def camera_cancel(self):
-        self._camera.cancel()
+    def camera_cancel(self, *, _failed=None):
+        self.camera_jobs._revoke(failed=_failed)
 
+    @contextmanager
     def command(self):
-        return self._camera.command()
+        with self.camera_jobs.command() as idle, self._camera.command() as available:
+            yield idle and available
 
     @property
     def busy(self):

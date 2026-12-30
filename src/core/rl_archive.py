@@ -472,20 +472,24 @@ class Archive:
             # The successor probe can block. Sample the clock after that I/O,
             # then check for reentrant changes without another external call.
             check_cancel(revoked)
-            if self._closed or not self._writer:
+            yield self._camera_authority(revision, ticket, prepared=prepared)
+
+    def _camera_authority(self, revision, ticket, *, prepared=False):
+        """Caller holds the archive lock. No I/O or hooks after the last clock sample."""
+        if self._closed or not self._writer:
+            raise LibraryError("DENIED", "denied")
+        if self._last[0] != revision:
+            raise LibraryError("STALE", "stale")
+        if prepared:
+            # A different connection may have obtained AND consumed its own
+            # admission while we waited. An empty slot cannot prove ownership.
+            if ticket is None or ticket is not self._camera_handoff:
                 raise LibraryError("DENIED", "denied")
-            if self._last[0] != revision:
-                raise LibraryError("STALE", "stale")
-            if prepared:
-                # A different connection may have obtained AND consumed its own
-                # admission while we waited. An empty slot cannot prove ownership.
-                if ticket is None or ticket is not self._camera_handoff:
-                    raise LibraryError("DENIED", "denied")
-                self._camera_handoff = None
-            elif self._camera_intent is None or ticket is not self._camera_intent[0]:
-                raise LibraryError("DENIED", "denied")
-            # Expose the exact verified observation ledger only inside this locked handoff.
-            yield None if prepared else self._camera_intent[2]
+            self._camera_handoff = None
+        elif self._camera_intent is None or ticket is not self._camera_intent[0]:
+            raise LibraryError("DENIED", "denied")
+        # Expose the exact verified observation ledger only inside this locked handoff.
+        return None if prepared else self._camera_intent[2]
 
     def _take_camera_intent(self, ticket):
         if self._camera_busy:
