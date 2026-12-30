@@ -15,6 +15,7 @@
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
   const stamp = t => book.clock(t).split('.')[0].replace(/^0:/, '')
+  const boundary = t => book.clock(t).replace(/^0:/, '').replace(/\.?0+$/, '')
   const length = t => (t / 1000).toFixed(1) + ' 秒'
   const excluded = row => row.choice === 'replay' || row.choice === 'let'
 
@@ -49,11 +50,12 @@
       $(id).disabled = locked || !media
     }
     $('let').hidden = !media
-    for (const id of ['mark', 'A', 'B', 'pending', 'let']) {
-      $(id).disabled = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
-    }
+    const blocked = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
+    for (const id of ['mark', 'A', 'B', 'pending', 'let']) $(id).disabled = blocked
     const suspect = needsComparison()
     if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
+    const split = $('splitRally')
+    if (split) split.disabled = !review || suspect || review.comparing || blocked
     if (review?.comparing) $('mark').disabled = $('pending').disabled = true
     $('repeatHint').hidden = !suspect
     $('repeatHint').inert = pointGuard !== null || busy
@@ -74,7 +76,7 @@
     $('state').textContent = busy ? '正在处理…' : dirty() ? '进度未保存' : draft ? '本机复盘' : '仅在本机处理'
     $('state').classList.toggle('dirty', dirty())
     $('mark').textContent = review ? '不计分' : mark === null ? '标记起点' : '取消起点'
-    $('spanTime').textContent = review?.full ? '跳过不记分，退出后可重新查找'
+    $('spanTime').textContent = review?.full && !review.queue[review.index]?.id ? '跳过不记分，退出后可重新查找'
       : review ? '跳过的球留待下次核对'
       : mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
     $('rows').inert = $('clips').inert = locked
@@ -220,7 +222,7 @@
     if (busy || !draft || timing || selecting || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
-      if ((session?.full || action.entry?.choice === 'let') && book.project(next).after > project().after) {
+      if ((session || action.entry?.choice === 'let') && book.project(next).after > project().after) {
         throw new Error('这会把得分或重发排到局末之后，请先核对是否属于同一局。')
       }
       if (media && book.project(next).rows.at(-1)?.end > media.end) {
@@ -309,6 +311,7 @@
     const confirmed = session.confirmed
     review = until = null
     $('repeatHint').replaceChildren()
+    $('splitRally')?.remove()
     guardButtons()
     const v = project()
     render()
@@ -366,25 +369,59 @@
     say('请对照前一次画面。不同的球点「这是新球」再记分，看不清可跳过。')
   }
 
+  // Splitting creates two pending rows in a single revision. Keep both
+  // even if the reviewer exits immediately or skips one on this pass.
+  function offerSplit(row) {
+    if (row.end - row.start < 1000) return
+    const session = review
+    const button = element('button', '从这里拆成两球')
+    button.id = 'splitRally'
+    button.title = '拖到两球之间，前后各留至少半秒'
+    button.disabled = true
+    button.onclick = () => {
+      if (review !== session || session.queue[session.index] !== row || $('splitRally') !== button ||
+          button.disabled || pointGuard !== null || session.comparing || needsComparison() ||
+          !$('boardCanvas').hidden || !frameReady()) return
+      const {start, end} = row
+      media.player.pause()
+      const cut = now()
+      if (cut < start || cut > end) return say('请先回到当前片段，再定位到两球之间。', true)
+      const v = project()
+      if (v.terminal && v.rows.find(r => r.id === v.terminal).end <= start) {
+        return say('已到局末，请核对是否属于同一局。', true)
+      }
+      if (!change({type:'split', id:row.id ?? null, start, cut, end}, session)) return
+      const rows = project().rows
+      const first = rows.findIndex(r => r.start === start)
+      session.queue.splice(session.index, 1, ...rows.slice(first, first+2).map(withReference))
+      session.allowed = null
+      reviewNext()
+      if (!needsComparison()) say('已拆成两球，先核对前一球。拆错了可退出核分后撤销。')
+    }
+    $('playTools').prepend(button)
+  }
+
   function reviewNext() {
     if (review.index === review.queue.length) return endReview()
     const row = review.queue[review.index]
     review.comparing = false
     $('repeatHint').replaceChildren()
+    $('splitRally')?.remove()
     guardButtons()
     progress()
     $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
     const entries = project().rows.slice()
     const pos = entries.findIndex(r => r.id === row.id)
     const label = pos < 0 ? '候选' : '第 ' + (pos + 1) + ' 条'
-    $('reviewAgain').textContent = '▶ ' + label + '　' + stamp(row.start) + ' – ' + stamp(row.end)
+    $('reviewAgain').textContent = '▶ ' + label + '　' + boundary(row.start) + ' – ' + boundary(row.end)
     $('rows').querySelector('.current')?.classList.remove('current')
     if (pos >= 0) locate(row.id)
     const long = row.end - row.start > 30000
-    say(long ? '这段可能含多球。只确认一球，多球请跳过，稍后手动标记。'
+    say(long ? '这段可能含多球。拖到两球之间，点「从这里拆成两球」。'
       : '看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
     replay(row)
     if (needsComparison()) return offerComparison(row)
+    offerSplit(row)
     // Include unrecorded neighbours only in the in-memory scoreboard view.
     // Skipped evidence must prevent a misleading suggestion on the next rally.
     if (review.full) {
@@ -994,7 +1031,7 @@
     }
     if (!/^(简版|对齐)-[0-9a-f]{40}$/.test(loaded.base.title) ||
         JSON.stringify(loaded.base.initial) !== '[0,0]' || loaded.base.target !== 21 ||
-        loaded.ops.some(o => !['add','insert','edit','undo','redo'].includes(o.action.type) ||
+        loaded.ops.some(o => !['add','insert','edit','split','undo','redo'].includes(o.action.type) ||
           (o.action.entry && (!Object.hasOwn(types, o.action.entry.choice) || o.action.entry.start === null)))) {
       throw new Error('请选择由羽迹简版保存的单局进度。')
     }

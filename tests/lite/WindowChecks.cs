@@ -343,11 +343,12 @@ internal sealed partial class LiteWindow
         await WaitFor("original rally", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
           && el('repeatHint').hidden && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime<7");
         await Js("el('A').click()");
-        const string repeat = @"!el('reviewBox').hidden && !el('repeatHint').hidden && el('A').disabled && el('B').disabled
+        const string noSplit = "(!el('splitRally') || el('splitRally').hidden || el('splitRally').disabled)";
+        const string repeat = noSplit + @" && !el('reviewBox').hidden && !el('repeatHint').hidden && el('A').disabled && el('B').disabled
           && !el('mark').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=8 && v().currentTime<15";
         await WaitFor("possible repeat", repeat + " && el('reviewTitle').textContent.includes('2 / 2')");
         await Js("el('originalClip').click()");
-        await WaitFor("compare original", @"!v().seeking && v().readyState>=2 && v().currentTime<7
+        await WaitFor("compare original", noSplit + @" && !v().seeking && v().readyState>=2 && v().currentTime<7
           && el('A').disabled && el('B').disabled && el('let').disabled && !el('reviewAgain').disabled");
         await Js("el('reviewAgain').click()");
         await WaitFor("back to repeat", repeat);
@@ -416,6 +417,55 @@ internal sealed partial class LiteWindow
         await Js("el('reset').click()");
         await WaitFor("next match", "!v() && !rallyDirty()");
         Console.WriteLine("PASS let guard, unchanged score, undo, redo and restore confirmed server");
+        await SelectFile("full.mp4");
+        await WaitFor("split source", "v()?.duration===18 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("candidate to split", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 3')
+          && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=1 && v().currentTime<5");
+        await Js("v().pause();v().currentTime=3");
+        await WaitFor("split position", @"v().paused && !v().seeking && v().readyState>=2 && v().currentTime===3
+          && !el('splitRally').hidden && !el('splitRally').disabled");
+        await Js("el('splitRally').click()");
+        const string splitRows = "Array.from(el('rows').querySelectorAll('.game select:not(.server)'), s=>s.value).join(',')";
+        await WaitFor("two pending halves", splitRows + @"==='pending,pending' && el('reviewTitle').textContent.includes('1 / 4')
+          && el('home').textContent==='0' && el('away').textContent==='0' && !el('A').disabled
+          && !v().seeking && v().readyState>=2 && v().currentTime>=1 && v().currentTime<3");
+        await Js("el('A').click()");
+        const string halfScored = splitRows + @"==='pending,A' && el('home').textContent==='1' && el('away').textContent==='0'
+          && el('count').textContent==='已记 2 球'";
+        const string rightHalf = halfScored + @" && !el('reviewBox').hidden && !el('B').disabled && !v().seeking
+          && v().readyState>=2 && v().currentTime>=3 && v().currentTime<5";
+        await WaitFor("second half", rightHalf + " && el('reviewTitle').textContent.includes('2 / 4')");
+        await Js("el('exitReview').click()");
+        const string onePending = halfScored + " && !el('issue').hidden && el('issue').textContent==='1 球待确认'";
+        await WaitFor("leave half scored", onePending + " && !el('save').disabled");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved13.json"));
+        if (!File.ReadAllText("saved13.json").Contains("\"cut\":3000")) throw new InvalidDataException();
+        await WaitFor("saved split", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("split cleared", "!v() && !rallyDirty() && !el('rows').querySelector('.game')");
+        await SelectFile("saved13.json", "bookFile");
+        await WaitFor("restore split", onePending);
+        await SelectFile("full.mp4");
+        await WaitFor("reopen split", onePending + " && v()?.duration===18 && !v().seeking && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("only right half on rescan", rightHalf + " && el('reviewTitle').textContent.includes('1 / 3')");
+        await Js("el('B').click()");
+        const string bothScored = splitRows + "==='B,A' && el('home').textContent==='1' && el('away').textContent==='1'";
+        await WaitFor("next unsplit candidate", bothScored + " && el('reviewTitle').textContent.includes('2 / 3')");
+        await Js("el('exitReview').click()");
+        await WaitFor("split complete", bothScored + " && el('issue').hidden && !el('undo').disabled");
+        await Js("el('undo').click()");
+        await WaitFor("undo second half", onePending + " && !el('redo').disabled");
+        await Js("el('redo').click()");
+        await WaitFor("redo second half", bothScored + " && el('issue').hidden && !el('save').disabled");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved14.json"));
+        await WaitFor("saved both halves", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("both halves cleared", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS split, save first point, rescan once, score second, undo and redo");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

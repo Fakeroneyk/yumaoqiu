@@ -98,3 +98,72 @@ test('TEST-277 原发球方限重发，已撤销的异常分支也须拒绝', as
   bad.ops[0].action.entry.server = 'other'
   await assert.rejects(unpack(encode(bad)))
 })
+
+const split = (start, cut, end, id=null) => ({type:'split',id,start,cut,end})
+
+test('TEST-279 一次插入两球、继续拆分、撤销与重开，高编号可改判', async () => {
+  const old=record({},add('A',{start:0,end:1000,note:'第一球'}),add('let',{start:7000,end:9000,server:'B'}))
+  const pair=run(old,split(1000,2500,7000))
+  assert.deepEqual(ids(pair),[1,3,1027,2])
+  const v=project(pair)
+  assert.equal(v.pending,2)
+  assert.deepEqual(v.points,[1,0])
+  assert.deepEqual(v.rows.map(r=>[r.start,r.end]),[[0,1000],[1000,2500],[2500,7000],[7000,9000]])
+  assert.equal(v.rows.at(-1).server,'B')
+  const back=run(pair,undo)
+  assert.deepEqual(project(back).rows,project(old).rows)
+  assert.deepEqual(project(run(await unpack(await pack(back)),redo)).rows,v.rows)
+  const again=run(pair,split(2500,5000,7000,1027),edit(1027,'B',{start:2500,end:5000,note:'第二球'}))
+  assert.deepEqual(ids(again),[1,3,1027,4,2])
+  assert.deepEqual(project(again).points,[1,1])
+  assert.deepEqual(await unpack(await pack(again)),again)
+  const branch=run(back,split(1500,2000,2500))
+  assert.deepEqual(ids(branch),[1,5,1029,2])
+  assert.equal(project(branch).canRedo,false)
+})
+
+test('TEST-279 拆已有待核保留左侧编号和原备注，拒绝覆盖与异常历史', async () => {
+  const base=record({},add('pending',{start:1000,end:5000,note:'手录备注'}))
+  const cmd=split(1000,2000,5000,1)
+  const done=run(base,cmd)
+  assert.deepEqual(ids(done),[1,2])
+  assert.equal(project(done).rows[0].note,'手录备注')
+  assert.deepEqual(project(run(done,undo)).rows,project(base).rows)
+  for (const change of [{id:null},{id:'1'},{id:0},{id:2},{start:1100},{end:4900},{cut:1499},{cut:4501},
+    {cut:2000.5},{start:-0},{end:360000000},{choice:'A'},{note:'覆盖'}]) {
+    assert.throws(()=>run(base,{...cmd,...change}))
+  }
+  for (const choice of ['A','B','replay','let','training']) {
+    assert.throws(()=>run(record({},add(choice,{start:1000,end:5000})),cmd))
+  }
+  assert.throws(()=>run(done,cmd))
+  assert.throws(()=>record({},add('pending'),split(0,800,1600)))
+  const invalid=structuredClone(run(done,undo))
+  invalid.ops[1].action.cut=5000
+  await assert.rejects(unpack(encode(invalid)))
+})
+
+test('TEST-279 行数和修订上限不允许半次写入', async () => {
+  const draft=structuredClone(create(config()))
+  for(let i=0;i<255;i++) {
+    draft.ops.push({seq:i+1,parent:i,action:add('pending',{start:i*2000,end:i*2000+2000})})
+  }
+  const before=await pack(draft)
+  assert.throws(()=>run(draft,split(510000,510500,511000)),/256/)
+  assert.equal(await pack(draft),before)
+  assert.equal(project(run(draft,split(0,500,2000,1))).rows.length,256)
+  const last=structuredClone(create(config()))
+  for(let i=0;i<1020;i+=2) {
+    last.ops.push({seq:i+1,parent:i,action:add('A')},{seq:i+2,parent:i+1,action:undo})
+  }
+  const first=run(last,add('pending',{start:0,end:1500}))
+  const latest=run(first,split(1500,2000,2500))
+  assert.deepEqual(ids(latest),[1021,1022,2046])
+  assert.deepEqual(project(run(latest,undo)).rows,project(first).rows)
+  assert.throws(()=>run(latest,split(0,500,1500,1021)),/修订/)
+  const left=run(latest,edit(1022,'A',{start:1500,end:2000}))
+  assert.throws(()=>run(left,split(0,500,1500,1021)),/修订/)
+  const final=run(left,edit(2046,'B',{start:2000,end:2500}))
+  assert.deepEqual(project(final).points,[1,1])
+  assert.throws(()=>run(final,undo),/1024/)
+})

@@ -1,10 +1,13 @@
-// Lite extends the signed TEST-112A ledger (d64d10ef7497) with a timed
-// insert. Keep the scorebook and playbook inputs byte-for-byte unchanged.
+// Lite extends the signed TEST-112A ledger (d64d10ef7497) with timed
+// inserts and splits. Keep the scorebook and playbook inputs unchanged.
 // One game per workbook. All decisions are manual and all changes are appended.
 ;(() => {
   'use strict'
 
   const MAX_OPS = 1024
+  // Schema 1 reserves 1..1024 for normal ids and 1025..2048 for
+  // the second row created by the same revision. Never reuse an undone id.
+  const SPLIT_OFFSET = 1024
   const MAX_ROWS = 256
   const MAX_TIME = 359999999
   const MAX_BYTES = 2 * 1024 * 1024
@@ -106,6 +109,7 @@
       case 'add':
       case 'insert': names.push('entry'); break
       case 'edit': names.push('id', 'entry'); break
+      case 'split': names.push('id', 'start', 'cut', 'end'); break
       case 'move': names.push('id', 'delta'); break
       case 'config': names.push('config'); break
       case 'undo':
@@ -117,7 +121,30 @@
     if (Object.hasOwn(result, 'entry')) result.entry = entry(result.entry)
     if (type === 'config') result.config = settings(result.config)
     if (type === 'move') check(result.delta === 1 || result.delta === -1, '只能每次移动一行。')
+    if (type === 'split') {
+      const {start, cut, end} = result
+      check([start,cut,end].every(t => natural(t, MAX_TIME)) && cut-start >= 500 && end-cut >= 500,
+        '请定位到两球之间，前后各留至少半秒。')
+    }
     return result
+  }
+
+  function splitRows(rows, {id, start, cut, end}, seq) {
+    check(seq + 2 <= MAX_OPS, '剩余修订次数不足以拆开后核对两球，本次未修改。')
+    check(rows.length + (id === null ? 2 : 1) <= MAX_ROWS, '拆分后超过 256 条，本次未修改。')
+    check(rows.every(row => row.start !== null), '请先补齐每球的起止时刻。')
+    let index = rows.findIndex(row => row.start >= start)
+    if (index < 0) index = rows.length
+    const original = id === null ? null : rows[index]
+    if (id !== null) {
+      check(original && original.id === id && original.choice === 'pending' &&
+        original.start === start && original.end === end, '这条待确认记录已变化，请重新核对。')
+    }
+    // Work on the private copy only. The overlap check below validates
+    // both neighbours before the journal accepts this single operation.
+    rows.splice(index, original ? 1 : 0,
+      {id:original ? id : seq, choice:'pending', start, end:cut, note:original ? original.note : '手动拆分'},
+      {id:original ? seq : SPLIT_OFFSET + seq, choice:'pending', start:cut, end, note:'手动拆分'})
   }
 
   function revise(state, command, seq) {
@@ -127,7 +154,9 @@
       return {config: command.config, rows}
     }
     const next = rows.slice()
-    if (command.type === 'add' || command.type === 'insert') {
+    if (command.type === 'split') {
+      splitRows(next, command, seq)
+    } else if (command.type === 'add' || command.type === 'insert') {
       check(rows.length < MAX_ROWS, '最多保留 256 个回合，请先下载工作稿。')
       let index = rows.length
       if (command.type === 'insert') {
