@@ -48,18 +48,103 @@
     return stable >= n * .68
   }
 
-  function change(a, b) {
+  function change(a, b, position) {
     // Discount changes in overall brightness and contrast, without amplifying noise.
     const scale = Math.max(8, a.contrast, b.contrast)
+    const cols = position && new Uint16Array(96)
+    const rows = position && new Uint16Array(54)
+    const pixels = position && new Uint16Array(Math.ceil(a.light.length*.12))
     let hits = 0
     for (let i = 0; i < a.light.length; i++) {
       const x = (a.light[i] - a.mean) * b.contrast
       const y = (b.light[i] - b.mean) * a.contrast
       if (Math.abs(x - y) > 18 * scale ||
           (Math.min(a.contrast, b.contrast) < 8 &&
-           Math.abs(a.light[i] - a.mean - b.light[i] + b.mean) > 24)) hits++
+           Math.abs(a.light[i] - a.mean - b.light[i] + b.mean) > 24)) {
+        hits++
+        if (position && hits<=pixels.length) {
+          pixels[hits-1]=i
+          cols[i%96]++
+          rows[Math.floor(i/96)]++
+        }
+      }
     }
-    return hits / a.light.length
+    const amount = hits / a.light.length
+    if (position && amount >= .006 && amount < .12) {
+      // The central part of the changed pixels tolerates a moving arm, but
+      // scattered changes across the court are poor evidence of a single path.
+      const median = bins => {
+        let total=0
+        for (let i=0; i<bins.length; i++) if ((total+=bins[i])>=hits/2) return i
+      }
+      const cx=median(cols), cy=median(rows)
+      let n=0, left=0, top=0
+      for (let j=0; j<hits; j++) {
+        const x=pixels[j]%96, y=Math.floor(pixels[j]/96)
+        if (Math.abs(x-cx)>10 || Math.abs(y-cy)>11) continue
+        left+=x
+        top+=y
+        n++
+      }
+      if (n>=.62*hits) {
+        position.x=left/n
+        position.y=top/n
+      }
+    }
+    return amount
+  }
+
+  // At the full scan's half-second cadence, require four seconds of compact,
+  // steady translation. A brief burst, a reversal or a stop remains unclassified.
+  function steady(trace, i) {
+    const first=trace[i], last=trace[i+7]
+    if (first.x == null || last.x == null) return false
+    const dx=(last.x-first.x)/7, dy=(last.y-first.y)/7
+    const speed=Math.hypot(dx,dy)
+    if (speed<1.4 || speed>7) return false
+    for (let k=0; k<8; k++) {
+      const p=trace[i+k]
+      if (p.x == null || p.time-p.previous>510 || p.time-p.previous<425 ||
+          Math.hypot(p.x-first.x-k*dx,p.y-first.y-k*dy)>2.5) return false
+      if (k) {
+        const prior=trace[i+k-1]
+        const advance=((p.x-prior.x)*dx+(p.y-prior.y)*dy)/speed
+        if (p.previous!==prior.time || advance<-.5 || advance>2*speed+1) return false
+      }
+    }
+    return {dx,dy}
+  }
+
+  function splitWalks(row,trace) {
+    const ranges=[]
+    for (let i=0; i+7<trace.length; i++) {
+      const direction=steady(trace,i)
+      if (!direction) continue
+      const last=ranges.at(-1)
+      // On a long return run each leg can look steady on its own. Opposing
+      // windows around a pivot make the whole candidate uncertain.
+      if (last && i<=last.end+1 && last.dx*direction.dx+last.dy*direction.dy<=0) return [row]
+      if (last && i<=last.end) last.end=i+8
+      else ranges.push({start:i,end:i+8,...direction})
+    }
+    if (!ranges.length) return [row]
+    const parts=[]
+    let start=row.start, cursor=0
+    for (const range of ranges) {
+      // Only separate a rally with at least two independent changes. Keep
+      // playback margins on the rally side, never overlap saved intervals.
+      if (range.start-cursor>=2) {
+        const end=trace[range.start].previous+400
+        parts.push({start,end})
+        start=end
+      }
+      const end=trace.length-range.end>=2 ? trace[range.end-1].time-400 : row.end
+      parts.push({start,end,walk:true})
+      start=end
+      cursor=range.end
+    }
+    if (start<row.end) parts.push({start,end:row.end})
+    return parts
   }
 
   function segments(samples, startMs, limit, all) {
@@ -185,9 +270,12 @@
         const time = startMs + sampleTime(i, count, duration)
         await wait('seeked', () => { video.currentTime = time / 1000 })
         const next = read(time)
-        const amount = change(prior, next)
+        const sample = {time,previous}
+        const amount = change(prior, next, all ? sample : null)
         const link = (i <= 3 || i >= count - 3) && canLink(prior, next, amount)
-        samples.push({time, previous, amount, link})
+        sample.amount = amount
+        sample.link = link
+        samples.push(sample)
         prior = next
         previous = time
         onProgress(i / count)
@@ -206,7 +294,12 @@
         ? previousWindow : null
       const joined = !!(edge?.moving && rows[0]?.start === startMs &&
         active(samples.slice(0,3)) && canLink(edge.frame, first))
-      return {rows, tail, preceding:edge?.row, joined, limit}
+      if (all && joined) {
+        const seam = {time:startMs,previous:startMs-500}
+        seam.amount = change(edge.frame,first,seam)
+        samples.unshift(seam)
+      }
+      return {rows, tail, preceding:edge?.row, joined, limit, trace:all ? samples : undefined}
     } finally {
       video.removeAttribute('src')
       video.load()
@@ -223,6 +316,12 @@
     }
     const found = []
     let previousWindow = null
+    let pending = null, trace = []
+    function finish() {
+      if (pending) found.push(...splitWalks(pending,trace))
+      pending = null
+      trace = []
+    }
     // Use every detected interval, including lower peaks omitted by quick search.
     for (let startMs = 0; startMs < endMs; startMs += 120000) {
       const stop = Math.min(startMs + 120000, endMs)
@@ -231,13 +330,20 @@
         onProgress:fraction => onProgress((startMs + fraction * (stop - startMs)) / endMs)
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')
-      if (page.joined) {
-        const left = found.pop()
-        found.push({start:left.start, end:page.rows[0].end})
+      // Join confirmed window boundaries before classifying the motion.
+      // Retain just the last open interval and its small numeric descriptors.
+      for (const row of page.rows) {
+        if (page.joined && row===page.rows[0]) pending.end=row.end
+        else { finish(); pending=row }
+        for (const s of page.trace) {
+          if (s.previous>=pending.start && s.time<=row.end &&
+              s.amount>=.006 && s.amount<.45) trace.push(s)
+        }
       }
-      found.push(...page.rows.slice(page.joined ? 1 : 0))
+      if (!page.tail?.moving) finish()
       previousWindow = page.tail
     }
+    finish()
     if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
     return found
   }

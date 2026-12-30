@@ -9,6 +9,7 @@
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
+  let walks = []
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -69,6 +70,8 @@
       : review ? '跳过的球留待下次核对'
       : mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
     $('rows').inert = $('clips').inert = locked
+    $('walkList').inert = locked || !!scanning
+    $('walkList').hidden = !!review || !$('walkRows').childElementCount
   }
 
   function analyze(v) {
@@ -158,6 +161,7 @@
     $('insight').textContent = report.message
     $('highlight').hidden = !report.focus || !media
     $('highlight').onclick = () => replay(report.focus)
+    showWalks(v)
   }
 
   function locate(id) {
@@ -265,9 +269,10 @@
     if (session.full) {
       const remaining = session.queue.length - session.index
       const summary = (area ? '仅找框内 · ' : '') + '已查到片尾 · 已核对 ' + confirmed + ' 条 · 跳过 ' +
-        (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '')
+        (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '') +
+        (walks.length ? ' · 另有疑似走动 ' + walks.length + ' 段待查看' : '')
       setResult(summary + '。仅统计手动确认的得分，查找可能有遗漏。')
-      if (!remaining) $('fullResult').scrollIntoView({block:'nearest'})
+      if (!remaining) (walks.length ? $('walkList') : $('fullResult')).scrollIntoView({block:'nearest'})
       say(summary + '。可保存进度或导出报告。')
       return
     }
@@ -297,8 +302,15 @@
       if (!row.id) entries.push({...row, id:-1, choice:'pending'})
       if (next && !next.id) entries.push({...next, id:-2, choice:'pending'})
       if (review.skipped) entries.push({...review.skipped, id:-3, choice:'pending'})
-      entries.sort((a,b) => a.start - b.start)
     }
+    // Suspected walks might be real rallies. Never read through an unresolved
+    // gap or let the preceding rally sample a later scoreboard change.
+    const gaps = unreviewedWalks(entries.filter(r=>r.id>0))
+    const before = gaps.findLast(g=>g.end<=row.start)
+    const after = gaps.find(g=>g.start>=row.end)
+    if (before) entries.push({...before, id:-4, choice:'pending'})
+    if (after) entries.push({...after, id:-5, choice:'pending'})
+    entries.sort((a,b) => a.start - b.start)
     RallyScore.show(media, row.id || -1, entries, progress, time => {
       until = null
       media.player.pause()
@@ -402,6 +414,8 @@
   function clearSearch() {
     stopScan()
     setResult('')
+    walks = []
+    showWalks(project())
     more = false
     area = selecting = null
     RallyFrame.close()
@@ -452,6 +466,44 @@
       ' 尚未查完。本次结果已丢弃，记分保留。请清除选框后再查，或手动标记。'
   }
 
+  function unreviewedWalks(rows) {
+    if (!walks.length) return []
+    return RallyMotion.reviewQueue(walks,rows).filter(part=>part.walk)
+  }
+
+  $('walkList').ontoggle = () => {
+    if ($('walkList').open && !$('walkList').hidden) $('walkList').scrollIntoView({block:'nearest'})
+  }
+
+  function showWalks(v) {
+    const list = $('walkList'), rows = $('walkRows')
+    const gaps = unreviewedWalks(v.rows)
+    list.hidden = !!review || !gaps.length
+    if (!gaps.length) list.open = false
+    list.querySelector('summary').textContent = '疑似走动 ' + gaps.length + ' 段 · 查看'
+    rows.replaceChildren()
+    for (const {start,end} of gaps) {
+      const item = element('div','')
+      item.className = 'clip'
+      const play = element('button','▶ ' + stamp(start) + ' – ' + stamp(end))
+      const add = element('button','补为待确认')
+      add.className = 'accept'
+      const available = () => rows.contains(item) && !list.inert && !list.hidden && list.open
+      play.onclick = () => {
+        if (!available()) return
+        replay({start,end})
+        $('screen').scrollIntoView({block:'nearest'})
+      }
+      add.onclick = () => {
+        if (!available() || !frameReady()) return
+        media.player.pause()
+        recordPoint({start,end,choice:'pending',note:'运动片段'})
+      }
+      item.append(play,add)
+      rows.append(item)
+    }
+  }
+
   function stopScan() {
     scanning?.abort()
     scanning = null
@@ -472,6 +524,9 @@
     }
     if (scanning) return
     stopScan()
+    // Leave earlier gaps available if a rescan is interrupted. Rebuild
+    // controls so an old click cannot act on the next scan.
+    showWalks(project())
     const job = new AbortController()
     const item = media
     scanning = job
@@ -488,10 +543,16 @@
     try {
       const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress, area})
       if (scanning !== job || media !== item) return
-      const queue = RallyMotion.reviewQueue(found, project().rows)
+      const available = RallyMotion.reviewQueue(found, project().rows)
+      const queue = available.filter(part=>!part.walk)
+      walks = available.filter(part=>part.walk)
+      showWalks(project())
       if (!queue.length) {
-        setResult((area ? '仅找框内 · ' : '') + '已查到片尾，没有新的待核片段。可继续手动标记。')
+        setResult((area ? '仅找框内 · ' : '') + '已查到片尾，' + (walks.length
+          ? '仅找到疑似走动 ' + walks.length + ' 段。请在本局报告中查看。'
+          : '没有新的待核片段。可继续手动标记。'))
         say($('fullResult').textContent)
+        if (walks.length) $('walkList').scrollIntoView({block:'nearest'})
         return
       }
       setResult('')
@@ -910,6 +971,7 @@
     const report = analyze(v)
     const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方',
       ...($('fullResult').hidden ? [] : [$('fullResult').textContent]),
+      ...unreviewedWalks(v.rows).map(g=>'疑似走动，未核对　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),
       '本局手动记录，待确认不计分。快捷回看最多取前 8 秒，并非完整回合时长。',
       ...report.metrics.map(m => m.join('　')), report.message, '', '逐球记录']

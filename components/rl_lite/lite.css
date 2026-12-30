@@ -55,9 +55,11 @@ body.drag #screen{outline:4px solid #41ad90;outline-offset:3px}
 #timing p{font-size:14px;color:var(--sub);margin-top:6px}
 #timing button{padding:6px 10px;font-variant-numeric:tabular-nums}
 #timing b{display:block;font-weight:500}
-#clips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#clips,#walkRows{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 #clips p{width:100%;font-size:13px;color:var(--sub)}
-#clips button{padding:5px 10px;font-variant-numeric:tabular-nums}
+#clips button,#walkRows button{padding:5px 10px;font-variant-numeric:tabular-nums}
+#walkList{padding:10px 12px;background:#f3f6f5;border-radius:10px;margin-top:10px}
+#walkRows{max-height:210px;overflow:auto}
 .clip{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
 .clip .accept{background:#e2f1e8;border-color:#d2e9de;font-size:13px}
 .tip{margin:14px 0 8px;overflow-wrap:anywhere}

@@ -309,6 +309,34 @@ internal sealed partial class LiteWindow
         await WaitFor("court cleared", "el('clearCourt').hidden && !el('moreScan').hidden && !rallyDirty()");
         Console.WriteLine("PASS court cancel, isolate two rallies, skip both and clear");
         await Js("el('reset').click()");
+        await SelectFile("walk.mp4");
+        await WaitFor("walking gap video", "v()?.duration===16 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("before walk", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
+          && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime<5 && !rallyDirty()");
+        await Js("el('A').click()");
+        await WaitFor("after walk", @"el('reviewTitle').textContent.includes('2 / 2') && el('home').textContent==='1'
+          && !el('pending').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=9");
+        await Js("el('pending').click()");
+        await WaitFor("walk summary", @"el('reviewBox').hidden && !el('walkList').hidden
+          && el('walkList').querySelector('summary').textContent.includes('疑似走动 1 段')
+          && el('count').textContent==='已记 1 球' && el('issue').hidden");
+        await Js("el('walkList').querySelector('summary').click()");
+        await WaitFor("walk correction", @"el('walkList').open && !el('walkList').inert && !v().seeking
+          && v().readyState>=2 && el('walkList').querySelectorAll('.accept').length===1");
+        await Js("el('walkList').querySelector('.accept').click()");
+        await WaitFor("walk pending", @"el('walkList').hidden && el('issue').textContent==='1 球待确认'
+          && el('home').textContent==='1' && el('away').textContent==='0'
+          && Array.from(el('rows').querySelectorAll('select'), s=>s.value).join(',')==='pending,A'");
+        await Js("el('undo').click()");
+        await WaitFor("undo walk", @"!el('walkList').hidden && el('issue').hidden && el('count').textContent==='已记 1 球'
+          && el('rows').querySelector('select').value==='A' && el('home').textContent==='1' && el('away').textContent==='0'");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved10.json"));
+        await WaitFor("saved walk", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("walk cleared", "!v() && el('walkList').hidden && !rallyDirty()");
+        Console.WriteLine("PASS split walking gap, add pending, undo and retain first manual point");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

@@ -61,7 +61,7 @@ def check():
                    cwd=ROOT, check=True, timeout=60)
     fixture, = run.glob("score-*/fixture.mp4")
     (run / "score.mp4").write_bytes(fixture.read_bytes())
-    for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed")):
+    for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed"), ("walk", "bridge")):
         with (run / (name + ".mp4")).open("xb") as output:
             subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).sample(process.argv[2]))",
                             "./tests/lite/" + name + "_fixture.cjs", kind],
