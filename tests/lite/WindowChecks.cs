@@ -1,0 +1,203 @@
+// Non-activating test entry. Feed real File objects through the WebView input.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+internal sealed partial class LiteWindow
+{
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams
+    {
+        get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; }
+    }
+
+    async Task<string> Js(string expression)
+    {
+        return await view.ExecuteScriptAsync(expression);
+    }
+
+    async Task WaitFor(string name, string expression)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < 28000)
+        {
+            if (view.CoreWebView2 != null && await Js("!!(" + expression + ")") == "true") return;
+            await Task.Delay(75);
+        }
+        Console.WriteLine("timeout " + name);
+        Console.WriteLine(await Js("[document.readyState, typeof rallyDirty, document.querySelector('#status')?.textContent,document.querySelector('video')?.videoWidth,document.querySelector('video')?.currentTime,window.events]"));
+        throw new TimeoutException();
+    }
+
+    async Task SelectFile(string name, string id = "videoFile")
+    {
+        var web = view.CoreWebView2;
+        var res = await web.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
+            "{\"expression\":\"document.getElementById('" + id + "')\"}");
+        var json = new JavaScriptSerializer();
+        var element = json.DeserializeObject(res) as System.Collections.Generic.Dictionary<string, object>;
+        var node = (System.Collections.Generic.Dictionary<string, object>)element["result"];
+        string parameter = json.Serialize(new {objectId = node["objectId"], files = new[] {Path.GetFullPath(name)}});
+        await web.CallDevToolsProtocolMethodAsync("DOM.setFileInputFiles", parameter);
+    }
+
+    static string Legacy(string json)
+    {
+        int end = json.LastIndexOf(",\"sha256\":", StringComparison.Ordinal);
+        string book = json.Substring(8, end - 8).Replace("对齐-", "简版-");
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            string digest = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(book))).Replace("-", "").ToLowerInvariant();
+            return "{\"book\":" + book + ",\"sha256\":\"" + digest + "\"}";
+        }
+    }
+
+    static async Task WaitForPrompt(Func<bool> ready)
+    {
+        for (int i = 0; i < 150; i++)
+        {
+            if (ready()) return;
+            await Task.Delay(60);
+        }
+        throw new TimeoutException("native event");
+    }
+
+    internal async Task Exercise()
+    {
+        await WaitFor("page", "typeof rallyDirty === 'function'");
+        int prompts = 0, downloads = 0;
+        discard = () => { prompts++; return false; };
+        view.CoreWebView2.PermissionRequested += (s, e) =>
+            Console.WriteLine("permission " + e.PermissionKind + " " + e.State + " user=" + e.IsUserInitiated);
+        view.CoreWebView2.DownloadStarting += (s, e) => {
+            Console.WriteLine("download " + e.DownloadOperation.MimeType + " cancel=" + e.Cancel);
+            if (!e.Cancel)
+            {
+                var suffix = e.DownloadOperation.MimeType == "text/plain" ? ".txt" : ".json";
+                e.ResultFilePath = Path.GetFullPath("saved" + (++downloads) + suffix);
+                e.Handled = true;
+            }
+        };
+        await Js(@"window.events=[];window.el=id=>document.getElementById(id);
+          window.v=()=>document.querySelector('video');
+          chrome.webview.addEventListener('message', e=>events.push(e.data.split('/')[0]));");
+        await SelectFile("direct.mp4");
+        await WaitFor("direct", "v()?.videoWidth===480 && !el('A').disabled");
+        await WaitFor("video duration", "events.includes('length')");
+        Console.WriteLine("PASS direct");
+        await Js("v().currentTime=1.5");
+        await WaitFor("direct seek", "!v().seeking && v().currentTime>=1.4");
+        await Js("el('A').click()");
+        Close();
+        await WaitForPrompt(() => prompts == 1 && view.Enabled);
+        await WaitFor("close protection", "rallyDirty() && el('home').textContent==='1'");
+        await Js(@"const cancel=el('cancelPreview');const observer=new MutationObserver(()=>{
+           if(!cancel.hidden){observer.disconnect();cancel.click()}
+         });observer.observe(cancel,{attributes:true});v().dispatchEvent(new Event('error'))");
+        await WaitFor("cancel", "!el('restore').disabled && !v() && el('status').textContent.includes('取消') && rallyDirty()");
+        Console.WriteLine("PASS refused discard, conversion cancel retained point");
+        await SelectFile("direct.mp4");
+        await WaitFor("retry", "v()?.videoWidth===480 && !el('A').disabled && !v().seeking");
+        await Js("v().currentTime=2.5;v().dispatchEvent(new Event('error'))");
+        await WaitFor("seek fallback", "events.includes('ready') && !!v() && !el('A').disabled && !v().seeking");
+        await WaitFor("preserve", "el('home').textContent==='1' && rallyDirty() && Math.abs(v().currentTime-2.5)<0.15");
+        Console.WriteLine("PASS seek failure recovery, unsaved point");
+        await Js("el('save').click()");
+        await WaitFor("save", "!el('confirmSave').hidden && rallyDirty()");
+        await WaitForPrompt(() => File.Exists("saved1.json"));
+        if (!File.ReadAllText("saved1.json").Contains("sha256")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("broken.mp4");
+        await WaitFor("reject", "!el('restore').disabled && !v() && el('status').classList.contains('error')");
+        Console.WriteLine("PASS damaged source");
+        await Js("window.events=[]");
+        await SelectFile("单局 & 4K.mp4");
+        await WaitFor("HEVC", "v()?.videoWidth>0 && !el('A').disabled");
+        Console.WriteLine("HEVC width and events " + await Js("[v().videoWidth, events]"));
+        await Js("v().currentTime=Math.min(4.5,v().duration)");
+        await WaitFor("seek near end", "!v().seeking && v().readyState>=2 && v().currentTime>=3.95");
+        await Js("el('B').click();el('save').click()");
+        await WaitFor("save HEVC", "el('away').textContent==='1' && !el('confirmSave').hidden");
+        await WaitForPrompt(() => File.Exists("saved2.json"));
+        string json = File.ReadAllText("saved2.json");
+        if (json.Contains(".mp4") || !json.Contains("\"end\":4000")) throw new InvalidDataException();
+        Console.WriteLine("PASS downloads and visual end 4000");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("saved2.json", "bookFile");
+        await WaitFor("restore", "el('away').textContent==='1' && !v()");
+        await SelectFile("direct.mp4");
+        await WaitFor("mismatch", "!el('restore').disabled && !v() && el('status').textContent.includes('不匹配')");
+        await SelectFile("单局 & 4K.mp4");
+        await WaitFor("resume", "v()?.currentTime>=3.94 && el('away').textContent==='1' && !v().seeking");
+        Console.WriteLine("PASS restore original, mismatch retained");
+        await Js("el('scan').click()");
+        await WaitFor("motion", "!el('clips').hidden");
+        await Js("el('rows').querySelector('button').click()");
+        await WaitFor("replay", "v().currentTime<3.8 && !v().paused");
+        Console.WriteLine("PASS motion and replay");
+        await Js("v().pause();el('export').click()");
+        await WaitForPrompt(() => File.Exists("saved3.txt"));
+        if (!File.ReadAllText("saved3.txt").Contains("对方得分")) throw new InvalidDataException();
+        await Js("el('reset').click();window.events=[]");
+        await SelectFile("offset.mp4");
+        await WaitFor("aligned", "events.includes('align') && events.includes('ready') && !el('A').disabled");
+        await Js("v().currentTime=3.75");
+        await WaitFor("aligned seek", "v().currentTime===3.75 && !v().seeking && v().readyState>=2");
+        await Js("el('A').click();el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved4.json"));
+        string aligned = File.ReadAllText("saved4.json");
+        if (!aligned.Contains("对齐-") || !aligned.Contains("\"end\":3750")) throw new InvalidDataException();
+        File.WriteAllText("earlier.json", Legacy(aligned), new UTF8Encoding(false));
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("earlier.json", "bookFile");
+        await WaitFor("old book", "el('home').textContent==='1' && !el('restore').disabled");
+        await SelectFile("offset.mp4");
+        await WaitFor("old refused", "!v() && el('status').textContent.includes('时间轴') && el('home').textContent==='1'");
+        await SelectFile("saved4.json", "bookFile");
+        await WaitFor("open aligned book", "!el('restore').disabled");
+        await SelectFile("offset.mp4");
+        await WaitFor("aligned resume", "v()?.currentTime===3.75 && !v().seeking && el('home').textContent==='1'");
+        Console.WriteLine("PASS report, one-second audio lead, old timeline refused, aligned resume");
+
+        // Insert a real player error during the asynchronous read of a
+        // different game's saved JSON. Keep the first source and its score.
+        await Js("v().pause();el('reset').click();window.events=[]");
+        await SelectFile("direct.mp4");
+        await WaitFor("first game", "v()?.videoWidth===480 && !el('A').disabled");
+        await Js(@"const originalText=File.prototype.text;
+          File.prototype.text=async function(){
+            File.prototype.text=originalText;
+            v().dispatchEvent(new Event('error'));
+            return originalText.call(this)
+          }");
+        await SelectFile("saved2.json", "bookFile");
+        await WaitFor("no mixing", "events.includes('ready') && !el('A').disabled && v()?.videoWidth===480 && el('filename').textContent==='direct.mp4' && el('away').textContent==='0' && !rallyDirty()");
+        Console.WriteLine("PASS read interrupted, no foreign score");
+    }
+}
+
+internal static class LiteWindowTests
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        int exitCode = 1;
+        Console.OutputEncoding = new UTF8Encoding(false);
+        Application.EnableVisualStyles();
+        using (var form = new LiteWindow(args[0]))
+        {
+            form.Shown += async (s,e) => {
+                try { await form.Exercise(); exitCode = 0; }
+                catch (Exception error) { Console.WriteLine(error.GetType().Name); }
+                finally { form.Dispose(); Application.ExitThread(); }
+            };
+            Application.Run(form);
+        }
+        return exitCode;
+    }
+}

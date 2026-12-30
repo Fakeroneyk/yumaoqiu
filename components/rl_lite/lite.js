@@ -8,7 +8,7 @@
   let saved = null, requested = null, busy = false
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
-  const now = () => Math.floor(media.player.currentTime * 1000)
+  const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
   const stamp = t => book.clock(t).split('.')[0].replace(/^0:/, '')
   const length = t => (t / 1000).toFixed(1) + ' 秒'
   const active = v => v.rows.filter(x => x.choice !== 'replay')
@@ -141,6 +141,9 @@
 
   function point(choice) {
     if (!media || busy) return
+    if (media.player.seeking || media.player.readyState < 2 || media.player.error) {
+      return say('画面还在定位，请看到这球结束后再记分。', true)
+    }
     media.player.pause()
     const end = now()
     const last = project().rows.at(-1)?.end || 0
@@ -214,6 +217,7 @@
 
   function dispose(item) {
     if (!item) return
+    clearTimeout(item.timer)
     item.player.pause()
     item.player.removeAttribute('src')
     item.player.load()
@@ -249,44 +253,180 @@
     })
   }
 
-  async function openVideo(file) {
-    if (media) throw new Error('换片前请保存本局，再点「新一局」。')
-    if (!file.size) throw new Error('这份录像是空的。')
-    const title = await key(file)
-    if (draft && draft.base.title !== title) throw new Error('这段录像与进度不匹配，请选择当时使用的同一份文件。')
+  // The standalone HTML has no native file bridge. Only the embedded page
+  // sends the File the user selected. No path or executable comes from JS.
+  const host = globalThis.location?.origin === 'https://lite.invalid' && globalThis.chrome?.webview
+  if (host) {
+    globalThis.rallyDirty = dirty
+    $('help').querySelector('p').textContent = '无法播放或跳转时会自动在本机制作兼容预览。重开进度时仍请选择原录像。'
+  }
+  function nativeFile(file, title, convert) {
+    const id = crypto.randomUUID().replaceAll('-', '')
+    const cancel = $('cancelPreview')
+    let stopped = false, cleanup = () => {}
+    if (convert) {
+      cancel.hidden = false
+      cancel.disabled = false
+      say('正在本机准备兼容预览，原录像保持不变。')
+    }
+    return new Promise((resolve, reject) => {
+      const fail = () => reject(new Error(stopped ? '预览已取消，可以重新选片。' :
+        '无法制作兼容预览。请检查录像是否完整、在本机磁盘上且剩余空间充足。'))
+      function receive(event) {
+        if (typeof event.data !== 'string') return
+        const [kind, request, raw] = event.data.split('/')
+        if (request !== id) return
+        const amount = Number(raw)
+        if (kind === 'progress') {
+          if (convert && !stopped) say('正在制作兼容预览　' + amount + '%')
+          return
+        }
+        if (!stopped && !convert && ['length', 'align'].includes(kind) && amount >= 0 && amount < 360000000) {
+          return resolve({end: amount, align: kind === 'align'})
+        }
+        if (stopped || !(amount > 0 && amount < 360000000)) return fail()
+        const handle = event.additionalObjects?.[0]
+        if (kind !== 'ready' || !convert || handle?.kind !== 'file') return fail()
+        handle.getFile().then(result => stopped ? fail() : resolve({file: result, end: amount}), fail)
+      }
+      const finish = () => {
+        host.removeEventListener('message', receive)
+        clearTimeout(timeout)
+        cancel.hidden = true
+        cancel.onclick = null
+      }
+      const timeout = setTimeout(() => {
+        host.postMessage('cancel/' + id)
+        fail()
+      }, convert ? 12 * 3600000 : 30000)
+      cleanup = finish
+      cancel.onclick = () => {
+        stopped = cancel.disabled = true
+        say('正在停止转换…')
+        host.postMessage('cancel/' + id)
+      }
+      host.addEventListener('message', receive)
+      try {
+        host.postMessageWithAdditionalObjects((convert ? 'convert/' : 'measure/') + id + '/' + title.slice(-40), [file])
+      } catch { fail() }
+    }).finally(() => cleanup())
+  }
+
+  async function prepare(file, title, converted, measured) {
+    const source = converted ? await nativeFile(file, title, true) : {file}
     const player = document.createElement('video')
     player.controls = true
     player.preload = 'auto'
     player.playsInline = true
     player.disableRemotePlayback = true
     player.setAttribute('aria-label', '比赛录像')
-    const next = {player, url: URL.createObjectURL(file), name: file.name}
+    const next = {player, url: URL.createObjectURL(source.file), name: file.name, file, title, converted}
     try {
       await playable(player, next.url)
-      if (draft && project().rows.at(-1)?.end > Math.floor(player.duration * 1000)) {
-        throw new Error('录像短于进度，请检查文件。')
-      }
-      if (!draft) saved = draft = book.create({...config, title})
-    } catch (e) { dispose(next); throw e }
+      if (!converted && measured) source.end = measured.end
+      next.end = Math.floor(player.duration * 1000)
+      if (source.end) next.end = Math.min(next.end, source.end)
+      if (player.error) throw new Error('录像读取中断。')
+      return next
+    } catch (e) {
+      dispose(next)
+      if (!converted && host) return prepare(file, title, true)
+      throw e
+    }
+  }
+
+  async function recover(item) {
+    if (media !== item || item.recovering) return
+    // A draft may be awaiting File.text(). Keep its original binding until
+    // validation completes. Never allow two owners of the busy flag.
+    if (busy) { item.deferred = true; return }
+    if (!host || item.converted) {
+      detach()
+      render()
+      say('录像读取中断，进度仍保留。请保存进度后重新选片。', true)
+      return
+    }
+    item.recovering = true
+    const target = item.target ?? item.player.currentTime
+    const rate = item.player.playbackRate
+    const start = mark
+    const title = draft.base.title
+    detach()
+    busy = true
+    render()
+    try {
+      const next = await prepare(item.file, title, true)
+      attach(next)
+      next.player.playbackRate = rate
+      $('rate').value = String(rate)
+      if (start !== null && start < next.end) mark = start
+      next.player.currentTime = Math.min(target, next.end / 1000)
+      say('已切到兼容预览，原来的记录和起点已保留。请核对位置后继续。')
+    } catch (e) {
+      say(e.message + ' 本局记录仍在。', true)
+    } finally { busy = false; render() }
+  }
+
+  function attach(next) {
+    const {player} = next
+    if (!draft || next.title !== draft.base.title) {
+      dispose(next)
+      throw new Error('录像与进度不匹配，已停止切换。')
+    }
+    if ((project().rows.at(-1)?.end || 0) > next.end) {
+      dispose(next)
+      throw new Error('画面短于已有记录，进度未改动，请核对录像。')
+    }
     media = next
     $('help').open = false
     $('screen').append(player)
     $('rate').value = '1'
-    player.ontimeupdate = () => {
-      if (media === next && until !== null && now() >= until) {
-        const end = until
-        until = null
-        player.pause()
-        player.currentTime = end / 1000
+    function watchSeek() {
+      if (media !== next) return
+      clearTimeout(next.timer)
+      next.target = player.currentTime
+      next.timer = setTimeout(() => {
+        if (player.seeking || player.readyState < 2) recover(next)
+      }, 10000)
+    }
+    if (host) {
+      player.onseeking = watchSeek
+      player.onseeked = () => {
+        if (player.readyState < 2) return
+        clearTimeout(next.timer)
+        next.target = null
       }
     }
-    player.onerror = () => {
-      if (media !== next) return
-      detach()
-      render()
-      say('录像读取中断，进度仍保留。请保存进度后重新选片。', true)
+    player.ontimeupdate = () => {
+      if (media !== next || player.seeking || (until === null && !host)) return
+      const edge = until ?? next.end
+      if (now() >= edge && (until !== null || !player.paused)) {
+        until = null
+        player.pause()
+        if (player.currentTime > edge / 1000) player.currentTime = edge / 1000
+      }
     }
+    player.onerror = () => recover(next)
+  }
+
+  async function openVideo(file) {
+    if (media) throw new Error('换片前请保存本局，再点「新一局」。')
+    if (!file.size) throw new Error('这份录像是空的。')
+    const raw = await key(file)
+    if (draft && draft.base.title.slice(-40) !== raw.slice(-40)) {
+      throw new Error('这段录像与进度不匹配，请选择当时使用的同一份文件。')
+    }
+    if (host) say('正在打开录像…')
+    const source = host ? await nativeFile(file, raw, false) : null
+    const title = source?.align ? '对齐-' + raw.slice(-40) : raw
+    if (draft && draft.base.title !== title) {
+      throw new Error('原录像的首帧有偏移，不能混用两种时间轴。请回到保存进度时用的版本。')
+    }
+    const next = await prepare(file, title, !!source && (source.align || !source.end), source)
+    if (!draft) saved = draft = book.create({...config, title})
+    attach(next)
     resume()
+    if (next.converted) say('兼容预览已就绪。下次继续复盘时，仍请选择原录像。')
   }
 
   function resume() {
@@ -303,14 +443,20 @@
     if (!file.size || file.size > 2097152) throw new Error('请选择简版下载的进度文件。')
     const loaded = await book.unpack(await file.text())
     const v = book.project(loaded)
-    if (!/^简版-[0-9a-f]{40}$/.test(loaded.base.title) ||
+    if (!host && loaded.base.title.startsWith('对齐-')) {
+      throw new Error('这份进度使用了首帧对齐，请用「启动羽迹.cmd」继续复盘。')
+    }
+    if (!/^(简版|对齐)-[0-9a-f]{40}$/.test(loaded.base.title) ||
         JSON.stringify(loaded.base.initial) !== '[0,0]' || loaded.base.target !== 21 ||
         loaded.ops.some(o => !['add','edit','undo','redo'].includes(o.action.type) ||
           (o.action.entry && (!Object.hasOwn(types, o.action.entry.choice) || o.action.entry.start === null)))) {
       throw new Error('请选择由羽迹简版保存的单局进度。')
     }
+    if (media && loaded.base.title.slice(-40) === draft.base.title.slice(-40) && loaded.base.title !== draft.base.title) {
+      throw new Error('进度和本次录像使用不同的起点，请回到保存进度时用的版本。')
+    }
     if (media && (loaded.base.title !== draft.base.title ||
-        v.rows.at(-1)?.end > Math.floor(media.player.duration * 1000))) {
+        v.rows.at(-1)?.end > media.end)) {
       throw new Error('这份进度与录像不匹配。本局未更改，请先保存并开启新一局。')
     }
     if (!leave()) return
@@ -333,7 +479,11 @@
     } catch (e) {
       say(e.name === 'Error' ? e.message : '读取失败，请检查文件仍在本机且可以访问。', true)
       if (!isBook && !media) $('help').open = true
-    } finally { busy = false; render() }
+    } finally {
+      busy = false
+      if (media?.deferred) await recover(media)
+      else render()
+    }
   }
 
   function download(data, name, type) {
@@ -406,9 +556,10 @@
   $('rate').onchange = e => { media.player.playbackRate = Number(e.target.value) }
   for (const [id, delta] of [['back', -5], ['forward', 5]]) $(id).onclick = () => {
     until = null
-    media.player.currentTime = Math.max(0, Math.min(media.player.duration, media.player.currentTime + delta))
+    media.player.currentTime = Math.max(0, Math.min(media.end / 1000, media.player.currentTime + delta))
   }
   $('mark').onclick = () => {
+    if (media.player.seeking || media.player.readyState < 2) return say('画面还在定位，请稍候。', true)
     if (mark === null && now() < (project().rows.at(-1)?.end || 0)) {
       return say('请在上一条记录结束之后再标起点。', true)
     }

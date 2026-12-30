@@ -1,7 +1,7 @@
 RallyBoard.load({
   "version": 1,
-  "focus": "M1.18",
-  "next": "M4.04",
+  "focus": "M4.04",
+  "next": "M4.06",
   "stages": [
     {
       "id": "D",
@@ -21,7 +21,7 @@ RallyBoard.load({
       "id": "M1",
       "name": "桌面、录像库、导入播放",
       "gate": "真实 4K、指纹重复和引用缺失验证",
-      "state": "进行中",
+      "state": "未验收",
       "signoff": null
     },
     {
@@ -42,7 +42,7 @@ RallyBoard.load({
       "id": "M4",
       "name": "回合、比分、标记、报告",
       "gate": "实片复核、唯一结算和证据定位",
-      "state": "未验收",
+      "state": "进行中",
       "signoff": null
     },
     {
@@ -146,6 +146,15 @@ RallyBoard.load({
       "note": "单文件离开项目目录可直接打开，重选录像后可接着复盘。本机 Edge 已验，跨机另验。",
       "ref": "REVIEW-256",
       "url": "docs/08-评审记录/REVIEW-256-简版独立验收.md"
+    },
+    {
+      "id": "M1.120",
+      "group": "优先交付 · 简版",
+      "state": "已通过",
+      "title": "一次选片即可复盘",
+      "note": "本机 Windows 窗口已验一次选片、4K 合成短片兼容预览、连续保存、退出提醒和进度恢复。实片另验。",
+      "ref": "REVIEW-258",
+      "url": "docs/08-评审记录/REVIEW-258-简版一次选片验收.md"
     },
     {
       "id": "M1.01",
@@ -303,9 +312,9 @@ RallyBoard.load({
     {
       "id": "M1.18",
       "group": "预览与播放",
-      "state": "进行中",
+      "state": "待开展",
       "title": "连续播放与跳转失败回退",
-      "note": "简版合成 4K HEVC 直放失败，手动转换后可跳转并播完。下一步简化打开录像的操作。",
+      "note": "简版先验 M1.120。正式桌面另核对长片、预览跳转和原片时间。",
       "ref": "TEST-202",
       "url": "management/BACKLOG.md"
     },
@@ -1347,9 +1356,9 @@ RallyBoard.load({
     {
       "id": "M4.04",
       "group": "回合、计分与报告",
-      "state": "待开展",
+      "state": "进行中",
       "title": "拆局并纠正回合边界",
-      "note": "自动分场和分局，跨段合并、漏段补录与撤销。",
+      "note": "先让运动片段能修正起止、漏记能补录。自动分场和分局另验。",
       "ref": "TASK-111",
       "url": "docs/06-测试与验收/追踪矩阵.md"
     },
@@ -1661,8 +1670,8 @@ RallyBoard.load({
     }
   ],
   "bugs": {
-    "total": 400,
-    "closed": 371,
+    "total": 406,
+    "closed": 377,
     "open": [
       101,
       257,
@@ -1695,5 +1704,5 @@ RallyBoard.load({
       396
     ]
   },
-  "published": "2026-12-30T19:06:51.868099+08:00"
+  "published": "2026-12-30T19:36:09.113948+08:00"
 });
