@@ -197,6 +197,17 @@ internal sealed partial class LiteWindow
         await Js("el('undo').click()");
         await WaitFor("undo insert", "el('count').textContent==='已记 1 球' && el('home').textContent==='1'");
         Console.WriteLine("PASS adjust, insert, reopen and undo");
+        await Js("el('redo').click();el('issue').click()");
+        await WaitFor("review inserted rally", "!el('reviewBox').hidden && !v().paused && !v().seeking && v().currentTime<1");
+        await Js("v().pause()");
+        await WaitFor("review ready", "!el('B').disabled && v().readyState>=2 && !v().seeking");
+        await Js("el('B').click();el('B').click()");
+        await WaitFor("one decision", @"el('reviewBox').hidden && el('issue').hidden && !el('B').disabled
+          && el('home').textContent==='1' && el('away').textContent==='1'
+          && Array.from(el('rows').querySelectorAll('select'), s=>s.value).join(',')==='A,B'");
+        await Js("el('undo').click()");
+        await WaitFor("undo decision", "el('issue').textContent==='1 球待确认' && el('away').textContent==='0' && el('count').textContent==='已记 2 球'");
+        Console.WriteLine("PASS review inserted rally, double click and undo");
     }
 }
 

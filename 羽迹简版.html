@@ -80,6 +80,13 @@
       <div class="score" aria-live="polite">
         <div>我方<strong id="home">0</strong></div><i>∶</i><div>对方<strong id="away">0</strong></div>
       </div>
+      <div id="reviewBox" hidden>
+        <div class="line">
+          <b id="reviewTitle" aria-live="polite"></b>
+          <button id="exitReview">退出核分</button>
+        </div>
+        <button id="reviewAgain" title="重新播放这球"></button>
+      </div>
       <div class="pair">
         <button class="green" id="A" disabled>我方得分</button>
         <button class="blue" id="B" disabled>对方得分</button>
@@ -91,7 +98,7 @@
       <div class="history"><span id="spanTime">默认回看最近 8 秒</span>
         <button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button>
       </div>
-      <div class="line section"><h2>逐球回看</h2><span id="issue"></span></div>
+      <div class="line section"><h2>逐球回看</h2><button id="issue" title="逐球回看并核分" hidden></button></div>
       <div id="rows"></div>
     </aside>
   </div>

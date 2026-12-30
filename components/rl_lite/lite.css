@@ -52,6 +52,11 @@ body.drag #screen{outline:4px solid #41ad90;outline-offset:3px}
 .clip .accept{background:#e2f1e8;border-color:#d2e9de;font-size:13px}
 .tip{margin:14px 0 8px;overflow-wrap:anywhere}
 .tip.error,#issue,#state.dirty{color:#90400d}
+#issue,#reviewBox button{font-size:13px;padding:5px 9px}
+#issue{background:#fff4e4;border-color:#f0d8bc}
+#issue:enabled::after{content:" ›"}
+#reviewBox{padding:9px 12px;margin-bottom:10px;background:#e8f6ee;border-radius:12px;color:#005643}
+#reviewAgain{background:transparent;border:none;font-variant-numeric:tabular-nums}
 details p{margin:8px 0}
 summary{cursor:pointer;color:var(--teal);width:fit-content}
 .panel{background:white;border:1px solid var(--rule);border-radius:18px;padding:21px;box-shadow:0 3px 10px #0e342605}

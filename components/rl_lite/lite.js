@@ -7,6 +7,7 @@
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
   let timing = null
+  let review = null, pointGuard = null
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -24,11 +25,17 @@
     $('status').classList.toggle('error', error)
   }
   function progress(v = project()) {
-    const locked = busy || !!timing
+    const locked = busy || !!timing || !!review
     for (const id of ['back', 'forward', 'rate']) $(id).disabled = busy || !media
-    for (const id of ['scan', 'scanHere', 'mark', 'A', 'B', 'pending', 'highlight']) {
+    for (const id of ['scan', 'scanHere', 'highlight', 'issue']) {
       $(id).disabled = locked || !media
     }
+    for (const id of ['mark', 'A', 'B', 'pending']) {
+      $(id).disabled = !media || busy || !!timing || pointGuard !== null
+    }
+    $('reviewBox').hidden = !review
+    $('issue').hidden = !v.pending || !!review
+    $('pending').textContent = review ? '跳过' : '待确认'
     $('scanHere').hidden = !media || media.end <= 600000 || !!scanning
     $('timing').hidden = !timing
     for (const id of ['reset', 'pick', 'restore']) $(id).disabled = locked
@@ -41,8 +48,9 @@
     $('reset').hidden = !draft
     $('state').textContent = busy ? '正在处理…' : dirty() ? '进度未保存' : draft ? '本机复盘' : '仅在本机处理'
     $('state').classList.toggle('dirty', dirty())
-    $('mark').textContent = mark === null ? '标记起点' : '取消起点'
-    $('spanTime').textContent = mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
+    $('mark').textContent = review ? '不计分' : mark === null ? '标记起点' : '取消起点'
+    $('spanTime').textContent = review ? '跳过的球留待下次核对'
+      : mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
     $('rows').inert = $('clips').inert = locked
   }
 
@@ -143,8 +151,8 @@
     }
   }
 
-  function change(action) {
-    if (busy || !draft || timing) return false
+  function change(action, session = null) {
+    if (busy || !draft || timing || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
       if (media && book.project(next).rows.at(-1)?.end > media.end) {
@@ -200,6 +208,7 @@
   }
 
   function point(choice) {
+    if (review) return confirmPoint(choice)
     if (timing || !frameReady()) return
     media.player.pause()
     const end = now()
@@ -211,6 +220,71 @@
     if (start >= end) return say('请播放到这球结束再记分。', true)
     recordPoint({choice, start, end, note: mark === null ? '快捷回看' : '已标起点'})
   }
+
+  // Review a snapshot of the pending IDs in time order. A skip consumes
+  // this turn only. The entry in the saved game is still pending.
+  function guardButtons() {
+    clearTimeout(pointGuard)
+    pointGuard = setTimeout(() => {
+      pointGuard = null
+      progress()
+    }, 650)
+  }
+
+  function endReview() {
+    if (!review) return
+    media.player.pause()
+    const confirmed = review.confirmed
+    review = until = null
+    guardButtons()
+    const v = project()
+    render()
+    say('已核对 ' + confirmed + ' 球。' + (v.pending ? '仍有 ' + v.pending + ' 球待确认，比分暂记。' : '已回到普通记分。'))
+  }
+
+  function reviewNext() {
+    if (review.index === review.queue.length) return endReview()
+    const row = review.queue[review.index]
+    guardButtons()
+    progress()
+    $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
+    $('reviewAgain').textContent = '▶ 第 ' + row.number + ' 条　' + stamp(row.start) + ' – ' + stamp(row.end)
+    $('rows').querySelector('.current')?.classList.remove('current')
+    locate(row.id)
+    say('看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
+    replay(row)
+  }
+
+  function confirmPoint(choice) {
+    if (!review || pointGuard !== null || busy) return
+    const session = review
+    const row = session.queue[session.index]
+    if (choice !== 'pending') {
+      if (!frameReady()) return
+      const {id, start, end, note} = row
+      if (now() < start - 1 || now() > end) {
+        return say('已离开这球的画面，请点核分下的时间重新回看。', true)
+      }
+      media.player.pause()
+      // Only the current pending entry may be revised. Never append a point.
+      if (!change({type:'edit', id, entry:{start, end, choice, note}}, session)) return
+      session.confirmed++
+    }
+    session.index++
+    reviewNext()
+  }
+
+  $('issue').onclick = () => {
+    if (busy || timing || review || !media) return
+    const queue = project().rows.map((r, i) => ({...r, number:i + 1})).filter(r => r.choice === 'pending')
+    if (!queue.length) return
+    if (scanning) stopScan()
+    mark = null
+    review = {queue, index:0, confirmed:0}
+    reviewNext()
+  }
+  $('exitReview').onclick = endReview
+  $('reviewAgain').onclick = () => { if (review) replay(review.queue[review.index]) }
 
   function beginTiming(row, pos) {
     if (timing || !frameReady()) return
@@ -355,7 +429,9 @@
   function detach() {
     stopScan()
     const old = media
-    media = mark = until = timing = null
+    media = mark = until = timing = review = null
+    clearTimeout(pointGuard)
+    pointGuard = null
     dispose(old)
   }
 
@@ -597,6 +673,7 @@
 
   async function open(file, isBook) {
     if (!file || busy) return
+    if (review) return say('请先退出核分。', true)
     if (timing) return say('请先应用或取消本次时间调整。', true)
     busy = true
     progress()
@@ -647,6 +724,7 @@
     const v = project()
     const report = analyze(v)
     const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方',
+      ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),
       '本局手动记录，待确认不计分。快捷回看最多取前 8 秒，并非完整回合时长。',
       ...report.metrics.map(m => m.join('　')), report.message, '', '逐球记录']
     for (const [i, r] of v.rows.entries()) {
@@ -688,6 +766,7 @@
     media.player.currentTime = Math.max(0, Math.min(media.end / 1000, media.player.currentTime + delta))
   }
   $('mark').onclick = () => {
+    if (review) return confirmPoint('replay')
     if (!frameReady()) return
     const time = now()
     if (mark === null) {
