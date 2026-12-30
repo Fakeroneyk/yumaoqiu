@@ -61,6 +61,9 @@ def check():
                    cwd=ROOT, check=True, timeout=60)
     fixture, = run.glob("score-*/fixture.mp4")
     (run / "score.mp4").write_bytes(fixture.read_bytes())
+    with (run / "seam.mp4").open("xb") as output:
+        subprocess.run(["node", "-e", "process.stdout.write(require('./tests/lite/seam_fixture.cjs').sample('continuous'))"],
+                       cwd=ROOT, stdout=output, check=True, timeout=30)
     snapshot = lambda: {p.name: sha256(p.read_bytes()).hexdigest() for p in run.glob("*.mp4")}
     before = snapshot()
     trial = subprocess.run([exe, ROOT], cwd=run, timeout=150, capture_output=True)

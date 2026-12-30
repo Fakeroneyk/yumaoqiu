@@ -242,6 +242,25 @@ internal sealed partial class LiteWindow
         await WaitFor("opposite decision", @"el('reviewBox').hidden && el('boardHint').textContent===''
           && el('home').textContent==='0' && el('away').textContent==='1' && el('count').textContent==='已记 1 球'");
         Console.WriteLine("PASS score evidence, suggestion does not override opposite manual decision");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved7.json"));
+        await WaitFor("saved score", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("seam.mp4");
+        await WaitFor("seam video", "v()?.videoWidth===96 && !el('scan').disabled");
+        await Js("el('scan').click()");
+        await WaitFor("first scan", "el('scanNext') && document.querySelector('#clips .clip')");
+        await Js("el('scanNext').click()");
+        await WaitFor("one joined clip", @"document.querySelectorAll('#clips .clip').length===1
+          && document.querySelector('#clips .clip button').textContent.includes('跨段回看') && !rallyDirty()");
+        await Js("document.querySelector('#clips .clip button').click()");
+        await WaitFor("joined playback", "!v().paused && !v().seeking && v().readyState>=2 && v().currentTime>=590 && v().currentTime<596");
+        await Js("document.querySelector('#clips .accept').click()");
+        await WaitFor("joined pending", "el('issue').textContent==='1 球待确认' && el('count').textContent==='已记 1 球'");
+        await Js("document.querySelector('#clips .accept').click()");
+        await WaitFor("duplicate refused", @"el('status').textContent.includes('重叠') && el('issue').textContent==='1 球待确认'
+          && el('home').textContent==='0' && el('away').textContent==='0' && el('rows').querySelectorAll('select').length===1");
+        Console.WriteLine("PASS joined playback, one pending rally and duplicate refused");
     }
 }
 

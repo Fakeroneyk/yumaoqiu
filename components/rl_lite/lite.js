@@ -194,7 +194,7 @@
     const rows = project().rows
     const index = rows.findIndex(r => r.id !== id && start < r.end && r.start < end)
     if (index >= 0) {
-      say('与第 ' + (index + 1) + ' 条记录重叠。请核对原记录，或在空档标记起点再补球。', true)
+      say('与第 ' + (index + 1) + ' 条记录重叠。同一球请点「调时间」，漏记的球请在空档补入。', true)
       return false
     }
     return true
@@ -353,8 +353,8 @@
     $('clips').replaceChildren()
     $('clips').hidden = true
   }
-  async function scan(startMs = 0) {
-    if (busy || timing || !media) return
+  async function scan(startMs = 0, previousWindow = null) {
+    if (busy || timing || review || !media) return
     if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
     if (startMs >= media.end) return say('已到录像末尾，请往前定位后再找。', true)
     const endMs = Math.min(media.end, startMs + 600000)
@@ -369,7 +369,8 @@
     onProgress(0)
     say('正在查找 ' + span + ' 的运动片段。可继续看球，扫描不记分。')
     try {
-      const found = await RallyMotion.scan(media.url, {signal: job.signal, onProgress, startMs, endMs})
+      const {rows:found, tail, preceding, joined} = await RallyMotion.scanWindow(media.url,
+        {signal:job.signal, onProgress, startMs, endMs, previousWindow})
       if (scanning !== job) return
       if (found.some(row => row.start < startMs || row.end > endMs || row.start >= row.end)) {
         throw new Error('片段超出扫描范围。')
@@ -379,16 +380,29 @@
       clips.append(element('p', span + (found.length
         ? '　点击时间回看，确认是这一球再补入。切镜可能入选，短球可能遗漏。'
         : '　未找到明显运动，仍可以手动标记。')))
-      for (const row of found) {
+      // Validate each window before using its results. Only the adjacent
+      // scan can supply a preceding row. Never extend an existing decision.
+      const play = (button, range) => {
+        if (clips.contains(button) && !timing && !review) replay(range)
+      }
+      if (preceding && !joined) {
+        const previous = element('button', '▶ 回看上段 ' + stamp(preceding.start) + ' – ' + stamp(preceding.end))
+        previous.onclick = () => play(previous, preceding)
+        clips.append(previous)
+      }
+      for (const part of found) {
+        const across = joined && part === found[0]
+        const row = across ? {start:preceding.start, end:part.end} : part
         const pair = document.createElement('div')
         pair.className = 'clip'
         const warning = row.end - row.start > 30000 ? ' · 可能含多球' : ''
-        const go = element('button', '▶ ' + stamp(row.start) + ' – ' + stamp(row.end) + warning)
-        go.onclick = () => replay(row)
+        const label = across ? '▶ 跨段回看 ' : '▶ '
+        const go = element('button', label + stamp(row.start) + ' – ' + stamp(row.end) + warning)
+        go.onclick = () => play(go, row)
         const accept = element('button', '补为待确认')
         accept.className = 'accept'
         accept.onclick = () => {
-          if (!clips.contains(accept) || timing || !frameReady()) return
+          if (!clips.contains(accept) || timing || review || !frameReady()) return
           media.player.pause()
           recordPoint({...row, choice:'pending', note:'运动片段'})
         }
@@ -398,7 +412,7 @@
       if (endMs < media.end) {
         const next = element('button', '接着找 →')
         next.id = 'scanNext'
-        next.onclick = () => { if (clips.contains(next)) scan(endMs) }
+        next.onclick = () => { if (clips.contains(next)) scan(endMs, tail) }
         clips.append(next)
       }
       say('扫描完成。请按实际画面确认每一球，片段不会自动记分。')

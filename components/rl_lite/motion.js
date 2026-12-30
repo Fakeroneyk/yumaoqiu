@@ -64,7 +64,30 @@
       .slice(0,12).sort((a,b) => a.start - b.start).map(({start,end}) => ({start,end}))
   }
 
-  async function scan(url, {signal, onProgress = () => {}, startMs = 0, endMs} = {}) {
+  // Reserve the first and last three seconds within the same 240-frame budget.
+  function sampleTime(i, count, duration) {
+    if (duration <= 120000) return Math.floor(i * duration / count)
+    if (i < 6) return i * 500
+    if (i >= count - 6) return duration - (count - i) * 500
+    return 3000 + Math.floor((i - 6) * (duration - 6000) / (count - 12))
+  }
+
+  // A bright moving subject can mask a cut between two very dark backgrounds
+  // in the contrast-normalized score. Only link if the background is stable.
+  function canLink(a, b, amount = change(a, b)) {
+    if (amount < 0.006 || amount >= 0.45) return false
+    let changed = 0
+    for (let i = 0; i < a.light.length; i++) {
+      if (Math.abs(a.light[i] - b.light[i]) >= 6) changed++
+    }
+    return changed < a.light.length / 2
+  }
+
+  function active(changes) {
+    return changes.length === 3 && changes.every(s => s.link)
+  }
+
+  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow} = {}) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
     if (!Number.isSafeInteger(startMs) || startMs < 0 ||
         (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
@@ -114,25 +137,44 @@
       const samples = []
       // The reference frame must be inside the same window as the samples.
       if (startMs) await wait('seeked', () => { video.currentTime = startMs / 1000 })
-      let prior = frame(ctx, video), previous = startMs
+      const first = frame(ctx, video)
+      let prior = first, previous = startMs
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
-        const time = startMs + Math.floor(i * duration / count)
+        const time = startMs + sampleTime(i, count, duration)
         await wait('seeked', () => { video.currentTime = time / 1000 })
         const next = frame(ctx, video)
-        samples.push({time, previous, amount:change(prior, next)})
+        const amount = change(prior, next)
+        const link = (i <= 3 || i >= count - 3) && canLink(prior, next, amount)
+        samples.push({time, previous, amount, link})
         prior = next
         previous = time
         onProgress(i / count)
       }
       onProgress(1)
       if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
-      return segments(samples, startMs, limit)
+      const rows = segments(samples, startMs, limit)
+      const last = rows.at(-1)
+      // Keep only the unjoined local candidate and a single edge feature. No
+      // reference to older windows, the player, the source file, or its canvas.
+      const tail = last && last.end >= limit - 1500 ? {
+        url, limit, row:last, frame:prior,
+        moving:last.end === limit && last.start > startMs && active(samples.slice(-3))
+      } : null
+      const edge = previousWindow?.url === url && previousWindow.limit === startMs
+        ? previousWindow : null
+      const joined = !!(edge?.moving && rows[0]?.start === startMs &&
+        active(samples.slice(0,3)) && canLink(edge.frame, first))
+      return {rows, tail, preceding:edge?.row, joined}
     } finally {
       video.removeAttribute('src')
       video.load()
     }
   }
 
-  globalThis.RallyMotion = Object.freeze({scan})
+  async function scan(url, options) {
+    return (await scanWindow(url, options)).rows
+  }
+
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow})
 })()
