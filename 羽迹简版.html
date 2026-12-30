@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="components/rl_lite/lite.css">
   <script defer src="components/rl_lite/ledger.js"></script>
   <script defer src="components/rl_lite/motion.js"></script>
+  <script defer src="components/rl_lite/digits.js"></script>
+  <script defer src="components/rl_lite/score.js"></script>
   <script defer src="components/rl_lite/lite.js"></script>
 </head>
 <body>
@@ -32,6 +34,7 @@
   <div class="workspace">
     <section aria-label="视频回看" id="stage">
       <div id="screen">
+        <canvas id="boardCanvas" aria-label="拖动框选固定的横排比分" hidden></canvas>
         <div id="empty">
           <svg viewBox="0 0 660 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <g stroke="currentColor" fill="none" stroke-width="1.8">
@@ -45,6 +48,11 @@
             <button id="pick">选择录像</button>
           </div>
         </div>
+      </div>
+      <div id="boardSetup" hidden>
+        <p>在画面里拖框，只圈住横排比分（如 12 : 10），四周稍留空白。确认是本局比赛的固定记分牌后，选择我方位置。</p>
+        <button id="boardLeft" disabled>我方在左</button>
+        <button id="boardRight" disabled>我方在右</button>
       </div>
       <div class="toolbar">
         <button id="cancelPreview" hidden>取消转换</button>
@@ -86,6 +94,10 @@
           <button id="exitReview">退出核分</button>
         </div>
         <button id="reviewAgain" title="重新播放这球"></button>
+        <div class="boardTools">
+          <button id="selectBoard">框选记分牌</button>
+          <button id="clearBoard" hidden>关闭读牌</button>
+        </div>
       </div>
       <div class="pair">
         <button class="green" id="A" disabled>我方得分</button>
@@ -98,6 +110,7 @@
       <div class="history"><span id="spanTime">默认回看最近 8 秒</span>
         <button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button>
       </div>
+      <div id="boardHint" aria-live="polite"></div>
       <div class="line section"><h2>逐球回看</h2><button id="issue" title="逐球回看并核分" hidden></button></div>
       <div id="rows"></div>
     </aside>

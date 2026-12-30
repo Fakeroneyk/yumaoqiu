@@ -16,6 +16,8 @@ $resources = [ordered]@{
     'components\rl_lite\lite.css' = 'lite.css'
     'components\rl_lite\ledger.js' = 'ledger.js'
     'components\rl_lite\motion.js' = 'motion.js'
+    'components\rl_lite\digits.js' = 'digits.js'
+    'components\rl_lite\score.js' = 'score.js'
     'components\rl_lite\lite.js' = 'lite.js'
 }
 $sources = @('components\rl_lite\Window.cs','components\rl_lite\Preview.cs')

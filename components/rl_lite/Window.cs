@@ -21,6 +21,8 @@ internal sealed partial class LiteWindow : Form
         {Origin + "components/rl_lite/lite.css", "lite.css"},
         {Origin + "components/rl_lite/ledger.js", "ledger.js"},
         {Origin + "components/rl_lite/motion.js", "motion.js"},
+        {Origin + "components/rl_lite/digits.js", "digits.js"},
+        {Origin + "components/rl_lite/score.js", "score.js"},
         {Origin + "components/rl_lite/lite.js", "lite.js"}
     };
     static readonly Regex Command = new Regex(@"\A(convert|measure)/([0-9a-f]{32})/([0-9a-f]{40})\z");

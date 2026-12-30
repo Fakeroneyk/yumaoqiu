@@ -57,6 +57,18 @@ internal sealed partial class LiteWindow
         }
     }
 
+    async Task DragBoardCorner(string type, int x, int y)
+    {
+        var json = new JavaScriptSerializer();
+        var rect = json.Deserialize<double[]>(await Js(@"(()=>{
+            const r=el('boardCanvas').getBoundingClientRect();
+            return [r.x+r.width/2,r.y+r.height/2,Math.min(r.width/640,r.height/360)]
+        })()"));
+        string options = json.Serialize(new {type, x=rect[0]+(x-320)*rect[2], y=rect[1]+(y-180)*rect[2],
+            button="left", buttons=type=="mouseReleased" ? 0 : 1, clickCount=1});
+        await view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", options);
+    }
+
     static async Task WaitForPrompt(Func<bool> ready)
     {
         for (int i = 0; i < 150; i++)
@@ -208,6 +220,28 @@ internal sealed partial class LiteWindow
         await Js("el('undo').click()");
         await WaitFor("undo decision", "el('issue').textContent==='1 球待确认' && el('away').textContent==='0' && el('count').textContent==='已记 2 球'");
         Console.WriteLine("PASS review inserted rally, double click and undo");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved6.json"));
+        await WaitFor("saved again", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("score.mp4");
+        await WaitFor("score video", "v()?.videoWidth===640 && !el('pending').disabled");
+        await Js("v().currentTime=3");
+        await WaitFor("score at three", "v().currentTime===3 && !v().seeking && v().readyState>=2");
+        await Js("el('pending').click();el('issue').click()");
+        await WaitFor("review score", "!el('reviewBox').hidden && !el('B').disabled && v().readyState>=2 && !v().seeking");
+        await Js("el('selectBoard').click()");
+        await WaitFor("board setup", "!el('boardCanvas').hidden");
+        await DragBoardCorner("mousePressed", 34, 26);
+        await DragBoardCorner("mouseMoved", 190, 86);
+        await DragBoardCorner("mouseReleased", 190, 86);
+        await Js("el('boardLeft').click()");
+        await WaitFor("suggestion only", @"el('boardHint').textContent.includes('建议我方')
+          && el('rows').querySelector('select').value==='pending' && el('home').textContent==='0'");
+        await Js("el('B').click()");
+        await WaitFor("opposite decision", @"el('reviewBox').hidden && el('boardHint').textContent===''
+          && el('home').textContent==='0' && el('away').textContent==='1' && el('count').textContent==='已记 1 球'");
+        Console.WriteLine("PASS score evidence, suggestion does not override opposite manual decision");
     }
 }
 

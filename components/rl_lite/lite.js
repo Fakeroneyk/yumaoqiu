@@ -26,12 +26,14 @@
   }
   function progress(v = project()) {
     const locked = busy || !!timing || !!review
-    for (const id of ['back', 'forward', 'rate']) $(id).disabled = busy || !media
+    const framing = !$('boardCanvas').hidden
+    if (media) media.player.inert = framing
+    for (const id of ['back', 'forward', 'rate', 'reviewAgain']) $(id).disabled = busy || !media || framing
     for (const id of ['scan', 'scanHere', 'highlight', 'issue']) {
       $(id).disabled = locked || !media
     }
     for (const id of ['mark', 'A', 'B', 'pending']) {
-      $(id).disabled = !media || busy || !!timing || pointGuard !== null
+      $(id).disabled = !media || busy || !!timing || framing || pointGuard !== null
     }
     $('reviewBox').hidden = !review
     $('issue').hidden = !v.pending || !!review
@@ -233,6 +235,7 @@
 
   function endReview() {
     if (!review) return
+    RallyScore.reset()
     media.player.pause()
     const confirmed = review.confirmed
     review = until = null
@@ -253,10 +256,16 @@
     locate(row.id)
     say('看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
     replay(row)
+    RallyScore.show(media, row.id, project().rows, progress, time => {
+      until = null
+      media.player.pause()
+      media.player.currentTime = time / 1000
+      say('正在查看记分牌依据。点核分框里的回合时间，回看这球后再确认。')
+    })
   }
 
   function confirmPoint(choice) {
-    if (!review || pointGuard !== null || busy) return
+    if (!review || pointGuard !== null || busy || !$('boardCanvas').hidden) return
     const session = review
     const row = session.queue[session.index]
     if (choice !== 'pending') {
@@ -428,6 +437,7 @@
 
   function detach() {
     stopScan()
+    RallyScore.reset()
     const old = media
     media = mark = until = timing = review = null
     clearTimeout(pointGuard)

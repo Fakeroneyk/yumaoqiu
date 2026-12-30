@@ -1,0 +1,241 @@
+// A visual hint for one pending rally. This module cannot write the ledger.
+'use strict'
+;(() => {
+  const $ = id => document.getElementById(id)
+  const hint = $('boardHint')
+  const surface = $('boardCanvas')
+  let current = null, region = null, job = null, selection = null
+
+  function cancel() {
+    job?.abort()
+    job = null
+    const wasSelecting = !!selection
+    selection = null
+    surface.hidden = $('boardSetup').hidden = true
+    surface.width = surface.height = 1
+    hint.textContent = ''
+    hint.dataset.state = ''
+    $('selectBoard').textContent = region ? (region.left ? '我方在左' : '我方在右') + ' · 重选' : '框选记分牌'
+    $('clearBoard').hidden = !region
+    if (wasSelecting) current?.update()
+  }
+  function reset() {
+    region = current = null
+    cancel()
+  }
+
+  function message(text) {
+    hint.textContent = text + '，请手动核对。'
+    hint.dataset.state = 'ready'
+  }
+
+  // Separate decoder so reading the scoreboard never seeks the user's player.
+  function wait(video, event, signal, trigger) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(fail, 7000)
+      function finish(ok) {
+        clearTimeout(timer)
+        video.removeEventListener(event, ready)
+        video.removeEventListener('error', fail)
+        signal.removeEventListener('abort', fail)
+        if (ok) resolve()
+        else reject(new Error('无法读取画面'))
+      }
+      function ready() { finish(true) }
+      function fail() { finish(false) }
+      if (signal.aborted) return fail()
+      video.addEventListener(event, ready)
+      video.addEventListener('error', fail)
+      signal.addEventListener('abort', fail)
+      try { trigger() } catch { fail() }
+    })
+  }
+
+  function canvas(w,h) {
+    const el = document.createElement('canvas')
+    el.width = w
+    el.height = h
+    return el
+  }
+
+  function changed(a,b) {
+    let major = 0
+    for (let i=0; i<a.length; i+=4) {
+      const d = Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])
+      if (d > 135) major++
+    }
+    return major > a.length/4 * .32
+  }
+
+  async function sample(item, box, times, signal) {
+    const v = document.createElement('video')
+    v.muted = true
+    v.preload = 'auto'
+    const scene = canvas(48,27).getContext('2d',{willReadFrequently:true})
+    const frames = []
+    let first = null
+    try {
+      await wait(v,'loadeddata',signal,()=>{v.src=item.url})
+      if (v.videoWidth !== box.width || v.videoHeight !== box.height) return null
+      const {x,y,w,h} = box
+      const scale = Math.min(1,960/w,360/h)
+      for (const ms of times) {
+        if (ms >= item.end || ms >= v.duration*1000) return null
+        await wait(v,'seeked',signal,()=>{v.currentTime=ms/1000})
+        if (signal.aborted || v.readyState < 2 || v.seeking || Math.abs(v.currentTime*1000-ms)>2 ||
+            v.videoWidth !== box.width || v.videoHeight !== box.height) return null
+        scene.drawImage(v,0,0,48,27)
+        const pixels = scene.getImageData(0,0,48,27).data
+        if (first && changed(first,pixels)) return null
+        first ??= pixels
+        const crop = canvas(Math.round(w*scale),Math.round(h*scale))
+        const ctx = crop.getContext('2d',{willReadFrequently:true})
+        ctx.drawImage(v,x,y,w,h,0,0,crop.width,crop.height)
+        const score = RallyDigits.read(ctx.getImageData(0,0,crop.width,crop.height))
+        if (!score) return null
+        frames.push({ms,crop,score})
+      }
+      return frames
+    } finally {
+      v.removeAttribute('src')
+      v.load()
+    }
+  }
+
+  function evidence(frame, name, context, request) {
+    const el = document.createElement('button')
+    el.id = 'board' + name
+    const when = RallyBook.clock(frame.ms).replace(/^0:/,'')
+    el.title = '查看 ' + when + ' 的画面'
+    el.append(frame.crop,when)
+    el.onclick = () => {
+      if (context !== current || request !== job) return
+      context.seek(frame.ms)
+    }
+    return el
+  }
+
+  const pair = ([a,b]) => a + '∶' + b
+  async function compare() {
+    cancel()
+    if (!current || !region) return
+    const context = current
+    const {item,index,rows} = context
+    const {start,end} = rows[index]
+    const previous = rows.slice(0,index)
+    if (previous.some(r=>r.choice==='pending')) return message('还有上一球待确认')
+    const expected = previous.at(-1)?.score ?? [0,0]
+    const [a,b] = expected
+    if (previous.some(({score:[x,y]})=>Math.max(x,y)>=30 ||
+        (Math.max(x,y)>=21 && Math.abs(x-y)>=2))) return message('已到局末')
+    // Stay inside this record for the opening samples. Allow for a delayed
+    // overlay update but never sample at or beyond the next recorded rally.
+    const stop = Math.min(item.end,rows[index+1]?.start ?? item.end)
+    const tail = Math.min(end+1750,stop-80)
+    if (end-start < 1200 || tail-end < 1000) return message('前后画面不足')
+    const times = [start+80,start+330,start+580, Math.floor((start+end)/2),tail-700,tail-350,tail]
+    const request = new AbortController()
+    job = request
+    hint.textContent = '正在核对前后画面…'
+    try {
+      const frames = await sample(item,region,times,request.signal)
+      if (job !== request) return
+      if (!frames) return message('牌面不清或画面变化较大')
+      const before = frames[0], after = frames.at(-1)
+      if (frames.some((f,i)=>pair(f.score)!==pair(i<4?before.score:after.score))) {
+        return message('牌面读数不稳定')
+      }
+      const our = region.left ? 0 : 1
+      if (before.score[our]!==a || before.score[1-our]!==b) return message('牌面与已记比分不符')
+      const delta = after.score.map((n,i)=>n-before.score[i])
+      if (delta[0]+delta[1]!==1 || Math.min(...delta)!==0) return message('未见明确的单方加一分')
+      const side = delta[our]===1 ? '我方' : '对方'
+      const strip = document.createElement('div')
+      strip.className = 'boardProof'
+      strip.append(evidence(before,'Before',context,request),evidence(after,'After',context,request))
+      hint.textContent = '牌面 ' + pair(before.score) + ' → ' + pair(after.score) + '，建议' + side + '得分'
+      hint.append(strip)
+      hint.dataset.state = 'ready'
+    } catch {
+      if (job===request) message('读取中断')
+    }
+  }
+
+  function show(item,id,rows,update,seek) {
+    const index = rows.findIndex(r=>r.id===id && r.choice==='pending')
+    if (index<0) return reset()
+    current = {item,index,rows,update,seek}
+    compare()
+  }
+
+  // The canvas uses object-fit:contain, just like the player. Ignore letterboxing.
+  function point(event) {
+    const r=surface.getBoundingClientRect()
+    const scale=Math.min(r.width/surface.width,r.height/surface.height)
+    const x=(event.clientX-r.left-r.width/2)/scale+surface.width/2
+    const y=(event.clientY-r.top-r.height/2)/scale+surface.height/2
+    return [Math.round(Math.max(0,Math.min(surface.width,x))),Math.round(Math.max(0,Math.min(surface.height,y)))]
+  }
+  function draw() {
+    const {still,box} = selection
+    const ctx=surface.getContext('2d')
+    ctx.drawImage(still,0,0)
+    ctx.fillStyle='rgba(4,23,20,.45)'
+    ctx.fillRect(0,0,surface.width,surface.height)
+    const valid=box && box.w>=24 && box.h>=12
+    $('boardLeft').disabled = $('boardRight').disabled = !valid
+    if (box && box.w && box.h) {
+      const {x,y,w,h}=box
+      ctx.drawImage(still,x,y,w,h,x,y,w,h)
+      ctx.strokeStyle=valid?'#c7f888':'#ff9e66'
+      ctx.lineWidth=Math.max(2,surface.width/360)
+      ctx.strokeRect(x,y,w,h)
+    }
+  }
+  $('selectBoard').onclick = () => {
+    if (!current) return
+    if (selection) return compare()
+    const v=current.item.player
+    if (v.seeking || v.error || v.readyState<2) return message('请等画面定位完成')
+    cancel()
+    v.pause()
+    const still=canvas(v.videoWidth,v.videoHeight)
+    still.getContext('2d').drawImage(v,0,0)
+    selection={still}
+    surface.width=still.width
+    surface.height=still.height
+    draw()
+    surface.hidden = $('boardSetup').hidden = false
+    current.update()
+    $('selectBoard').textContent='取消框选'
+    surface.scrollIntoView({block:'nearest'})
+  }
+  surface.onpointerdown = e => {
+    if (!selection || !e.isPrimary || e.button!==0) return
+    surface.setPointerCapture(e.pointerId)
+    selection.from=point(e)
+    selection.box=null
+    draw()
+  }
+  surface.onpointermove = e => {
+    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
+    const [a,b]=selection.from, [c,d]=point(e)
+    selection.box={x:Math.min(a,c),y:Math.min(b,d),w:Math.abs(c-a),h:Math.abs(d-b)}
+    draw()
+  }
+  surface.onpointerup = e => {
+    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
+    surface.onpointermove(e)
+    selection.from=null
+  }
+  surface.onpointercancel = () => {
+    if (selection) { selection.from=selection.box=null; draw() }
+  }
+  for (const side of ['Left','Right']) $('board'+side).onclick = () => {
+    if (!current || !selection?.box || selection.from) return
+    region={...selection.box,width:surface.width,height:surface.height,left:side==='Left'}
+    compare()
+  }
+  $('clearBoard').onclick = () => {region=null;cancel()}
+  globalThis.RallyScore=Object.freeze({show,reset})
+})()

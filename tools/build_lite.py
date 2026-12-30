@@ -11,7 +11,8 @@ def build():
     page = (ROOT / NAME).read_text(encoding="utf-8")
     for kind, files in (("style", ["components/rl_lite/lite.css"]),
                         ("script", ["components/rl_lite/ledger.js",
-                                    "components/rl_lite/motion.js", "components/rl_lite/lite.js"])):
+                                    "components/rl_lite/motion.js", "components/rl_lite/digits.js",
+                                    "components/rl_lite/score.js", "components/rl_lite/lite.js"])):
         sources = []
         for file in files:
             original = (f'<link rel="stylesheet" href="{file}">' if kind == "style"

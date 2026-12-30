@@ -36,6 +36,14 @@ main>.line{margin:23px 0 16px}
 #pick{background:#c7f888;border:0;border-radius:13px;min-width:144px;padding:12px;font-size:16px;color:#123b31}
 #pick:hover:not(:disabled){background:#dcffae}
 #screen video{width:100%;height:100%;position:absolute;object-fit:contain;background:#061615}
+#boardCanvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:contain;background:#061615;cursor:crosshair;touch-action:none}
+#boardSetup{font-size:14px;background:#e8f6ee;padding:12px;border-radius:10px;margin-top:8px}
+#boardSetup button{margin:8px 3px 0 0}
+.boardTools,.boardProof{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#boardHint{font-size:14px;overflow-wrap:anywhere}
+#boardHint:not(:empty){margin-top:9px;padding:10px;border-radius:10px;background:#e8f6ee;color:#005643}
+.boardProof button{flex:1;min-width:95px;color:var(--teal);font-variant-numeric:tabular-nums}
+.boardProof canvas{display:block;width:100%;height:32px;object-fit:contain;margin-bottom:4px}
 body.drag #screen{outline:4px solid #41ad90;outline-offset:3px}
 .toolbar{margin-top:14px;flex-wrap:wrap}
 #scan,#scanHere,#scanNext,.accept{color:var(--teal)}

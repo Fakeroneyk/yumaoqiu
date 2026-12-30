@@ -11,7 +11,8 @@ SDK = ROOT / "out/app/ddadca0cf491"
 TESTS = ROOT / "tests/lite"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 ASSETS = {"index.html": "羽迹简版.html", "ledger.js": "components/rl_lite/ledger.js",
-          **{name: "components/rl_lite/" + name for name in ("lite.css", "motion.js", "lite.js")}}
+          **{name: "components/rl_lite/" + name for name in
+             ("lite.css", "motion.js", "digits.js", "score.js", "lite.js")}}
 SOURCES = ["components/rl_lite/Window.cs", "components/rl_lite/Preview.cs", "tests/lite/WindowChecks.cs"]
 DLLS = {
     "Microsoft.Web.WebView2.Core.dll": "e0d7ce1a7cd11f5ba3ca15986eef8fee405b40b72aa69d0fa98030baa910b9e7",
@@ -56,6 +57,10 @@ def check():
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "offset.mp4"],
                    cwd=run, check=True, timeout=30)
     (run / "broken.mp4").write_bytes(b"not a recording")
+    subprocess.run(["node", "-e", "require('./tests/lite/score_fixture.cjs')(process.argv[1],'game')", run],
+                   cwd=ROOT, check=True, timeout=60)
+    fixture, = run.glob("score-*/fixture.mp4")
+    (run / "score.mp4").write_bytes(fixture.read_bytes())
     snapshot = lambda: {p.name: sha256(p.read_bytes()).hexdigest() for p in run.glob("*.mp4")}
     before = snapshot()
     trial = subprocess.run([exe, ROOT], cwd=run, timeout=150, capture_output=True)
