@@ -214,3 +214,27 @@ test('TEST-285 候选时段独立于人工决定并随进度校验', async () =>
     await assert.rejects(unpack(encode({...base,scanRanges:invalid})))
   }
 })
+
+test('TEST-287 本局起点可撤销，不改变原记录，不允许越界或覆盖已判', async () => {
+  const begin = start=>({type:'begin',start})
+  const a=record({},begin(1001))
+  const b=run(a,insert('A',1100,1500),{type:'finish',end:1500})
+  const c=run(b,begin(1100))
+  const back=await unpack(await pack(run(c,begin(0),undo)))
+  assert.equal(project(back).begin,1100)
+  assert.equal(project(back).finish,1500)
+  assert.equal(project(run(back,redo)).begin,0)
+  assert.equal(project(run(c,undo)).begin,1001)
+  assert.deepEqual(project(back).rows,project(b).rows)
+  assert.equal(project(run(a,undo)).begin,0)
+  assert.throws(()=>run(b,begin(1101)),/已有记录/)
+  for (const op of [add('A'),add('let',{start:0,end:4}),insert('B',500,1300),
+    {type:'split',id:null,start:400,cut:1000,end:1600}]) assert.throws(()=>run(a,op),/本局起点/)
+  assert.throws(()=>run(b,edit(2,'pending',{start:1000,end:1250})),/本局起点/)
+  assert.throws(()=>run(record({},add('pending')),begin(1)),/已有记录/)
+  for (const t of [-1,0.2,360000000,null,'20',1001]) assert.throws(()=>run(a,begin(t)))
+  const bad=JSON.parse(JSON.stringify(back))
+  bad.ops[0].action.start=1101
+  await assert.rejects(unpack(encode(bad)))
+  assert.throws(()=>run(a,begin(1001)))
+})

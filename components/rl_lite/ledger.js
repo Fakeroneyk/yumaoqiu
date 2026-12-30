@@ -109,6 +109,7 @@
       case 'add':
       case 'insert': names.push('entry'); break
       case 'edit': names.push('id', 'entry'); break
+      case 'begin': names.push('start'); break
       case 'finish': names.push('end'); break
       case 'split': names.push('id', 'start', 'cut', 'end'); break
       case 'move': names.push('id', 'delta'); break
@@ -122,6 +123,7 @@
     if (Object.hasOwn(result, 'entry')) result.entry = entry(result.entry)
     if (type === 'config') result.config = settings(result.config)
     if (type === 'move') check(result.delta === 1 || result.delta === -1, '只能每次移动一行。')
+    if (type === 'begin') check(natural(result.start,MAX_TIME))
     if (type === 'finish') check(result.end === null || natural(result.end,MAX_TIME))
     if (type === 'split') {
       const {start, cut, end} = result
@@ -150,7 +152,17 @@
   }
 
   function revise(state, command, seq) {
-    const {config, rows, finish = null} = state
+    const {config, rows, begin = 0, finish = null} = state
+    if (command.type === 'begin') {
+      const start = command.start
+      check(start !== begin, '本局起点没有变化。')
+      if (start) {
+        check(seq < MAX_OPS, '剩余修订次数不足以撤销起点，本次未修改。')
+        check(rows.every(r => r.start !== null && r.start >= start),
+          '本局起点不能越过已有记录。请定位到第一球之前。')
+      }
+      return {...state, begin:start}
+    }
     if (command.type === 'finish') {
       // One reversible boundary, never a fabricated point. Derive the allowed
       // instant from the last saved interval, not from the next candidate.
@@ -161,11 +173,11 @@
           rows.every(r=>r.start !== null) && rows.some(r=>r.choice==='A' || r.choice==='B'),
           '请核对本局最后一条记录。')
       }
-      return {config, rows, finish:command.end}
+      return {...state, finish:command.end}
     }
     if (command.type === 'config') {
       check(JSON.stringify(config) !== JSON.stringify(command.config), '设置没有变化。')
-      return {config: command.config, rows, finish}
+      return {...state, config:command.config}
     }
     const next = rows.slice()
     if (command.type === 'split') {
@@ -196,12 +208,13 @@
     }
     let stop = 0
     for (const row of next) {
+      check(!begin || (row.start !== null && row.start >= begin), '这条记录早于本局起点。请先调整本局起点。')
       check(finish === null || (row.end !== null && row.end <= finish), '超出手动局末，请先取消局末。')
       if (row.start === null) continue
       check(row.start >= stop, '时刻重叠或次序相反，请检查前后的回合。')
       stop = row.end
     }
-    return {config, rows: next, finish}
+    return {...state, rows:next}
   }
 
   // Undo restores a prior state, never a prior operation number. An abandoned
@@ -308,7 +321,7 @@
     })
     return freeze({
       rev: book.ops.length, config, rows, score, points, pending, untimed, terminal, after,
-      finish:current.finish ?? null, change, canUndo: undo.length > 0, canRedo: redo.length > 0
+      begin:current.begin ?? 0, finish:current.finish ?? null, change, canUndo: undo.length > 0, canRedo: redo.length > 0
     })
   }
 

@@ -49,13 +49,13 @@ async function run() {
         const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
         urls[kind] = URL.createObjectURL(new Blob([bytes], {type:'video/mp4'}))
       }
-      async function scan(kind, endMs, cancel) {
+      async function scan(kind, endMs, cancel, startMs) {
         const controller = new AbortController()
         if (cancel === 0) controller.abort()
         const progress = []
         try {
           const rows = await RallyMotion.scanAll(urls[kind] ?? 'invalid', {
-            endMs, signal:controller.signal, onProgress:ratio => {
+            startMs, endMs, signal:controller.signal, onProgress:ratio => {
               progress.push(ratio)
               if (ratio >= cancel) controller.abort()
             }
@@ -70,7 +70,11 @@ async function run() {
         for (const end of [undefined,null,0,-1,1.1,'18000',360000000,18001]) {
           invalid.push((await scan('short',end)).error)
         }
+        for (const start of [null,-1,1.1,'11000',18000,18001]) {
+          invalid.push((await scan('short',18000,undefined,start)).error)
+        }
         return {
+          selected:await scan('multi',248000,undefined,110250),
           invalid, badUrl:await scan('invalid',1), broken:await scan('broken',18000),
           before:await scan('short',18000,0), during:await scan('multi',248000,0.51),
           final:await scan('short',18000,1), still:await scan('short',1000),
@@ -106,6 +110,8 @@ async function run() {
     check('short',18000,[3000,9000,15000])
     check('many',78000,Array.from({length:13},(_,i) => 3000 + i * 6000))
     check('multi',248000,[3000,120000,139000,243000])
+    check('selected',248000,[120000,139000,243000])
+    assert(result.selected.rows.every(row=>row.start>=110250))
     check('trim',240001,[3000,120000,139000])
     assert.deepEqual(result.trim.rows,result.multi.rows.slice(0,3))
     check('continuous',620000,[600000])

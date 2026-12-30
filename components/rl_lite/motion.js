@@ -408,9 +408,12 @@
     return (await scanWindow(url, options)).rows
   }
 
-  async function scanAll(url, {endMs, signal, onProgress = () => {}, area = null} = {}) {
+  async function scanAll(url, {startMs:begin = 0, endMs, signal, onProgress = () => {}, area = null} = {}) {
     if (!Number.isSafeInteger(endMs) || endMs < 1 || endMs >= 360000000) {
       throw new Error('录像时长无效。')
+    }
+    if (!Number.isSafeInteger(begin) || begin < 0 || begin >= endMs) {
+      throw new Error('请检查本局起点。')
     }
     const found = []
     let previousWindow = null
@@ -429,7 +432,7 @@
       const from=current.first-250
       const to=Math.min(endMs,current.first+current.steps.length*500+251)
       const cost=Math.ceil((to-from)/500)
-      if (!prior && possible.length && from>=0 && cost<=extra) {
+      if (!prior && possible.length && from>=begin && cost<=extra) {
         extra-=cost
         const shifted=await scanWindow(url,{signal,area,startMs:from,endMs:to},true)
         const alternate=sequence(row,shifted.trace)
@@ -448,12 +451,12 @@
       trace = []
     }
     // Use every detected interval, including lower peaks omitted by quick search.
-    for (let startMs = 0; startMs < endMs; startMs += 120000) {
+    for (let startMs = begin; startMs < endMs; startMs += 120000) {
       const stop = Math.min(startMs + 120000, endMs)
       extra=120
       const page = await scanWindow(url, {
         signal, startMs, endMs:stop, previousWindow, area,
-        onProgress:fraction => onProgress((startMs + fraction * .9 * (stop - startMs)) / endMs)
+        onProgress:fraction => onProgress((startMs - begin + fraction * .9 * (stop - startMs)) / (endMs - begin))
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')
       // Join confirmed window boundaries before classifying the motion.
@@ -468,7 +471,7 @@
       }
       if (!page.tail?.moving || stop===endMs) await finish()
       previousWindow = page.tail
-      onProgress(stop/endMs)
+      onProgress((stop-begin)/(endMs-begin))
     }
     if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
     return found

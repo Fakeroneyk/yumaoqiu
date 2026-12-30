@@ -11,7 +11,7 @@
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
   let walks = [], repeats = [], candidates = []
-  const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
+  const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0], begin:0}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
   const stamp = t => book.clock(t).split('.')[0].replace(/^0:/, '')
@@ -45,6 +45,10 @@
     $('moreScan').setAttribute('aria-expanded', String(options && more))
     $('moreScan').textContent = more ? '收起' : '更多'
     $('searchTools').hidden = !options || !more
+    $('startGame').disabled = $('clearStart').disabled = locked || !!scanning || mark !== null || !media
+    $('clearStart').hidden = !v.begin
+    if (!searchingAll) $('fullScan').textContent = v.begin
+      ? '从 ' + boundary(v.begin) + ' 找球并核分' : '整段找球并核分'
     $('selectCourt').textContent = area ? '重选场地' : '框选场地'
     $('clearCourt').hidden = !options || !area
     $('fullScan').hidden = !media || !!timing || !!review
@@ -98,10 +102,16 @@
 
   // Keep scan suggestions separate from the editable ledger. Filtering
   // against the current intervals also handles corrections and undo.
+  // A prior scan may include warm-up or a suggestion that straddles the
+  // selected start. Keep the original times for undo and clip only the view.
+  function fromStart(rows,begin) {
+    if (!begin) return rows
+    return rows.filter(r=>r.end>begin).map(r=>r.start<begin ? {...r,start:begin} : r)
+  }
   function missing(v) {
     if (!candidates.length) return []
     const end = gameEnd(v)
-    return RallyMotion.reviewQueue(candidates,v.rows).filter(row=>!row.id && inGame(row,end))
+    return RallyMotion.reviewQueue(fromStart(candidates,v.begin),v.rows).filter(row=>!row.id && inGame(row,end))
   }
 
   function analyze(v) {
@@ -140,6 +150,7 @@
     if (gaps.length) message += ' 另有 ' + gaps.length + ' 段未核，首段从 ' +
       boundary(gaps[0].start) + ' 开始。重新找球可补核，连分不跨未核片段。'
     if (v.pending) message += ' 待确认的 ' + v.pending + ' 球暂不计分，连分分开计算。'
+    if (v.begin) message += ' 本局起点 ' + boundary(v.begin) + '，时间沿用原录像。'
     if (v.finish != null) message += ' 手动局末 ' + boundary(v.finish) + '，后段不计入本局。'
     if (v.terminal) message += v.after ? ' 已超过 21 分制的局末，请检查是否混入下一局。' : ' 按已记分数已到局末。'
     const lets = v.rows.filter(r => r.choice === 'let')
@@ -280,10 +291,11 @@
           throw new Error('这会把记录排到局末之后。请先核对本局最后一球。')
         }
       }
-      if (media && Math.max(after.rows.at(-1)?.end || 0,after.finish || 0) > media.end) {
+      if (media && (after.begin >= media.end || Math.max(after.rows.at(-1)?.end || 0,after.finish || 0) > media.end)) {
         throw new Error('这条记录超过当前画面范围，请核对原录像。')
       }
-      if (gameEnd(after) !== end) stopScan()
+      if (gameEnd(after) !== end || after.begin !== before.begin) stopScan()
+      if (after.begin !== before.begin) repeats = []
       draft = next
       setResult('')
       requested = null
@@ -316,7 +328,11 @@
       say('终点需要晚于起点，请重新定位。', true)
       return false
     }
-    const rows = project().rows
+    const {rows,begin} = project()
+    if (start < begin) {
+      say('早于本局起点，可在「更多」中调整。', true)
+      return false
+    }
     const index = rows.findIndex(r => r.id !== id && start < r.end && r.start < end)
     if (index >= 0) {
       say('与第 ' + (index + 1) + ' 条记录重叠。同一球请点「调时间」，漏记的球请在空档补入。', true)
@@ -340,7 +356,9 @@
     if (timing || !frameReady()) return
     media.player.pause()
     const end = now()
-    const last = project().rows.at(-1)?.end || 0
+    const {rows,begin} = project()
+    if (end <= begin && begin) return say('请播放到本局起点之后再记分。', true)
+    const last = rows.at(-1)?.end ?? begin
     if (end <= last && mark === null) {
       return say('已记的球请直接改判。补记漏球时，先到空档标记起点。', true)
     }
@@ -376,7 +394,7 @@
       const end = gameEnd(v)
       const later = end === null ? 0 : session.queue.slice(session.index).filter(r=>!inGame(r,end)).length
       const remaining = session.queue.length - session.index - later
-      const walkCount = unreviewedWalks(v.rows,end).length
+      const walkCount = unreviewedWalks(v.rows,v).length
       const summary = (area ? '仅找框内 · ' : '') + (end === null ? '已查到片尾' : '本局局末 ' + boundary(end)) +
         ' · 本次已核对 ' + confirmed + ' 条 · 跳过 ' +
         (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '') +
@@ -697,6 +715,21 @@
     RallyFrame.close()
   }
   $('moreScan').onclick = () => { more = !more; progress() }
+  function setBegin(clear) {
+    if (!more || scanning || review || timing || mark !== null || !frameReady()) return
+    const start = clear ? 0 : now()
+    if (clear && !project().begin) return
+    if (!clear && (!start || start >= media.end)) {
+      return say('请把进度条拖到第一球之前。默认从片头开始。', true)
+    }
+    media.player.pause()
+    if (change({type:'begin',start})) {
+      say(start ? '本局从 ' + boundary(start) + ' 开始。点「从 ' + boundary(start) + ' 找球并核分」，原记录保留。'
+        : '已恢复从片头开始。可重新整段找球，原记录保留。')
+    }
+  }
+  $('startGame').onclick = () => setBegin(false)
+  $('clearStart').onclick = () => setBegin(true)
   $('selectCourt').onclick = () => {
     if (review || timing || scanning || !frameReady()) return
     until = null
@@ -742,9 +775,10 @@
       ' 尚未查完。本次结果已丢弃，记分保留。请清除选框后再查，或手动标记。'
   }
 
-  function unreviewedWalks(rows, end = gameEnd(project())) {
+  function unreviewedWalks(rows, v = project()) {
     if (!walks.length) return []
-    return RallyMotion.reviewQueue(walks,rows).filter(part=>part.walk && inGame(part,end))
+    const end = gameEnd(v)
+    return RallyMotion.reviewQueue(fromStart(walks,v.begin),rows).filter(part=>part.walk && inGame(part,end))
   }
 
   $('walkList').ontoggle = () => {
@@ -753,7 +787,7 @@
 
   function showWalks(v) {
     const list = $('walkList'), rows = $('walkRows')
-    const gaps = unreviewedWalks(v.rows,gameEnd(v))
+    const gaps = unreviewedWalks(v.rows,v)
     list.hidden = !!review || !gaps.length
     if (!gaps.length) list.open = false
     list.querySelector('summary').textContent = '疑似走动 ' + gaps.length + ' 段 · 查看'
@@ -805,21 +839,23 @@
     showWalks(project())
     const job = new AbortController()
     const item = media
-    const end = gameEnd(project())
+    const v = project(), startMs = v.begin
+    const end = gameEnd(v)
     const limit = end ?? item.end
     scanning = job
     searchingAll = true
     until = null
     item.player.pause()
     progress()
-    say('正在查找整段录像，找到的片段需逐球确认。请一次只复盘一局。')
+    say(startMs ? '正在从本局起点查找，找到的片段需逐球确认。'
+      : '正在查找整段录像，找到的片段需逐球确认。请一次只复盘一局。')
     const onProgress = fraction => {
       if (scanning !== job) return
       $('fullScan').textContent = '取消查找 ' + Math.floor(fraction * 100) + '%'
-      setResult('正在查找，尚未检查 ' + stamp(Math.round(fraction * limit)) + ' – ' + stamp(limit) + '。')
+      setResult('正在查找，尚未检查 ' + stamp(startMs + Math.round(fraction * (limit - startMs))) + ' – ' + stamp(limit) + '。')
     }
     try {
-      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:limit, onProgress, area})
+      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, startMs, endMs:limit, onProgress, area})
       if (scanning !== job || media !== item) return
       const available = RallyMotion.reviewQueue(found, project().rows).filter(row=>inGame(row,end))
       repeats = found.filter(part=>part.repeatOf)
@@ -860,7 +896,9 @@
   async function scan(startMs = 0, previousWindow = null) {
     if (busy || timing || review || selecting || !media) return
     if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
-    const limit = gameEnd(project()) ?? media.end
+    const v = project()
+    startMs = Math.max(v.begin,startMs)
+    const limit = gameEnd(v) ?? media.end
     if (startMs >= limit) return say('已到局末或录像末尾，请往前定位后再找。', true)
     const endMs = Math.min(limit, startMs + 600000)
     const span = stamp(startMs) + ' – ' + stamp(endMs)
@@ -1110,7 +1148,7 @@
       throw new Error('录像与进度不匹配，已停止切换。')
     }
     const v = project()
-    if (Math.max(v.rows.at(-1)?.end || 0,v.finish || 0,candidates.at(-1)?.end || 0) > next.end) {
+    if (v.begin >= next.end || Math.max(v.rows.at(-1)?.end || 0,v.finish || 0,candidates.at(-1)?.end || 0) > next.end) {
       dispose(next)
       throw new Error('画面短于已有记录，进度未改动，请核对录像。')
     }
@@ -1167,10 +1205,11 @@
   }
 
   function resume() {
-    const tail = project().rows.at(-1)
-    if (media && tail) media.player.currentTime = tail.end / 1000
+    const v = project(), tail = v.rows.at(-1)
+    if (media && (tail || v.begin)) media.player.currentTime = (tail?.end ?? v.begin) / 1000
     say(!media ? '进度已恢复。请再选原录像，进度中没有视频。'
       : tail ? '已定位到最后一条记录。录像抽样匹配，请核对画面。'
+      : v.begin ? '已定位到本局起点。点「从 ' + boundary(v.begin) + ' 找球并核分」。'
       : '点「整段找球并核分」依次看球，也可以直接播放，看到一球结束就点得分方。')
   }
   function leave() {
@@ -1185,14 +1224,14 @@
     }
     if (!/^(简版|对齐)-[0-9a-f]{40}$/.test(loaded.base.title) ||
         JSON.stringify(loaded.base.initial) !== '[0,0]' || loaded.base.target !== 21 ||
-        loaded.ops.some(o => !['add','insert','edit','split','finish','undo','redo'].includes(o.action.type) ||
+        loaded.ops.some(o => !['add','insert','edit','split','begin','finish','undo','redo'].includes(o.action.type) ||
           (o.action.entry && (!Object.hasOwn(types, o.action.entry.choice) || o.action.entry.start === null)))) {
       throw new Error('请选择由羽迹简版保存的单局进度。')
     }
     if (media && loaded.base.title.slice(-40) === draft.base.title.slice(-40) && loaded.base.title !== draft.base.title) {
       throw new Error('进度和本次录像使用不同的起点，请回到保存进度时用的版本。')
     }
-    if (media && (loaded.base.title !== draft.base.title ||
+    if (media && (loaded.base.title !== draft.base.title || v.begin >= media.end ||
         Math.max(v.rows.at(-1)?.end || 0,v.finish || 0,scanRanges.at(-1)?.[1] || 0) > media.end)) {
       throw new Error('这份进度与录像不匹配。本局未更改，请先保存并开启新一局。')
     }
@@ -1313,7 +1352,9 @@
     if (!frameReady()) return
     const time = now()
     if (mark === null) {
-      const index = project().rows.findIndex(r => time >= r.start && time < r.end)
+      const v = project()
+      if (time < v.begin) return say('早于本局起点，可在「更多」中调整。', true)
+      const index = v.rows.findIndex(r => time >= r.start && time < r.end)
       if (index >= 0) return say('起点与第 ' + (index + 1) + ' 条记录重叠，请选空档或调整原记录。', true)
       if (time >= media.end) return say('已到录像末尾，请往前定位。', true)
     }
