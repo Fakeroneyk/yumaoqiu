@@ -382,7 +382,8 @@
       for (const row of found) {
         const pair = document.createElement('div')
         pair.className = 'clip'
-        const go = element('button', '▶ ' + stamp(row.start) + ' – ' + stamp(row.end))
+        const warning = row.end - row.start > 30000 ? ' · 可能含多球' : ''
+        const go = element('button', '▶ ' + stamp(row.start) + ' – ' + stamp(row.end) + warning)
         go.onclick = () => replay(row)
         const accept = element('button', '补为待确认')
         accept.className = 'accept'

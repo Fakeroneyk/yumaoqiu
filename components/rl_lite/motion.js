@@ -34,19 +34,33 @@
 
   function segments(samples, startMs, limit) {
     const spans = []
-    for (const {time, previous, amount} of samples) {
-      if (amount < 0.006) continue
-      const last = spans.at(-1)
-      const start = Math.max(startMs, previous - 400)
-      const end = Math.min(limit, time + 600)
-      if (last && start <= last.end && last.end - last.start < 10000) {
-        last.end = end
-        last.peak = Math.max(last.peak, amount)
-      } else {
-        spans.push({start:Math.max(last?.end || 0, start), end, peak:amount})
+    let run = null, floor = startMs
+    function finish(ceiling) {
+      // A lone difference can be a cut between two still scenes.
+      if (run && run.hits >= 2) {
+        spans.push({start:Math.max(floor, run.first - 400),
+          end:Math.min(ceiling, run.last + 600), peak:run.peak})
       }
+      run = null
     }
-    return spans.filter(s => s.start < s.end).sort((a,b) => b.peak - a.peak)
+    for (const {time, previous, amount} of samples) {
+      if (amount >= 0.45) {
+        // Do not bridge a large scene change with either playback margin.
+        finish(previous)
+        floor = time
+        continue
+      }
+      if (amount < 0.006) continue
+      // Keep continuous activity together. Apply replay margins only after
+      // measuring the quiet interval between successive changes.
+      if (run && previous - run.last > 1000) finish(previous)
+      if (!run) run = {first:previous, peak:0, hits:0}
+      run.last = time
+      run.peak = Math.max(run.peak, amount)
+      run.hits++
+    }
+    finish(limit)
+    return spans.sort((a,b) => b.peak - a.peak)
       .slice(0,12).sort((a,b) => a.start - b.start).map(({start,end}) => ({start,end}))
   }
 

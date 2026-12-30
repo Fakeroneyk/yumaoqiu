@@ -1,4 +1,4 @@
-// TEST-255 and TEST-259. Only in-memory generated videos are decoded.
+// TEST-255, TEST-259 and TEST-265. Only in-memory generated videos are decoded.
 'use strict'
 const assert = require('node:assert/strict')
 const path = require('node:path')
@@ -9,16 +9,25 @@ const script = path.join(root, 'components/rl_lite/motion.js')
 const ffmpeg = path.join(root, 'out/app/ddadca0cf491/core/media/ffmpeg.exe')
 
 function sample(kind) {
-  const count = kind === 'long' ? 610 : 48
+  const count = kind === 'long' ? 610 : kind === 'continuous' ? 88 : kind === 'groups' ? 13 * 24 : 48
   const frames = Buffer.alloc(96 * 54 * count)
   for (let n = 0; n < count; n++) {
-    const active = kind === 'long' || (n >= 8 && n < 16) || (n >= 32 && n < 40)
+    // All except the 610-second fixture are 4 fps. Two seconds of movement
+    // every six seconds leaves four seconds of still background between bouts.
+    const active = n % 24 >= 8 && n % 24 < 16
+    const motion = kind === 'long' || (kind === 'tail' && n < 24) ||
+      ((kind === 'move' || kind === 'groups') && active) ||
+      (kind === 'continuous' && n >= 8 && n < 80) ||
+      (kind === 'pause' && n >= 8 && n < 40 && (n < 22 || n >= 26)) ||
+      (kind === 'between' && n >= 8 && n < 40)
+    // Invert the background layout at 6 s, for just one 500 ms sample
+    // in the flash case. Only "between" has motion on both sides of the cut.
+    const changed = n >= 24 && (kind === 'cut' || kind === 'between' || (kind === 'flash' && n < 26))
     for (let y = 0; y < 54; y++) {
       for (let x = 0; x < 96; x++) {
-        const bg = 35 + (x > 48 ? 50 : 0)
+        const bg = 35 + ((x > 48) !== changed ? 50 : 0)
         const bright = kind === 'exposure' && active
-        const moving = (((kind === 'move' || kind === 'long') && active) || (kind === 'tail' && n < 24)) &&
-          y > 20 && y < 39 && Math.abs(x - 8 * (n % 8 + 1)) < 5
+        const moving = motion && y > 20 && y < 39 && Math.abs(x - 8 * (n % 8 + 1)) < 5
         frames[n * 96 * 54 + y * 96 + x] = moving ? 230 : bright ? 2 * bg + 20 : bg
       }
     }
@@ -58,7 +67,7 @@ async function run() {
       }
       const invalidRanges = [{startMs:-1}, {startMs:1.2}, {startMs:'3'}, {startMs:12000},
         {startMs:9000, endMs:9000}, {startMs:7000, endMs:6500}, {endMs:null}, {endMs:1.1}]
-      return [await test('still'), await test('exposure'), await test('move'),
+      const results = [await test('still'), await test('exposure'), await test('move'),
         await test('move',true), await test('bad'), await RallyMotion.scan('invalid').then(() => false, () => true),
         await test('long'), await test('move','before'),
         await test('long',false,{startMs:600000}),
@@ -67,10 +76,20 @@ async function run() {
         await test('long',true,{startMs:600000}),
         await test('tail',false,{startMs:7000}),
         await Promise.all(invalidRanges.map(range => test('move', false, range)))]
+      const scenes = {}
+      for (const kind of ['continuous','pause','cut','flash','between','groups']) {
+        scenes[kind] = await test(kind)
+      }
+      return [...results, scenes]
     }, {still:sample('still'), exposure:sample('exposure'), move:sample('move'), bad:'AA==',
-        long:sample('long'), tail:sample('tail')})
+        long:sample('long'), tail:sample('tail'), continuous:sample('continuous'), pause:sample('pause'),
+        cut:sample('cut'), flash:sample('flash'), between:sample('between'), groups:sample('groups')})
     const [still, exposure, motion, abort, broken, invalid, long, cancelled,
-      late, clipped, end, lateAbort, quiet, rejected] = result
+      late, clipped, end, lateAbort, quiet, rejected, scenes] = result
+    for (const [kind, scan] of Object.entries({still, exposure, motion, long, late, clipped, ...scenes})) {
+      console.log(kind, JSON.stringify(scan.rows ?? scan.error))
+    }
+    const {continuous, pause, cut, flash, between, groups} = scenes
     assert.deepEqual(still.rows, [])
     assert.deepEqual(exposure.rows, [])
     assert.equal(motion.rows.length, 2)
@@ -83,7 +102,24 @@ async function run() {
     assert.equal(motion.progress.at(-1), 1)
     assert.equal(abort.error, 'AbortError')
     assert.equal(cancelled.error, 'AbortError')
-    assert.equal(long.rows.length, 12)
+    assert.equal(continuous.rows.length, 1)
+    assert(continuous.rows[0].start <= 2500 && continuous.rows[0].end >= 19500)
+    assert.equal(pause.rows.length, 1)
+    assert(pause.rows[0].start <= 2500 && pause.rows[0].end >= 9500)
+    assert.deepEqual(cut.rows, [])
+    assert.deepEqual(flash.rows, [])
+    assert.equal(between.rows.length, 2)
+    const [beforeCut, afterCut] = between.rows
+    assert(beforeCut.start < 3000 && beforeCut.end >= 5500 && beforeCut.end <= 6500)
+    assert(afterCut.start >= beforeCut.end && afterCut.start <= 6500 && afterCut.end > 9000)
+    assert.equal(groups.rows.length, 12)
+    const centers = Array.from({length:13}, (_, i) => 3000 + i * 6000)
+    for (const [i, {start,end}] of groups.rows.entries()) {
+      assert(start >= (i ? groups.rows[i-1].end : 0) && end <= 78000)
+      assert.equal(centers.filter(t => start < t && t < end).length, 1)
+    }
+    assert.equal(long.rows.length, 1)
+    assert(long.rows[0].start <= 2500 && long.rows[0].end >= 597500)
     assert(long.progress.length <= 241)
     assert(long.rows.every(({start,end}, i, a) => start < end && start >= (i ? a[i-1].end : 0) && end <= 600000))
     assert(late.rows.length > 0 && late.rows.every(({start,end}) => start >= 600000 && start < end && end <= 610000))
