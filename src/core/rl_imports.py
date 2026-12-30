@@ -13,6 +13,7 @@ import re
 from threading import Event, Lock, Thread
 import time
 
+from rl_camera_jobs import CameraJobs
 from rl_camera_session import CameraSession
 from rl_wire import decode, error
 import rl_labels
@@ -219,6 +220,7 @@ class ImportSession:
         self.sample = None
         self.review = None
         self._camera = CameraSession()
+        self.camera_jobs = CameraJobs(self, _problem)
 
     def __copy__(self):
         raise TypeError("cannot copy a live session or its leases")
@@ -279,6 +281,7 @@ class ImportSession:
         self.stop.set()
         if self.sample is not None:
             self.sample.cancel()
+        self.camera_jobs.close()
         # Never release the writer lease while a publishing worker still owns it.
         self.wait()
         self.job = self.terminal = None
