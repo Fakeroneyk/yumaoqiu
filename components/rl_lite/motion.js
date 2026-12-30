@@ -2,8 +2,9 @@
 ;(() => {
   'use strict'
 
-  function frame(ctx, video) {
-    ctx.drawImage(video, 0, 0, 96, 54)
+  function frame(ctx, video, box) {
+    if (box) ctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, 96, 54)
+    else ctx.drawImage(video, 0, 0, 96, 54)
     const rgba = ctx.getImageData(0, 0, 96, 54).data
     const light = new Float32Array(96 * 54)
     let sum = 0, squares = 0
@@ -16,6 +17,35 @@
     }
     const mean = sum / light.length
     return {light, mean, contrast:Math.sqrt(Math.max(0, squares / light.length - mean * mean))}
+  }
+
+  // Keep a low-resolution reference only for the current open clip. Movement
+  // scoring and its brightness normalization use only pixels inside the box.
+  function court(video, box) {
+    const {videoWidth:width, videoHeight:height} = video
+    const {x,y,w,h} = box
+    if (![x,y,w,h].every(Number.isSafeInteger) || x < 0 || y < 0 ||
+        w < width / 8 || h < height / 8 || x + w > width || y + h > height ||
+        !width || !height || video.seeking || video.readyState < 2 || video.error) {
+      throw new Error('请在画面中圈住完整场地。')
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = 96
+    canvas.height = 54
+    return {x,y,w,h,width,height,url:video.currentSrc,reference:frame(canvas.getContext('2d'),video)}
+  }
+
+  function sameView(a,b) {
+    // A local distraction can skew the mean. Use the median brightness
+    // shift so a single bright strip and uniform exposure steps are harmless.
+    const counts = new Uint16Array(511)
+    for (let i=0; i<a.light.length; i++) counts[255 + Math.round(b.light[i]-a.light[i])]++
+    const n = a.light.length
+    let middle = 0, total = 0
+    while ((total += counts[middle]) < n/2) middle++
+    let stable = 0
+    for (let i=Math.max(0,middle-32); i<=Math.min(510,middle+32); i++) stable += counts[i]
+    return stable >= n * .68
   }
 
   function change(a, b) {
@@ -88,7 +118,7 @@
     return changes.length === 3 && changes.every(s => s.link)
   }
 
-  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow} = {}, all = false) {
+  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow, area = null} = {}, all = false) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
     if (!Number.isSafeInteger(startMs) || startMs < 0 ||
         (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
@@ -138,13 +168,23 @@
       const samples = []
       // The reference frame must be inside the same window as the samples.
       if (startMs) await wait('seeked', () => { video.currentTime = startMs / 1000 })
-      const first = frame(ctx, video)
+      function read(time) {
+        if (area && (area.url !== url || video.videoWidth !== area.width ||
+            video.videoHeight !== area.height || !sameView(area.reference,frame(ctx,video)))) {
+          const error = new Error('场地画面变化较大')
+          error.name = 'CourtChanged'
+          error.time = time
+          throw error
+        }
+        return frame(ctx, video, area)
+      }
+      const first = read(startMs)
       let prior = first, previous = startMs
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
         const time = startMs + sampleTime(i, count, duration)
         await wait('seeked', () => { video.currentTime = time / 1000 })
-        const next = frame(ctx, video)
+        const next = read(time)
         const amount = change(prior, next)
         const link = (i <= 3 || i >= count - 3) && canLink(prior, next, amount)
         samples.push({time, previous, amount, link})
@@ -159,10 +199,10 @@
       // Keep only the unjoined local candidate and a single edge feature. No
       // reference to older windows, the player, the source file, or its canvas.
       const tail = last && last.end >= limit - 1500 ? {
-        url, limit, row:last, frame:prior,
+        url, limit, row:last, frame:prior, area,
         moving:last.end === limit && last.start > startMs && active(samples.slice(-3))
       } : null
-      const edge = previousWindow?.url === url && previousWindow.limit === startMs
+      const edge = previousWindow?.url === url && previousWindow.limit === startMs && previousWindow.area === area
         ? previousWindow : null
       const joined = !!(edge?.moving && rows[0]?.start === startMs &&
         active(samples.slice(0,3)) && canLink(edge.frame, first))
@@ -177,7 +217,7 @@
     return (await scanWindow(url, options)).rows
   }
 
-  async function scanAll(url, {endMs, signal, onProgress = () => {}} = {}) {
+  async function scanAll(url, {endMs, signal, onProgress = () => {}, area = null} = {}) {
     if (!Number.isSafeInteger(endMs) || endMs < 1 || endMs >= 360000000) {
       throw new Error('录像时长无效。')
     }
@@ -187,7 +227,7 @@
     for (let startMs = 0; startMs < endMs; startMs += 120000) {
       const stop = Math.min(startMs + 120000, endMs)
       const page = await scanWindow(url, {
-        signal, startMs, endMs:stop, previousWindow,
+        signal, startMs, endMs:stop, previousWindow, area,
         onProgress:fraction => onProgress((startMs + fraction * (stop - startMs)) / endMs)
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')
@@ -214,5 +254,5 @@
     return queue.sort((a,b) => a.start - b.start)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue})
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, court})
 })()

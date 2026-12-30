@@ -8,6 +8,7 @@
   let saved = null, requested = null, busy = false
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
+  let area = null, selecting = null, more = false
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -25,9 +26,19 @@
     $('status').classList.toggle('error', error)
   }
   function progress(v = project()) {
-    const locked = busy || !!timing || !!review || searchingAll
+    const locked = busy || !!timing || !!review || searchingAll || !!selecting
+    const options = !!media && !timing && !review && !searchingAll && !selecting
+    $('playTools').hidden = !!selecting
+    $('courtSetup').hidden = !selecting
+    $('moreScan').hidden = !options
+    $('moreScan').disabled = $('selectCourt').disabled = $('clearCourt').disabled = locked || !!scanning
+    $('moreScan').setAttribute('aria-expanded', String(options && more))
+    $('moreScan').textContent = more ? '收起' : '更多'
+    $('searchTools').hidden = !options || !more
+    $('selectCourt').textContent = area ? '重选场地' : '框选场地'
+    $('clearCourt').hidden = !options || !area
     $('fullScan').hidden = !media || !!timing || !!review
-    $('fullScan').disabled = busy || !media || (!!scanning && !searchingAll) || mark !== null
+    $('fullScan').disabled = busy || !!selecting || !media || (!!scanning && !searchingAll) || mark !== null
     $('scan').hidden = searchingAll
     const framing = !$('boardCanvas').hidden
     if (media) media.player.inert = framing
@@ -158,7 +169,7 @@
   }
 
   function change(action, session = null) {
-    if (busy || !draft || timing || session !== review) return false
+    if (busy || !draft || timing || selecting || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
       if (session?.full && book.project(next).after > project().after) {
@@ -181,7 +192,7 @@
   }
 
   function frameReady() {
-    if (!media || busy) return false
+    if (!media || busy || selecting) return false
     const v = media.player
     if (v.seeking || v.readyState < 2 || v.error) {
       say('画面还在定位，请看到这球的画面后再操作。', true)
@@ -253,7 +264,7 @@
     render()
     if (session.full) {
       const remaining = session.queue.length - session.index
-      const summary = '已查到片尾 · 已核对 ' + confirmed + ' 条 · 跳过 ' +
+      const summary = (area ? '仅找框内 · ' : '') + '已查到片尾 · 已核对 ' + confirmed + ' 条 · 跳过 ' +
         (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '')
       setResult(summary + '。仅统计手动确认的得分，查找可能有遗漏。')
       if (!remaining) $('fullResult').scrollIntoView({block:'nearest'})
@@ -375,7 +386,7 @@
     else say('起止时间已更新，判定未改。可点「撤销」恢复。')
   }
   function replay(row) {
-    if (!media || busy || !row) return
+    if (!media || busy || selecting || !row) return
     const {player} = media
     until = row.end
     player.currentTime = row.start / 1000
@@ -388,6 +399,59 @@
     $('fullResult').hidden = !message
   }
 
+  function clearSearch() {
+    stopScan()
+    setResult('')
+    more = false
+    area = selecting = null
+    RallyFrame.close()
+  }
+  $('moreScan').onclick = () => { more = !more; progress() }
+  $('selectCourt').onclick = () => {
+    if (review || timing || scanning || !frameReady()) return
+    until = null
+    const v = media.player
+    RallyFrame.open(v,'拖动框选本场',
+      b => b.w >= v.videoWidth / 8 && b.h >= v.videoHeight / 8,
+      valid => { $('applyCourt').disabled = !valid }, area)
+    selecting = {time:v.currentTime}
+    progress()
+    say('框内会保留双方的动作。拖错了可以重新画。')
+  }
+  $('cancelCourt').onclick = () => {
+    if (!selecting) return
+    selecting = null
+    RallyFrame.close()
+    progress()
+    say(area ? '已取消，仍按原场地查找。' : '已取消，仍按全画面查找。')
+  }
+  $('applyCourt').onclick = () => {
+    const box = RallyFrame.box()
+    if (!selecting || !box) return
+    const v = media.player
+    if (!v.paused || v.seeking || v.currentTime !== selecting.time ||
+        v.videoWidth !== box.width || v.videoHeight !== box.height) {
+      return say('画面已变化，请取消后重新框选。', true)
+    }
+    let next
+    try { next = RallyMotion.court(v,box) }
+    catch { return say('无法读取场地，请取消后重试。', true) }
+    clearSearch()
+    area = next
+    progress()
+    say('已选场地。点「整段找球并核分」，只找框内的动作。')
+  }
+  $('clearCourt').onclick = () => {
+    if (scanning || selecting || busy || timing || review) return
+    clearSearch()
+    progress()
+    say('已恢复全画面查找，记分不变。')
+  }
+  function changedView(error,end) {
+    return stamp(error.time) + ' 附近画面变化较大，至 ' + stamp(end) +
+      ' 尚未查完。本次结果已丢弃，记分保留。请清除选框后再查，或手动标记。'
+  }
+
   function stopScan() {
     scanning?.abort()
     scanning = null
@@ -398,7 +462,7 @@
     $('clips').hidden = true
   }
   $('fullScan').onclick = async () => {
-    if (!media || busy || review || timing || mark !== null) return
+    if (!media || busy || selecting || review || timing || mark !== null) return
     if (searchingAll) {
       setResult($('fullResult').textContent.replace('正在查找', '已取消'))
       stopScan()
@@ -422,20 +486,20 @@
       setResult('正在查找，尚未检查 ' + stamp(Math.round(fraction * item.end)) + ' – ' + stamp(item.end) + '。')
     }
     try {
-      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress})
+      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress, area})
       if (scanning !== job || media !== item) return
       const queue = RallyMotion.reviewQueue(found, project().rows)
       if (!queue.length) {
-        setResult('已查到片尾，没有新的待核片段。可继续手动标记。')
+        setResult((area ? '仅找框内 · ' : '') + '已查到片尾，没有新的待核片段。可继续手动标记。')
         say($('fullResult').textContent)
         return
       }
       setResult('')
       review = {queue, index:0, confirmed:0, full:true}
       reviewNext()
-    } catch {
+    } catch (e) {
       if (scanning === job) {
-        setResult('查找中断，未检查完录像。已记结果保留。')
+        setResult(e.name === 'CourtChanged' ? changedView(e,item.end) : '查找中断，未检查完录像。已记结果保留。')
         say($('fullResult').textContent, true)
       }
     } finally {
@@ -444,7 +508,7 @@
   }
 
   async function scan(startMs = 0, previousWindow = null) {
-    if (busy || timing || review || !media) return
+    if (busy || timing || review || selecting || !media) return
     if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
     if (startMs >= media.end) return say('已到录像末尾，请往前定位后再找。', true)
     const endMs = Math.min(media.end, startMs + 600000)
@@ -452,6 +516,8 @@
     stopScan()
     const job = new AbortController()
     scanning = job
+    // "Continue" stays with the previous results even when tools are closed.
+    more = true
     progress()
     const onProgress = x => {
       if (scanning === job) $('scan').textContent = '取消扫描 ' + Math.round(x * 100) + '%'
@@ -460,7 +526,7 @@
     say('正在查找 ' + span + ' 的运动片段。可继续看球，扫描不记分。')
     try {
       const {rows:found, tail, preceding, joined} = await RallyMotion.scanWindow(media.url,
-        {signal:job.signal, onProgress, startMs, endMs, previousWindow})
+        {signal:job.signal, onProgress, startMs, endMs, previousWindow, area})
       if (scanning !== job) return
       if (found.some(row => row.start < startMs || row.end > endMs || row.start >= row.end)) {
         throw new Error('片段超出扫描范围。')
@@ -506,8 +572,9 @@
         clips.append(next)
       }
       say('扫描完成。请按实际画面确认每一球，片段不会自动记分。')
-    } catch {
-      if (scanning === job) say('未能读取画面变化，可继续手动记分。', true)
+    } catch (e) {
+      if (scanning === job) say(e.name === 'CourtChanged' ? changedView(e,endMs) :
+        '未能读取画面变化，可继续手动记分。', true)
     } finally {
       if (scanning === job) {
         scanning = null
@@ -541,8 +608,7 @@
   }
 
   function detach() {
-    stopScan()
-    setResult('')
+    clearSearch()
     RallyScore.reset()
     const old = media
     media = mark = until = timing = review = null
@@ -779,7 +845,7 @@
       throw new Error('这份进度与录像不匹配。本局未更改，请先保存并开启新一局。')
     }
     if (!leave()) return
-    stopScan()
+    clearSearch()
     media?.player.pause()
     mark = until = null
     requested = null
@@ -790,6 +856,7 @@
 
   async function open(file, isBook) {
     if (!file || busy) return
+    if (selecting) return say('请先应用或取消场地框选。', true)
     if (searchingAll) return say('请先取消整段查找。', true)
     if (review) return say('请先退出核分。', true)
     if (timing) return say('请先应用或取消本次时间调整。', true)

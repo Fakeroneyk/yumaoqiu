@@ -54,17 +54,27 @@
         <button id="boardLeft" disabled>我方在左</button>
         <button id="boardRight" disabled>我方在右</button>
       </div>
-      <div class="toolbar">
+      <div id="courtSetup" hidden>
+        <p>拖框圈住整块球场和双方球员。仅适合固定机位。</p>
+        <button id="applyCourt" class="green" disabled>只找框内</button>
+        <button id="cancelCourt">取消</button>
+      </div>
+      <div class="toolbar" id="playTools">
         <button id="cancelPreview" hidden>取消转换</button>
         <button id="fullScan" class="green" hidden>整段找球并核分</button>
-        <button id="scan" disabled>自动找片段</button>
-        <button id="scanHere" hidden>从这里找</button>
+        <button id="clearCourt" hidden>仅找框内 · 清除</button>
         <button id="back" disabled>退 5 秒</button>
         <button id="forward" disabled>进 5 秒</button>
         <select id="rate" aria-label="播放速度" disabled>
           <option value=".5">0.5 倍</option><option value="1" selected>正常速度</option>
           <option value="1.5">1.5 倍</option><option value="2">2 倍</option>
         </select>
+        <button id="moreScan" aria-expanded="false" aria-controls="searchTools" hidden>更多</button>
+      </div>
+      <div class="toolbar" id="searchTools" hidden>
+        <button id="selectCourt" title="邻场有人时，只找自己这块场地">框选场地</button>
+        <button id="scan" disabled>自动找片段</button>
+        <button id="scanHere" hidden>从这里找</button>
       </div>
       <section id="timing" aria-labelledby="timeTitle" hidden>
         <div class="line"><h2 id="timeTitle"></h2><button id="cancelTime">取消</button></div>

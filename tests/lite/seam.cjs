@@ -41,6 +41,7 @@ async function run() {
       if (saved) { await $('bookFile').setInputFiles(saved); await loaded() }
       await $('videoFile').setInputFiles(file)
       await page.waitForFunction(()=>!document.querySelector('#scan').disabled)
+      await click('moreScan')
     }
     const scan = async id => {
       await click(id)

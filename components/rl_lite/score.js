@@ -1,18 +1,92 @@
-// A visual hint for one pending rally. This module cannot write the ledger.
 'use strict'
+// One transient still surface for the two mutually exclusive selection modes.
+;(() => {
+  const surface=document.getElementById('boardCanvas')
+  let selection=null
+  function open(v,label,valid,enable,initial=null) {
+    v.pause()
+    const still=document.createElement('canvas')
+    still.width=v.videoWidth
+    still.height=v.videoHeight
+    still.getContext('2d').drawImage(v,0,0)
+    selection={still,valid,enable,box:initial}
+    surface.width=still.width
+    surface.height=still.height
+    surface.setAttribute('aria-label',label)
+    draw()
+    surface.hidden=false
+    surface.scrollIntoView({block:'nearest'})
+  }
+  function close() {
+    selection=null
+    surface.hidden=true
+    surface.width=surface.height=1
+  }
+  function box() {
+    if (!selection?.box || selection.from || !selection.valid(selection.box)) return null
+    const {x,y,w,h}=selection.box
+    return {x,y,w,h,width:surface.width,height:surface.height}
+  }
+  // The canvas uses object-fit:contain, just like the player. Ignore letterboxing.
+  function point(event) {
+    const r=surface.getBoundingClientRect()
+    const scale=Math.min(r.width/surface.width,r.height/surface.height)
+    const x=(event.clientX-r.left-r.width/2)/scale+surface.width/2
+    const y=(event.clientY-r.top-r.height/2)/scale+surface.height/2
+    return [Math.round(Math.max(0,Math.min(surface.width,x))),Math.round(Math.max(0,Math.min(surface.height,y)))]
+  }
+  function draw() {
+    const {still,box} = selection
+    const ctx=surface.getContext('2d')
+    ctx.drawImage(still,0,0)
+    ctx.fillStyle='rgba(4,23,20,.45)'
+    ctx.fillRect(0,0,surface.width,surface.height)
+    const valid=box && selection.valid(box)
+    selection.enable(!!valid)
+    if (box && box.w && box.h) {
+      const {x,y,w,h}=box
+      ctx.drawImage(still,x,y,w,h,x,y,w,h)
+      ctx.strokeStyle=valid?'#c7f888':'#ff9e66'
+      ctx.lineWidth=Math.max(2,surface.width/360)
+      ctx.strokeRect(x,y,w,h)
+    }
+  }
+  surface.onpointerdown = e => {
+    if (!selection || !e.isPrimary || e.button!==0) return
+    surface.setPointerCapture(e.pointerId)
+    selection.from=point(e)
+    selection.box=null
+    draw()
+  }
+  surface.onpointermove = e => {
+    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
+    const [a,b]=selection.from, [c,d]=point(e)
+    selection.box={x:Math.min(a,c),y:Math.min(b,d),w:Math.abs(c-a),h:Math.abs(d-b)}
+    draw()
+  }
+  surface.onpointerup = e => {
+    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
+    surface.onpointermove(e)
+    selection.from=null
+  }
+  surface.onpointercancel = () => {
+    if (selection) { selection.from=selection.box=null; draw() }
+  }
+  globalThis.RallyFrame=Object.freeze({open,close,box,active:()=>!!selection})
+})()
+
+// A visual hint for one pending rally. This module cannot write the ledger.
 ;(() => {
   const $ = id => document.getElementById(id)
   const hint = $('boardHint')
-  const surface = $('boardCanvas')
-  let current = null, region = null, job = null, selection = null
+  let current = null, region = null, job = null
 
   function cancel() {
     job?.abort()
     job = null
-    const wasSelecting = !!selection
-    selection = null
-    surface.hidden = $('boardSetup').hidden = true
-    surface.width = surface.height = 1
+    const wasSelecting = RallyFrame.active()
+    RallyFrame.close()
+    $('boardSetup').hidden = true
     hint.textContent = ''
     hint.dataset.state = ''
     $('selectBoard').textContent = region ? (region.left ? '我方在左' : '我方在右') + ' · 重选' : '框选记分牌'
@@ -168,72 +242,23 @@
     compare()
   }
 
-  // The canvas uses object-fit:contain, just like the player. Ignore letterboxing.
-  function point(event) {
-    const r=surface.getBoundingClientRect()
-    const scale=Math.min(r.width/surface.width,r.height/surface.height)
-    const x=(event.clientX-r.left-r.width/2)/scale+surface.width/2
-    const y=(event.clientY-r.top-r.height/2)/scale+surface.height/2
-    return [Math.round(Math.max(0,Math.min(surface.width,x))),Math.round(Math.max(0,Math.min(surface.height,y)))]
-  }
-  function draw() {
-    const {still,box} = selection
-    const ctx=surface.getContext('2d')
-    ctx.drawImage(still,0,0)
-    ctx.fillStyle='rgba(4,23,20,.45)'
-    ctx.fillRect(0,0,surface.width,surface.height)
-    const valid=box && box.w>=24 && box.h>=12
-    $('boardLeft').disabled = $('boardRight').disabled = !valid
-    if (box && box.w && box.h) {
-      const {x,y,w,h}=box
-      ctx.drawImage(still,x,y,w,h,x,y,w,h)
-      ctx.strokeStyle=valid?'#c7f888':'#ff9e66'
-      ctx.lineWidth=Math.max(2,surface.width/360)
-      ctx.strokeRect(x,y,w,h)
-    }
-  }
   $('selectBoard').onclick = () => {
     if (!current) return
-    if (selection) return compare()
+    if (RallyFrame.active()) return compare()
     const v=current.item.player
     if (v.seeking || v.error || v.readyState<2) return message('请等画面定位完成')
     cancel()
-    v.pause()
-    const still=canvas(v.videoWidth,v.videoHeight)
-    still.getContext('2d').drawImage(v,0,0)
-    selection={still}
-    surface.width=still.width
-    surface.height=still.height
-    draw()
-    surface.hidden = $('boardSetup').hidden = false
+    RallyFrame.open(v,'拖动框选固定的横排比分',
+      box=>box.w>=24 && box.h>=12,
+      valid=>{ $('boardLeft').disabled = $('boardRight').disabled = !valid })
+    $('boardSetup').hidden = false
     current.update()
     $('selectBoard').textContent='取消框选'
-    surface.scrollIntoView({block:'nearest'})
-  }
-  surface.onpointerdown = e => {
-    if (!selection || !e.isPrimary || e.button!==0) return
-    surface.setPointerCapture(e.pointerId)
-    selection.from=point(e)
-    selection.box=null
-    draw()
-  }
-  surface.onpointermove = e => {
-    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
-    const [a,b]=selection.from, [c,d]=point(e)
-    selection.box={x:Math.min(a,c),y:Math.min(b,d),w:Math.abs(c-a),h:Math.abs(d-b)}
-    draw()
-  }
-  surface.onpointerup = e => {
-    if (!selection?.from || !surface.hasPointerCapture(e.pointerId)) return
-    surface.onpointermove(e)
-    selection.from=null
-  }
-  surface.onpointercancel = () => {
-    if (selection) { selection.from=selection.box=null; draw() }
   }
   for (const side of ['Left','Right']) $('board'+side).onclick = () => {
-    if (!current || !selection?.box || selection.from) return
-    region={...selection.box,width:surface.width,height:surface.height,left:side==='Left'}
+    const box=RallyFrame.box()
+    if (!current || !box) return
+    region={...box,left:side==='Left'}
     compare()
   }
   $('clearBoard').onclick = () => {region=null;cancel()}

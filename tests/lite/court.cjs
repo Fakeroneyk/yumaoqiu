@@ -1,0 +1,197 @@
+// TEST-271. Offline entrance, fixed camera, changed view, and ledger isolation.
+'use strict'
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const {pathToFileURL} = require('node:url')
+const {chromium} = require('playwright')
+const {sample} = require('./court_fixture.cjs')
+const root = path.resolve(__dirname,'../..')
+const lab = path.join(root,'.local/271-court')
+fs.mkdirSync(lab,{recursive:true})
+const dir = fs.mkdtempSync(path.join(lab,'test-'))
+let target = path.join(root,'羽迹简版.html')
+if (process.argv[2]) {
+  target = path.join(dir,'standalone.html')
+  fs.copyFileSync(path.resolve(process.argv[2]),target,fs.constants.COPYFILE_EXCL)
+}
+async function run() {
+  const browser = await chromium.launch({channel:'msedge',headless:true,
+    args:['--disable-background-networking','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']})
+  try {
+    const ctx = await browser.newContext({acceptDownloads:true,serviceWorkers:'block',offline:true,
+      viewport:{width:1366,height:900}})
+    const errors = []
+    await ctx.route('**/*',route=>{
+      if (/^(file|blob|data):/.test(route.request().url())) return route.continue()
+      errors.push('unexpected network'); return route.abort()
+    })
+    const p = await ctx.newPage()
+    p.on('pageerror',err=>errors.push(err.message))
+    p.setDefaultTimeout(15000)
+    const $ = id => p.locator('#'+id)
+    const click = id => $(id).click()
+    const check = async (id,re) => assert.match(await $(id).textContent(),re,id)
+    const open = async kind => {
+      const file = path.join(dir,kind+'.mp4')
+      if (!fs.existsSync(file)) fs.writeFileSync(file,sample(kind),{flag:'wx'})
+      await p.goto(pathToFileURL(target).href)
+      await $('videoFile').setInputFiles(file)
+      await $('fullScan').waitFor({state:'visible'})
+      await p.waitForFunction(()=>!document.getElementById('fullScan').disabled)
+    }
+    const quick = async () => {
+      await click('scan')
+      await $('clips').waitFor({state:'visible'})
+      return p.locator('.clip button:first-child').allTextContents()
+    }
+    console.log(path.basename(dir),path.basename(target))
+    await open('outside')
+    if (await $('scan').isHidden()) await click('moreScan')
+    const all = await quick()
+    console.log('outside only, unfiltered',all)
+    assert(all.length > 0)
+    const drag = async (x=.75,y=.75,u=.25,v=.25) => {
+      const rect = await $('boardCanvas').boundingBox()
+      const w = Math.min(rect.width,rect.height*16/9), h = w*9/16
+      const point = (a,b) => p.mouse.move(rect.x+rect.width/2+(a-.5)*w,rect.y+rect.height/2+(b-.5)*h)
+      await point(x,y); await p.mouse.down(); await point(u,v); await p.mouse.up()
+    }
+    const choose = async () => {
+      if (await $('selectCourt').isHidden()) await click('moreScan')
+      await click('selectCourt'); await drag(); await click('applyCourt')
+      assert(await $('clearCourt').isVisible() && await $('scan').isHidden())
+    }
+    const finish = async () => {
+      await click('fullScan')
+      await p.waitForFunction(()=>!document.querySelector('#fullScan').textContent.includes('取消'))
+    }
+    const at = async t => {
+      await p.locator('video').evaluate((v,t)=>{v.pause();v.currentTime=t},t)
+      await p.waitForFunction(()=>!document.querySelector('video').seeking)
+    }
+    await p.evaluate(()=>{window.stale=document.querySelector('.clip .accept')})
+    await click('selectCourt')
+    assert(await $('applyCourt').isDisabled())
+    for (const id of ['A','B','mark','pending','restore','save','reset','fullScan','back','rate']) {
+      assert(await $(id).isDisabled(),id)
+    }
+    assert(await p.locator('video').evaluate(v=>v.inert && v.paused))
+    await drag(.3,.4,.31,.7)
+    assert(await $('applyCourt').isDisabled())
+    await drag(); await click('applyCourt')
+    await p.evaluate(()=>stale.click())
+    assert(await $('clips').isHidden())
+    await check('count',/已记 0 球/)
+    await click('moreScan')
+    assert.deepEqual(await quick(),[])
+    await click('selectCourt'); await drag(.01,.01,.98,.98); await click('cancelCourt')
+    assert.deepEqual(await quick(),[])
+    await finish()
+    await check('fullResult',/仅找框内.*没有新的/)
+    await click('clearCourt')
+    await click('moreScan'); assert.deepEqual(await quick(),all)
+    console.log('PASS cancel, stale candidate, outside excluded, clear restores whole frame')
+    let reference
+    for (const kind of ['inside','mixed','single','still']) {
+      await open(kind)
+      assert(await $('scan').isHidden() && await $('selectCourt').isHidden())
+      if (kind==='mixed') {
+        await p.screenshot({path:path.join(dir,'simple.png')})
+        await p.setViewportSize({width:320,height:750})
+        await click('moreScan'); await click('selectCourt')
+        await drag(.1,-.12,.9,-.02)
+        assert(await $('applyCourt').isDisabled())
+        await drag()
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+        await p.screenshot({path:path.join(dir,'mobile.png')})
+        await click('applyCourt')
+        await p.setViewportSize({width:1366,height:900})
+      } else await choose()
+      await click('moreScan')
+      const rows = await quick()
+      console.log(kind,rows)
+      assert.equal(rows.length,kind==='still' ? 0 : 2)
+      if (kind==='inside') reference = rows
+      if (kind==='mixed') assert.deepEqual(rows,reference)
+      await check('count',/已记 0 球/)
+    }
+    for (const kind of ['cut','pan','seam']) {
+      await open(kind); await choose()
+      await finish()
+      const status = await $('status').textContent()
+      console.log(kind,status)
+      assert.match(status,/画面变化较大.*尚未查完/)
+      if (kind==='seam') assert.match(status,/02:00/)
+      assert(await $('reviewBox').isHidden())
+      await check('count',/已记 0 球/)
+      if (kind==='cut') {
+        await click('moreScan'); await click('scan')
+        await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('画面变化较大'))
+        assert(await $('clips').isHidden())
+        await at(8); await click('A'); await check('home',/^1$/)
+        await click('selectCourt'); await click('applyCourt')
+        await finish()
+        await check('status',/00:00.*画面变化较大/)
+        await check('home',/^1$/)
+      }
+    }
+    await open('mixed'); await choose()
+    await at(1); await click('B')
+    await $('fullScan').evaluate(b=>{b.click();b.click()})
+    await check('status',/取消/)
+    await check('away',/^1$/)
+    await finish()
+    await check('reviewTitle',/1 \/ 2/)
+    await p.waitForFunction(()=>!document.querySelector('#A').disabled && !document.querySelector('video').seeking)
+    await click('A')
+    await check('reviewTitle',/2 \/ 2/)
+    await click('pending')
+    await check('fullResult',/仅找框内.*核对 1 条.*跳过 1 条/)
+    await check('home',/^1$/); await check('away',/^1$/)
+    await click('undo'); await check('home',/^0$/)
+    await click('redo'); await check('home',/^1$/)
+    const downloaded = p.waitForEvent('download')
+    await click('save')
+    const file = path.join(dir,'game.json')
+    await (await downloaded).saveAs(file)
+    await click('confirmSave')
+    const raw = fs.readFileSync(file,'utf8')
+    assert.doesNotMatch(raw,/blob:|reference|court|mixed|[选框]区|画面/)
+    await $('bookFile').setInputFiles(file)
+    await $('clearCourt').waitFor({state:'hidden'})
+    await check('home',/^1$/); await check('away',/^1$/)
+    await click('reset')
+    assert(await $('moreScan').isHidden())
+    console.log('PASS manual, cancel, scoring, undo, save, restore, reset')
+    await open('exposure'); await choose(); await finish()
+    await check('fullResult',/仅找框内.*没有新的/)
+    await open('long'); await choose(); await click('moreScan')
+    assert.deepEqual(await quick(),[])
+    await click('moreScan')
+    assert(await $('scan').isHidden() && await $('scanNext').isVisible())
+    const canCancel = await $('scanNext').evaluate(button=>{
+      button.click()
+      const cancel = document.getElementById('scan')
+      const available = !!cancel.getClientRects().length && !cancel.disabled && cancel.textContent.includes('取消')
+      if (available) cancel.click()
+      return available
+    })
+    assert(canCancel,'continuation must show an enabled cancel button even if tools were collapsed')
+    await check('status',/取消/)
+    assert.deepEqual(await quick(),[])
+    await click('scanNext')
+    await $('clips').waitFor({state:'visible'})
+    await check('clips',/10:00.*未找到/)
+    await at(604); await click('scanHere')
+    await $('clips').waitFor({state:'visible'})
+    await check('clips',/10:04.*未找到/)
+    await click('clearCourt'); await click('moreScan')
+    await at(604); await click('scanHere')
+    await $('clips').waitFor({state:'visible'})
+    assert(await p.locator('.clip').count()>0)
+    console.log('PASS uniform exposure, 610s outside, next window, search here, no requests')
+    assert.deepEqual(errors,[])
+  } finally { await browser.close() }
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

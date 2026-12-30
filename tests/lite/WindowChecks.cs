@@ -61,12 +61,19 @@ internal sealed partial class LiteWindow
     {
         var json = new JavaScriptSerializer();
         var rect = json.Deserialize<double[]>(await Js(@"(()=>{
-            const r=el('boardCanvas').getBoundingClientRect();
-            return [r.x+r.width/2,r.y+r.height/2,Math.min(r.width/640,r.height/360)]
+            const r=el('boardCanvas').getBoundingClientRect(), w=v().videoWidth, h=v().videoHeight;
+            return [r.x+r.width/2,r.y+r.height/2,Math.min(r.width/w,r.height/h),w/2,h/2]
         })()"));
-        string options = json.Serialize(new {type, x=rect[0]+(x-320)*rect[2], y=rect[1]+(y-180)*rect[2],
+        string options = json.Serialize(new {type, x=rect[0]+(x-rect[3])*rect[2], y=rect[1]+(y-rect[4])*rect[2],
             button="left", buttons=type=="mouseReleased" ? 0 : 1, clickCount=1});
         await view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", options);
+    }
+
+    async Task ExpandScan()
+    {
+        await WaitFor("more controls", "el('moreScan').getClientRects().length && !el('moreScan').disabled && !el('scan').getClientRects().length");
+        await Js("el('moreScan').click()");
+        await WaitFor("quick scan available", "el('scan').getClientRects().length && !el('scan').disabled");
     }
 
     static async Task WaitForPrompt(Func<bool> ready)
@@ -147,6 +154,7 @@ internal sealed partial class LiteWindow
         await SelectFile("单局 & 4K.mp4");
         await WaitFor("resume", "v()?.currentTime>=3.94 && el('away').textContent==='1' && !v().seeking");
         Console.WriteLine("PASS restore original, mismatch retained");
+        await ExpandScan();
         await Js("el('scan').click()");
         await WaitFor("motion", "!el('clips').hidden");
         await Js("el('rows').querySelector('button').click()");
@@ -273,8 +281,37 @@ internal sealed partial class LiteWindow
         await WaitForPrompt(() => File.Exists("saved9.json"));
         await WaitFor("saved full", "!el('confirmSave').hidden");
         await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("court.mp4");
+        await WaitFor("mixed courts", "v()?.videoWidth===384 && !v().seeking && v().readyState>=2 && !el('fullScan').disabled");
+        await ExpandScan();
+        await Js("el('selectCourt').click()");
+        await WaitFor("court controls locked", "!el('boardCanvas').hidden && el('A').disabled && el('applyCourt').disabled");
+        await Js("el('cancelCourt').click()");
+        await WaitFor("court cancel", "el('boardCanvas').hidden && el('clearCourt').hidden && !el('selectCourt').disabled && !rallyDirty()");
+        await Js("el('selectCourt').click();el('boardCanvas').scrollIntoView({block:'center'})");
+        await WaitFor("court draw", "!el('boardCanvas').hidden && el('boardCanvas').getClientRects().length");
+        await DragBoardCorner("mousePressed", 96, 54);
+        await DragBoardCorner("mouseMoved", 288, 162);
+        await DragBoardCorner("mouseReleased", 288, 162);
+        await WaitFor("court selection", "!el('applyCourt').disabled");
+        await Js("el('applyCourt').click()");
+        await WaitFor("court applied", "el('boardCanvas').hidden && !el('clearCourt').hidden && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("selected court first", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
+          && !el('pending').disabled && !v().seeking && v().currentTime>=1 && v().currentTime<5");
+        await Js("el('pending').click()");
+        await WaitFor("selected court second", @"el('reviewTitle').textContent.includes('2 / 2')
+          && !el('pending').disabled && !v().seeking && v().currentTime>=8 && v().currentTime<12");
+        await Js("el('pending').click()");
+        await WaitFor("court review done", @"el('reviewBox').hidden && !el('clearCourt').hidden && !el('clearCourt').disabled
+          && el('count').textContent==='已记 0 球' && el('fullResult').textContent.includes('跳过 2') && !rallyDirty()");
+        await Js("el('clearCourt').click()");
+        await WaitFor("court cleared", "el('clearCourt').hidden && !el('moreScan').hidden && !rallyDirty()");
+        Console.WriteLine("PASS court cancel, isolate two rallies, skip both and clear");
+        await Js("el('reset').click()");
         await SelectFile("seam.mp4");
-        await WaitFor("seam video", "v()?.videoWidth===96 && !el('scan').disabled");
+        await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
+        await ExpandScan();
         await Js("el('scan').click()");
         await WaitFor("first scan", "el('scanNext') && document.querySelector('#clips .clip')");
         await Js("el('scanNext').click()");
