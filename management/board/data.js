@@ -1,7 +1,7 @@
 RallyBoard.load({
   "version": 1,
-  "focus": "M4.05",
-  "next": "M4.12",
+  "focus": "M4.12",
+  "next": "M4.04",
   "stages": [
     {
       "id": "D",
@@ -1383,7 +1383,7 @@ RallyBoard.load({
     {
       "id": "M4.12",
       "group": "回合、计分与报告",
-      "state": "待开展",
+      "state": "进行中",
       "title": "识别场次、局及回合边界",
       "note": "按真实时间轴给出可核对的候选，分开比赛、训练和休息，低置信保留待核。",
       "ref": "TASK-111",
@@ -1464,11 +1464,29 @@ RallyBoard.load({
     {
       "id": "M4.05",
       "group": "回合、计分与报告",
-      "state": "进行中",
+      "state": "待开展",
       "title": "识别重放与重发",
       "note": "同一回合只计一次，重放不计，重发保留发球方。",
       "ref": "TEST-205",
       "url": "management/BACKLOG.md"
+    },
+    {
+      "id": "M4.25",
+      "group": "优先交付 · 简版",
+      "state": "已通过",
+      "title": "保留重发和原发球方",
+      "note": "仅在重发记录上选原发球方。可留待核，人工确认和备注能保存、改判与撤销。",
+      "ref": "REVIEW-278",
+      "url": "docs/08-评审记录/REVIEW-278-重发记分独立验收.md"
+    },
+    {
+      "id": "M4.26",
+      "group": "优先交付 · 简版",
+      "state": "已通过",
+      "title": "核分时记录重发",
+      "note": "手动、核分和改判均可重发。合成片中重发不加分，不打断连分，报告和重开一致。",
+      "ref": "REVIEW-278",
+      "url": "docs/08-评审记录/REVIEW-278-重发记分独立验收.md"
     },
     {
       "id": "M4.06",
@@ -1805,8 +1823,8 @@ RallyBoard.load({
     }
   ],
   "bugs": {
-    "total": 425,
-    "closed": 396,
+    "total": 428,
+    "closed": 399,
     "open": [
       101,
       257,
@@ -1839,5 +1857,5 @@ RallyBoard.load({
       396
     ]
   },
-  "published": "2026-12-31T05:02:21.044781+08:00"
+  "published": "2026-12-31T05:30:40.731701+08:00"
 });

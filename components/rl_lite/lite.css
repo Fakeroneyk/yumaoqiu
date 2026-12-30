@@ -95,6 +95,7 @@ summary{cursor:pointer;color:var(--teal);width:fit-content}
 .game .adjust{background:transparent;padding:6px 2px}
 .game.current{background:#e8f6ee}
 .game select{padding:5px 1px;font-size:13px;border-radius:7px}
+.game .service{flex:1 0 100%;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;color:var(--sub);font-size:13px}
 .game small{color:var(--sub)}
 .game b{white-space:nowrap}
 .report{margin-top:23px}

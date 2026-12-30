@@ -63,3 +63,38 @@ test('TEST-259 拒绝缺时刻、冲突、越界和无效历史，追加规则�
   assert.equal(ids(full)[0], 256)
   assert.throws(() => run(full, insert('A',256,257)), /256/)
 })
+
+test('TEST-277 重发保留原发球方，改判、补入与撤销只影响当前决定', async () => {
+  const letRow = {start:30,end:40,note:'场上干扰',server:'A'}
+  const base = record({}, add('A',{start:0,end:10}), add('let',letRow), add('let',{...letRow,start:40,end:50}),
+    add('replay',{start:50,end:60}), add('A',{start:60,end:70}))
+  assert.deepEqual(scores(base),[[1,0],[1,0],[1,0],[1,0],[2,0]])
+  const filled = run(base,insert('pending',10,20),edit(6,'B',{start:10,end:20}))
+  assert.deepEqual(ids(filled),[1,6,2,3,4,5])
+  assert.equal(project(filled).rows[2].server,'A')
+  const adjusted = run(filled,edit(2,'let',{...letRow,start:20,server:'B'}))
+  const replay = run(adjusted,edit(2,'replay',{start:20,end:40,note:letRow.note}))
+  assert.equal(Object.hasOwn(project(replay).rows[2],'server'),false)
+  assert.deepEqual(project(run(replay,undo)).rows,project(adjusted).rows)
+  assert.deepEqual(project(run(replay,undo,redo)).rows,project(replay).rows)
+  const restored = await unpack(await pack(adjusted))
+  assert.deepEqual(project(restored).points,[2,1])
+  assert.deepEqual(project(restored).rows.map(r=>r.server),[undefined,undefined,'B','A',undefined,undefined])
+  assert.match(text(restored),/回合 #2.*重发.*乙方发球.*场上干扰/)
+  const old = await legacyBook.pack(legacyBook.apply(legacyBook.create(config()),0,add('let')))
+  assert.equal(await pack(await unpack(old)),old)
+  assert.match(text(await unpack(old)),/原发球方待核/)
+  assert.equal(project(record({initial:[20,18]},add('A'),add('let'),add('replay'))).after,1)
+})
+
+test('TEST-277 原发球方限重发，已撤销的异常分支也须拒绝', async () => {
+  for (const server of [null,'','C',1,{},['A'],undefined]) {
+    assert.throws(()=>record({},add('let',{server})))
+  }
+  for (const choice of ['pending','training','replay','A','B']) {
+    assert.throws(()=>record({},add(choice,{server:'B'})))
+  }
+  const bad = structuredClone(record({},add('let',{server:'A'}),undo))
+  bad.ops[0].action.entry.server = 'other'
+  await assert.rejects(unpack(encode(bad)))
+})

@@ -348,7 +348,7 @@ internal sealed partial class LiteWindow
         await WaitFor("possible repeat", repeat + " && el('reviewTitle').textContent.includes('2 / 2')");
         await Js("el('originalClip').click()");
         await WaitFor("compare original", @"!v().seeking && v().readyState>=2 && v().currentTime<7
-          && el('A').disabled && el('B').disabled && !el('reviewAgain').disabled");
+          && el('A').disabled && el('B').disabled && el('let').disabled && !el('reviewAgain').disabled");
         await Js("el('reviewAgain').click()");
         await WaitFor("back to repeat", repeat);
         await Js("el('mark').click()");
@@ -373,6 +373,49 @@ internal sealed partial class LiteWindow
         await Js("el('confirmSave').click();el('reset').click()");
         await WaitFor("replay cleared", "!v() && !rallyDirty()");
         Console.WriteLine("PASS compare repeat, exclude, undo, rescan and confirm as new rally");
+        await SelectFile("saved11.json", "bookFile");
+        await WaitFor("restore both points", "el('home').textContent==='1' && el('away').textContent==='1'");
+        await SelectFile("replay.mp4");
+        await WaitFor("restore replay", "v()?.duration===16 && !v().seeking && !el('undo').disabled");
+        await Js("el('undo').click()");
+        const string firstPoint = @"el('count').textContent==='已记 1 球'
+          && el('home').textContent==='1' && el('away').textContent==='0'";
+        await WaitFor("retain first point", firstPoint + " && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("block let on repeat", repeat + " && el('let').disabled");
+        await Js("el('newRally').click()");
+        await WaitFor("allow let", @"!el('let').hidden && !el('let').disabled && !v().seeking && v().readyState>=2
+          && v().currentTime>=8 && v().currentTime<15");
+        await Js("el('let').click()");
+        const string letRow = firstPoint + @" && el('reviewBox').hidden
+          && Array.from(el('rows').querySelectorAll('.game select:not(.server)'), s=>s.value).join(',')==='let,A'
+          && el('rows').querySelectorAll('select.server').length===1
+          && el('rows').querySelector('.game').querySelector('select.server')?.offsetWidth>0";
+        const string unknownServer = letRow + @" && el('rows').querySelector('select.server').value===''
+          && el('rows').querySelector('select.server').selectedOptions[0].textContent.includes('待核')";
+        await WaitFor("let without inferred server", unknownServer);
+        await Js("el('undo').click()");
+        await WaitFor("undo let", firstPoint + @" && !el('redo').disabled && !el('rows').querySelector('select.server')
+          && el('rows').querySelectorAll('.game').length===1 && el('rows').querySelector('select').value==='A'");
+        await Js("el('redo').click()");
+        await WaitFor("redo let", unknownServer + " && !el('rows').inert && !el('rows').querySelector('select.server').disabled");
+        await Js(@"{const server=el('rows').querySelector('select.server');
+          server.value='A';server.dispatchEvent(new Event('change',{bubbles:true}))}");
+        const string homeServer = letRow + @" && el('rows').querySelector('select.server').value==='A'
+          && el('rows').querySelector('select.server').selectedOptions[0].textContent.includes('我方')";
+        await WaitFor("confirm server", homeServer);
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved12.json"));
+        await WaitFor("saved let", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("let cleared", "!v() && !rallyDirty() && !el('rows').querySelector('select.server')");
+        await SelectFile("saved12.json", "bookFile");
+        await WaitFor("restore let", homeServer);
+        await SelectFile("replay.mp4");
+        await WaitFor("reopen let", homeServer + " && v()?.duration===16 && !v().seeking && !el('reset').disabled && !rallyDirty()");
+        await Js("el('reset').click()");
+        await WaitFor("next match", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS let guard, unchanged score, undo, redo and restore confirmed server");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

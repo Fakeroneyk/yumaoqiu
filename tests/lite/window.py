@@ -21,6 +21,17 @@ DLLS = {
 }
 
 
+def source_hashes():
+    return {k: sha256((ROOT / k).read_bytes()).hexdigest() for k in [*SOURCES, *ASSETS.values()]}
+
+
+def verify_inputs(exe, inputs):
+    assert inputs == source_hashes(), "window inputs changed"
+    binary = exe.read_bytes()
+    for name in ASSETS.values():
+        assert binary.count((ROOT / name).read_bytes()) == 1, name
+
+
 def check():
     area = ROOT / ".local/257-windows"
     area.mkdir(exist_ok=True)
@@ -35,10 +46,12 @@ def check():
         if name.startswith("Microsoft"):
             refs.append(name)
     exe = run / "TestWindow.exe"
+    inputs = source_hashes()
     subprocess.run([CSC, "/nologo", "/warnaserror+", "/platform:x64", "/codepage:65001",
                     "/main:LiteWindowTests", "/out:" + str(exe), *("/r:" + s for s in refs),
                     *("/resource:" + str(ROOT / v) + "," + k for k, v in ASSETS.items()),
                     *(ROOT / p for p in SOURCES)], cwd=run, check=True)
+    verify_inputs(exe, inputs)
     ffmpeg = SDK / "core/media/ffmpeg.exe"
     assert sha256(ffmpeg.read_bytes()).hexdigest() == "0458a1c186b23ba7adc9bcfca30d9e681f1ea6d81bd9f7ea957dd7bc9b0e3a0c"
     for name, size, codec in (
@@ -73,8 +86,8 @@ def check():
     (run / "window.log").write_bytes(trial.stdout + trial.stderr)
     print(trial.stdout.decode("utf8", "replace")[-1200:])
     assert not trial.stderr and trial.returncode == 0 and before == snapshot()
+    verify_inputs(exe, inputs)
     print("PASS unchanged", len(before))
-    inputs = {k: sha256((ROOT / k).read_bytes()).hexdigest() for k in [*SOURCES, *ASSETS.values()]}
     print(sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
 
 

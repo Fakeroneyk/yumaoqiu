@@ -2,7 +2,8 @@
 ;(() => {
   const $ = id => document.getElementById(id)
   const book = globalThis.RallyBook
-  const types = {A: '我方得分', B: '对方得分', pending: '待确认', replay: '不计分'}
+  const types = {A: '我方得分', B: '对方得分', pending: '待确认', replay: '不计分', let: '重发'}
+  const servers = {'':'原发球方待核', A:'我方发球', B:'对方发球'}
   const config = {initial: [0, 0], target: 21, mode: 'unknown', game: null}
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
@@ -15,7 +16,7 @@
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
   const stamp = t => book.clock(t).split('.')[0].replace(/^0:/, '')
   const length = t => (t / 1000).toFixed(1) + ' 秒'
-  const active = v => v.rows.filter(x => x.choice !== 'replay')
+  const excluded = row => row.choice === 'replay' || row.choice === 'let'
 
   function element(tag, text) {
     const el = document.createElement(tag)
@@ -47,11 +48,12 @@
     for (const id of ['scan', 'scanHere', 'highlight', 'issue']) {
       $(id).disabled = locked || !media
     }
-    for (const id of ['mark', 'A', 'B', 'pending']) {
+    $('let').hidden = !media
+    for (const id of ['mark', 'A', 'B', 'pending', 'let']) {
       $(id).disabled = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
     }
     const suspect = needsComparison()
-    if (suspect) $('A').disabled = $('B').disabled = true
+    if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
     if (review?.comparing) $('mark').disabled = $('pending').disabled = true
     $('repeatHint').hidden = !suspect
     $('repeatHint').inert = pointGuard !== null || busy
@@ -85,7 +87,7 @@
     const streak = {A: 0, B: 0}
     let prev, n = 0, loss = null, longest = null
     for (const r of v.rows) {
-      if (r.choice === 'replay') continue
+      if (excluded(r)) continue
       if (r.choice === 'pending') { prev = null; continue }
       if (!longest || r.end - r.start > longest.end - longest.start) longest = r
       n = prev === r.choice ? n + 1 : 1
@@ -109,7 +111,41 @@
     } else if (v.pending) message = '还没有确认得分。请在逐球回看中选择得分方。'
     if (v.pending) message += ' 待确认的 ' + v.pending + ' 球暂不计分，连分分开计算。'
     if (v.terminal) message += v.after ? ' 已超过 21 分制的局末，请检查是否混入下一局。' : ' 按已记分数已到局末。'
+    const lets = v.rows.filter(r => r.choice === 'let')
+    if (lets.length) {
+      const unknown = lets.filter(r => !r.server).length
+      message += ' 重发 ' + lets.length + ' 次，比分不变，由原发球员继续发球。'
+      if (unknown) message += ' 其中 ' + unknown + ' 次原发球方待核。'
+    }
     return {metrics, message, focus: loss || longest}
+  }
+
+  // Row handlers capture one revision. Never apply a detached row to
+  // the current draft, even if its stable rally id still exists.
+  function currentControl(control) {
+    const rows = $('rows')
+    return rows.contains(control) && !rows.inert && !control.disabled
+  }
+
+  // Store an original side only when explicitly confirmed. The previous
+  // recorded point can precede missing or skipped rallies.
+  function serviceControl(row, pos) {
+    const label = element('label', '原发球员重发')
+    label.className = 'service'
+    const select = document.createElement('select')
+    select.className = 'server'
+    select.setAttribute('aria-label', '第 ' + pos + ' 条记录的原发球方')
+    for (const [side, text] of Object.entries(servers)) select.add(new Option(text, side))
+    select.value = row.server || ''
+    select.onchange = () => {
+      if (!currentControl(select) || select.value === (row.server || '')) return
+      const {start, end, choice, note} = row
+      const entry = {start, end, choice, note}
+      if (select.value) entry.server = select.value
+      if (!change({type:'edit', id:row.id, entry})) select.value = row.server || ''
+    }
+    label.append(select)
+    return label
   }
 
   function render() {
@@ -120,7 +156,7 @@
     $('filename').textContent = media ? media.name : draft ? '已打开进度' : '开始一局复盘'
     $('home').textContent = v.points[0]
     $('away').textContent = v.points[1]
-    $('count').textContent = '已记 ' + active(v).length + ' 球'
+    $('count').textContent = '已记 ' + v.rows.filter(r => !excluded(r)).length + ' 球'
     $('issue').textContent = v.pending ? v.pending + ' 球待确认' : ''
     const rows = $('rows')
     const top = rows.scrollTop
@@ -138,12 +174,13 @@
       const play = element('button', '▶ ' + stamp(row.start))
       play.disabled = !media
       play.title = '回看 ' + length(row.end - row.start)
-      play.onclick = () => replay(row)
+      play.onclick = () => { if (currentControl(play)) replay(row) }
       const edit = document.createElement('select')
       edit.setAttribute('aria-label', '第 ' + pos + ' 条记录的结果')
       for (const [code, label] of Object.entries(types)) edit.add(new Option(label, code))
       edit.value = row.choice
       edit.onchange = () => {
+        if (!currentControl(edit) || edit.value === row.choice) return
         const {start, end, note} = row
         if (!change({type: 'edit', id: row.id, entry: {choice: edit.value, start, end, note}})) {
           edit.value = row.choice
@@ -153,8 +190,9 @@
       adjust.className = 'adjust'
       adjust.setAttribute('aria-label', '调整第 ' + pos + ' 条记录的时间')
       adjust.disabled = !media
-      adjust.onclick = () => beginTiming(row, pos)
+      adjust.onclick = () => { if (currentControl(adjust)) beginTiming(row, pos) }
       line.append(element('small', '#' + pos), play, adjust, edit, element('b', row.score.join('∶')))
+      if (row.choice === 'let') line.append(serviceControl(row, pos))
       rows.append(line)
     })
     rows.scrollTop = top
@@ -182,8 +220,8 @@
     if (busy || !draft || timing || selecting || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
-      if (session?.full && book.project(next).after > project().after) {
-        throw new Error('这会把得分排到局末之后，请先核对是否属于同一局。')
+      if ((session?.full || action.entry?.choice === 'let') && book.project(next).after > project().after) {
+        throw new Error('这会把得分或重发排到局末之后，请先核对是否属于同一局。')
       }
       if (media && book.project(next).rows.at(-1)?.end > media.end) {
         throw new Error('这条记录超过当前画面范围，请核对原录像。')
@@ -234,6 +272,7 @@
     const type = entry.start < (project().rows.at(-1)?.end || 0) ? 'insert' : 'add'
     if (change({type, entry})) {
       if (entry.choice === 'pending') say('已记为待确认。回看后在逐球记录中选择得分方。')
+      else if (entry.choice === 'let') say('已记重发，比分不变。可在逐球回看里选原发球方。')
       else if (type === 'insert') say('已按时间补入，后面的比分和报告已更新。')
     }
   }
@@ -451,7 +490,9 @@
     const {id, start, end, choice, note} = copy
     media.player.pause()
     timing = null
-    if (!change({type:'edit', id, entry:{start, end, choice, note}})) timing = copy
+    const entry = {start, end, choice, note}
+    if (copy.server) entry.server = copy.server
+    if (!change({type:'edit', id, entry})) timing = copy
     else say('起止时间已更新，判定未改。可点「撤销」恢复。')
   }
   function replay(row) {
@@ -1036,7 +1077,7 @@
       ...report.metrics.map(m => m.join('　')), report.message, '', '逐球记录']
     for (const [i, r] of v.rows.entries()) {
       lines.push([i + 1, book.clock(r.start) + ' – ' + book.clock(r.end),
-        types[r.choice], r.score.join('∶'), r.note].join('　'))
+        r.choice === 'let' ? '重发 · ' + servers[r.server || ''] : types[r.choice], r.score.join('∶'), r.note].join('　'))
     }
     download('\uFEFF' + lines.join('\r\n'), '羽迹报告-' + draft.id.slice(0, 6) + '.txt', 'text/plain;charset=utf-8')
   }
@@ -1087,6 +1128,7 @@
     say(mark === null ? '已取消起点。' : '起点已记下。播放到这球结束，点得分方或待确认。')
   }
   for (const choice of ['A', 'B', 'pending']) $(choice).onclick = () => point(choice)
+  $('let').onclick = () => { if (!$('let').disabled) point('let') }
   for (const type of ['undo', 'redo']) $(type).onclick = () => change({type})
   window.addEventListener('beforeunload', e => {
     if (dirty()) { e.preventDefault(); e.returnValue = true }

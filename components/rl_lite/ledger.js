@@ -81,9 +81,16 @@
   }
 
   function entry(input) {
-    const row = record(input, ['choice', 'start', 'end', 'note'])
+    const keys = ['choice', 'start', 'end', 'note']
+    // One original serving side for the entire let. Omit it when unknown
+    // so earlier drafts retain their exact canonical encoding.
+    if (input && Object.hasOwn(input, 'server')) keys.push('server')
+    const row = record(input, keys)
     const {choice, start, end, note} = row
     check(typeof choice === 'string' && Object.hasOwn(choices, choice), '请选择回合决定。')
+    if (Object.hasOwn(row, 'server')) {
+      check(choice === 'let' && (row.server === 'A' || row.server === 'B'), '请核对重发的原发球方。')
+    }
     check((start === null && end === null) ||
       (natural(start, MAX_TIME) && natural(end, MAX_TIME) && start < end),
       '起止时刻须同时填写或留空，结束须晚于开始。')
@@ -325,8 +332,10 @@
     lines.push('重发由原发球员重发。重播和训练不计分。', '手录时刻仅供查找，未核验录像或整场成绩。', '')
     for (const [index, row] of v.rows.entries()) {
       const when = row.start === null ? '时刻未记' : clock(row.start) + ' – ' + clock(row.end)
+      const server = row.choice !== 'let' ? '' : '　' +
+        (row.server === 'A' ? '甲方发球员重发' : row.server === 'B' ? '乙方发球员重发' : '原发球方待核')
       lines.push('第 ' + (index + 1) + ' 条　回合 #' + row.id + '　' + when +
-        '　' + choices[row.choice] + '　甲∶乙 ' + pair(row.score) + (row.note ? '　备注 ' + row.note : ''))
+        '　' + choices[row.choice] + server + '　甲∶乙 ' + pair(row.score) + (row.note ? '　备注 ' + row.note : ''))
     }
     return lines.join('\r\n') + '\r\n'
   }
