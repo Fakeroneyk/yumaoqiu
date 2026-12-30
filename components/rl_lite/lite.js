@@ -6,7 +6,7 @@
   const config = {initial: [0, 0], target: 21, mode: 'unknown', game: null}
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
-  let timing = null
+  let timing = null, searchingAll = false
   let review = null, pointGuard = null
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
@@ -25,7 +25,10 @@
     $('status').classList.toggle('error', error)
   }
   function progress(v = project()) {
-    const locked = busy || !!timing || !!review
+    const locked = busy || !!timing || !!review || searchingAll
+    $('fullScan').hidden = !media || !!timing || !!review
+    $('fullScan').disabled = busy || !media || (!!scanning && !searchingAll) || mark !== null
+    $('scan').hidden = searchingAll
     const framing = !$('boardCanvas').hidden
     if (media) media.player.inert = framing
     for (const id of ['back', 'forward', 'rate', 'reviewAgain']) $(id).disabled = busy || !media || framing
@@ -33,7 +36,7 @@
       $(id).disabled = locked || !media
     }
     for (const id of ['mark', 'A', 'B', 'pending']) {
-      $(id).disabled = !media || busy || !!timing || framing || pointGuard !== null
+      $(id).disabled = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
     }
     $('reviewBox').hidden = !review
     $('issue').hidden = !v.pending || !!review
@@ -51,7 +54,8 @@
     $('state').textContent = busy ? '正在处理…' : dirty() ? '进度未保存' : draft ? '本机复盘' : '仅在本机处理'
     $('state').classList.toggle('dirty', dirty())
     $('mark').textContent = review ? '不计分' : mark === null ? '标记起点' : '取消起点'
-    $('spanTime').textContent = review ? '跳过的球留待下次核对'
+    $('spanTime').textContent = review?.full ? '跳过不记分，退出后可重新查找'
+      : review ? '跳过的球留待下次核对'
       : mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
     $('rows').inert = $('clips').inert = locked
   }
@@ -157,10 +161,14 @@
     if (busy || !draft || timing || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
+      if (session?.full && book.project(next).after > project().after) {
+        throw new Error('这会把得分排到局末之后，请先核对是否属于同一局。')
+      }
       if (media && book.project(next).rows.at(-1)?.end > media.end) {
         throw new Error('这条记录超过当前画面范围，请核对原录像。')
       }
       draft = next
+      setResult('')
       requested = null
       mark = until = null
       render()
@@ -237,11 +245,21 @@
     if (!review) return
     RallyScore.reset()
     media.player.pause()
-    const confirmed = review.confirmed
+    const session = review
+    const confirmed = session.confirmed
     review = until = null
     guardButtons()
     const v = project()
     render()
+    if (session.full) {
+      const remaining = session.queue.length - session.index
+      const summary = '已查到片尾 · 已核对 ' + confirmed + ' 条 · 跳过 ' +
+        (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '')
+      setResult(summary + '。仅统计手动确认的得分，查找可能有遗漏。')
+      if (!remaining) $('fullResult').scrollIntoView({block:'nearest'})
+      say(summary + '。可保存进度或导出报告。')
+      return
+    }
     say('已核对 ' + confirmed + ' 球。' + (v.pending ? '仍有 ' + v.pending + ' 球待确认，比分暂记。' : '已回到普通记分。'))
   }
 
@@ -251,12 +269,26 @@
     guardButtons()
     progress()
     $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
-    $('reviewAgain').textContent = '▶ 第 ' + row.number + ' 条　' + stamp(row.start) + ' – ' + stamp(row.end)
+    const entries = project().rows.slice()
+    const pos = entries.findIndex(r => r.id === row.id)
+    const label = pos < 0 ? '候选' : '第 ' + (pos + 1) + ' 条'
+    $('reviewAgain').textContent = '▶ ' + label + '　' + stamp(row.start) + ' – ' + stamp(row.end)
     $('rows').querySelector('.current')?.classList.remove('current')
-    locate(row.id)
-    say('看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
+    if (pos >= 0) locate(row.id)
+    const long = row.end - row.start > 30000
+    say(long ? '这段可能含多球。只确认一球，多球请跳过，稍后手动标记。'
+      : '看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
     replay(row)
-    RallyScore.show(media, row.id, project().rows, progress, time => {
+    // Include unrecorded neighbours only in the in-memory scoreboard view.
+    // Skipped evidence must prevent a misleading suggestion on the next rally.
+    if (review.full) {
+      const next = review.queue[review.index + 1]
+      if (!row.id) entries.push({...row, id:-1, choice:'pending'})
+      if (next && !next.id) entries.push({...next, id:-2, choice:'pending'})
+      if (review.skipped) entries.push({...review.skipped, id:-3, choice:'pending'})
+      entries.sort((a,b) => a.start - b.start)
+    }
+    RallyScore.show(media, row.id || -1, entries, progress, time => {
       until = null
       media.player.pause()
       media.player.currentTime = time / 1000
@@ -275,17 +307,22 @@
         return say('已离开这球的画面，请点核分下的时间重新回看。', true)
       }
       media.player.pause()
-      // Only the current pending entry may be revised. Never append a point.
-      if (!change({type:'edit', id, entry:{start, end, choice, note}}, session)) return
+      if (id) {
+        if (!change({type:'edit', id, entry:{start, end, choice, note}}, session)) return
+      } else {
+        if (!session.full || !validRange(row)) return
+        const type = start < (project().rows.at(-1)?.end || 0) ? 'insert' : 'add'
+        if (!change({type, entry:{start, end, choice, note:'运动片段'}}, session)) return
+      }
       session.confirmed++
-    }
+    } else if (!row.id) session.skipped = row
     session.index++
     reviewNext()
   }
 
   $('issue').onclick = () => {
     if (busy || timing || review || !media) return
-    const queue = project().rows.map((r, i) => ({...r, number:i + 1})).filter(r => r.choice === 'pending')
+    const queue = project().rows.filter(r => r.choice === 'pending')
     if (!queue.length) return
     if (scanning) stopScan()
     mark = null
@@ -346,13 +383,66 @@
       if (media?.player === player && until === row.end) say('已定位，请按播放键。')
     })
   }
+  function setResult(message) {
+    $('fullResult').textContent = message
+    $('fullResult').hidden = !message
+  }
+
   function stopScan() {
     scanning?.abort()
     scanning = null
+    searchingAll = false
+    $('fullScan').textContent = '整段找球并核分'
     $('scan').textContent = '自动找片段'
     $('clips').replaceChildren()
     $('clips').hidden = true
   }
+  $('fullScan').onclick = async () => {
+    if (!media || busy || review || timing || mark !== null) return
+    if (searchingAll) {
+      setResult($('fullResult').textContent.replace('正在查找', '已取消'))
+      stopScan()
+      progress()
+      say('查找已取消，手录不变。')
+      return
+    }
+    if (scanning) return
+    stopScan()
+    const job = new AbortController()
+    const item = media
+    scanning = job
+    searchingAll = true
+    until = null
+    item.player.pause()
+    progress()
+    say('正在查找整段录像，找到的片段需逐球确认。请一次只复盘一局。')
+    const onProgress = fraction => {
+      if (scanning !== job) return
+      $('fullScan').textContent = '取消查找 ' + Math.floor(fraction * 100) + '%'
+      setResult('正在查找，尚未检查 ' + stamp(Math.round(fraction * item.end)) + ' – ' + stamp(item.end) + '。')
+    }
+    try {
+      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress})
+      if (scanning !== job || media !== item) return
+      const queue = RallyMotion.reviewQueue(found, project().rows)
+      if (!queue.length) {
+        setResult('已查到片尾，没有新的待核片段。可继续手动标记。')
+        say($('fullResult').textContent)
+        return
+      }
+      setResult('')
+      review = {queue, index:0, confirmed:0, full:true}
+      reviewNext()
+    } catch {
+      if (scanning === job) {
+        setResult('查找中断，未检查完录像。已记结果保留。')
+        say($('fullResult').textContent, true)
+      }
+    } finally {
+      if (scanning === job) { stopScan(); progress() }
+    }
+  }
+
   async function scan(startMs = 0, previousWindow = null) {
     if (busy || timing || review || !media) return
     if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
@@ -452,6 +542,7 @@
 
   function detach() {
     stopScan()
+    setResult('')
     RallyScore.reset()
     const old = media
     media = mark = until = timing = review = null
@@ -662,7 +753,7 @@
     if (media && tail) media.player.currentTime = tail.end / 1000
     say(!media ? '进度已恢复。请再选原录像，进度中没有视频。'
       : tail ? '已定位到最后一条记录。录像抽样匹配，请核对画面。'
-      : '按播放开始，看到一球结束就点得分方。也可以先自动找片段。')
+      : '点「整段找球并核分」依次看球，也可以直接播放，看到一球结束就点得分方。')
   }
   function leave() {
     return !dirty() || confirm('当前记录尚未保存。放弃这些改动吗？')
@@ -692,12 +783,14 @@
     media?.player.pause()
     mark = until = null
     requested = null
+    setResult('')
     saved = draft = loaded
     resume()
   }
 
   async function open(file, isBook) {
     if (!file || busy) return
+    if (searchingAll) return say('请先取消整段查找。', true)
     if (review) return say('请先退出核分。', true)
     if (timing) return say('请先应用或取消本次时间调整。', true)
     busy = true
@@ -749,6 +842,7 @@
     const v = project()
     const report = analyze(v)
     const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方',
+      ...($('fullResult').hidden ? [] : [$('fullResult').textContent]),
       ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),
       '本局手动记录，待确认不计分。快捷回看最多取前 8 秒，并非完整回合时长。',
       ...report.metrics.map(m => m.join('　')), report.message, '', '逐球记录']

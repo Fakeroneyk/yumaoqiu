@@ -32,7 +32,7 @@
     return hits / a.light.length
   }
 
-  function segments(samples, startMs, limit) {
+  function segments(samples, startMs, limit, all) {
     const spans = []
     let run = null, floor = startMs
     function finish(ceiling) {
@@ -60,8 +60,9 @@
       run.hits++
     }
     finish(limit)
-    return spans.sort((a,b) => b.peak - a.peak)
-      .slice(0,12).sort((a,b) => a.start - b.start).map(({start,end}) => ({start,end}))
+    const ordered = all ? spans : spans.sort((a,b) => b.peak - a.peak)
+      .slice(0,12).sort((a,b) => a.start - b.start)
+    return ordered.map(({start,end}) => ({start,end}))
   }
 
   // Reserve the first and last three seconds within the same 240-frame budget.
@@ -87,7 +88,7 @@
     return changes.length === 3 && changes.every(s => s.link)
   }
 
-  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow} = {}) {
+  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow} = {}, all = false) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
     if (!Number.isSafeInteger(startMs) || startMs < 0 ||
         (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
@@ -153,7 +154,7 @@
       }
       onProgress(1)
       if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
-      const rows = segments(samples, startMs, limit)
+      const rows = segments(samples, startMs, limit, all)
       const last = rows.at(-1)
       // Keep only the unjoined local candidate and a single edge feature. No
       // reference to older windows, the player, the source file, or its canvas.
@@ -165,7 +166,7 @@
         ? previousWindow : null
       const joined = !!(edge?.moving && rows[0]?.start === startMs &&
         active(samples.slice(0,3)) && canLink(edge.frame, first))
-      return {rows, tail, preceding:edge?.row, joined}
+      return {rows, tail, preceding:edge?.row, joined, limit}
     } finally {
       video.removeAttribute('src')
       video.load()
@@ -176,5 +177,42 @@
     return (await scanWindow(url, options)).rows
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow})
+  async function scanAll(url, {endMs, signal, onProgress = () => {}} = {}) {
+    if (!Number.isSafeInteger(endMs) || endMs < 1 || endMs >= 360000000) {
+      throw new Error('录像时长无效。')
+    }
+    const found = []
+    let previousWindow = null
+    // Use every detected interval, including lower peaks omitted by quick search.
+    for (let startMs = 0; startMs < endMs; startMs += 120000) {
+      const stop = Math.min(startMs + 120000, endMs)
+      const page = await scanWindow(url, {
+        signal, startMs, endMs:stop, previousWindow,
+        onProgress:fraction => onProgress((startMs + fraction * (stop - startMs)) / endMs)
+      }, true)
+      if (page.limit !== stop) throw new Error('录像未读到指定终点。')
+      if (page.joined) {
+        const left = found.pop()
+        found.push({start:left.start, end:page.rows[0].end})
+      }
+      found.push(...page.rows.slice(page.joined ? 1 : 0))
+      previousWindow = page.tail
+    }
+    if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
+    return found
+  }
+
+  // Both lists are time ordered. A partial overlap invalidates the entire
+  // suggestion, including any portion continued from the previous window.
+  function reviewQueue(found, rows) {
+    const queue = rows.filter(r => r.choice === 'pending')
+    let i = 0
+    for (const part of found) {
+      while (i < rows.length && rows[i].end <= part.start) i++
+      if (i === rows.length || rows[i].start >= part.end) queue.push(part)
+    }
+    return queue.sort((a,b) => a.start - b.start)
+  }
+
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue})
 })()

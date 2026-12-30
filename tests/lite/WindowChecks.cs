@@ -246,6 +246,33 @@ internal sealed partial class LiteWindow
         await WaitForPrompt(() => File.Exists("saved7.json"));
         await WaitFor("saved score", "!el('confirmSave').hidden");
         await Js("el('confirmSave').click();el('reset').click()");
+        await SelectFile("full.mp4");
+        await WaitFor("full video", "v()?.duration===18 && !el('fullScan').hidden && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("full first", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 3')
+          && !rallyDirty() && el('count').textContent==='已记 0 球' && !el('A').disabled
+          && !v().seeking && v().readyState>=2 && v().currentTime>=1 && v().currentTime<5");
+        await Js("el('A').click()");
+        await WaitFor("full second", @"el('reviewTitle').textContent.includes('2 / 3') && !el('pending').disabled
+          && el('home').textContent==='1' && !v().seeking && v().readyState>=2 && v().currentTime>=7 && v().currentTime<11");
+        await Js("el('pending').click()");
+        await WaitFor("full third", @"el('reviewTitle').textContent.includes('3 / 3') && !el('B').disabled
+          && el('count').textContent==='已记 1 球' && !v().seeking && v().readyState>=2 && v().currentTime>=13 && v().currentTime<17");
+        await Js("el('B').click()");
+        await WaitFor("full result", @"el('reviewBox').hidden && el('count').textContent==='已记 2 球'
+          && el('home').textContent==='1' && el('away').textContent==='1' && el('fullResult').textContent.includes('跳过 1')");
+        await Js("el('export').click()");
+        await WaitForPrompt(() => File.Exists("saved8.txt"));
+        string[] report = File.ReadAllLines("saved8.txt");
+        int first = Array.IndexOf(report, "逐球记录") + 1;
+        if (first == 0 || report.Length != first + 2 || !report[first].Contains("我方得分") ||
+            !report[first + 1].Contains("对方得分") || !Array.Exists(report, line => line.Contains("跳过 1")) ||
+            !Array.Exists(report, line => line.Contains("我方 1 ∶ 1 对方"))) throw new InvalidDataException();
+        Console.WriteLine("PASS full scan, skip middle, two points and report");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved9.json"));
+        await WaitFor("saved full", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('scan').disabled");
         await Js("el('scan').click()");
