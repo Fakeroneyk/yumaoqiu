@@ -19,7 +19,15 @@ def _invalid_number(_text):
     raise ValueError("not integral")
 
 
-def decode(data):
+def _canonical_integer(text):
+    # JSON already rejects leading zeroes and plus signs. Do not lose -0
+    # before a grammar which requires canonical integers can reject it.
+    if text == "-0":
+        raise ValueError("negative zero")
+    return int(text)
+
+
+def decode(data, *, canonical_integers=False):
     text = data.decode("utf-8", errors="strict")
     # Do not depend on Python's recursion limit for wire or disk input.
     depth = 0
@@ -41,7 +49,7 @@ def decode(data):
                 if depth < 0:
                     raise ValueError("closing delimiter")
     obj = json.loads(text, object_pairs_hook=_object, parse_float=_invalid_number,
-                     parse_constant=_invalid_number)
+                     parse_constant=_invalid_number, parse_int=_canonical_integer if canonical_integers else int)
     if not isinstance(obj, dict):
         raise ValueError("expected object")
     return obj
