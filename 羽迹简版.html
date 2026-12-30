@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; media-src blob:; img-src data:; base-uri 'none'; connect-src 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>羽迹 · 单局复盘</title>
+  <link rel="stylesheet" href="components/rl_lite/lite.css">
+  <script defer src="components/rl_scorebook/ledger.js"></script>
+  <script defer src="components/rl_lite/motion.js"></script>
+  <script defer src="components/rl_lite/lite.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#006c58"/><path d="M11 25 12 9l7 1-5 16zm5 1 6-16 6 3-10 15zm4 2 11-13 2 6-12 10z" fill="#ccfd91"/><path d="M10 26a5.2 5.2 0 0 0 9 5z" fill="white"/></svg>羽迹 <span>单局复盘</span></h1>
+    <nav aria-label="管理本局">
+      <button id="reset" hidden>新一局</button>
+      <button id="restore">打开进度</button>
+      <button id="save" class="green" disabled>保存进度</button>
+    </nav>
+  </div>
+</header>
+<input type="file" id="videoFile" hidden accept="video/*,.mkv,.mov,.mp4,.webm">
+<input type="file" id="bookFile" hidden accept=".json,application/json">
+<main>
+  <div class="line">
+    <h2 id="filename">开始一局复盘</h2>
+    <span id="state">仅在本机处理</span>
+    <button id="confirmSave" hidden>已确认 JSON 下载成功</button>
+  </div>
+  <div class="workspace">
+    <section aria-label="视频回看" id="stage">
+      <div id="screen">
+        <div id="empty">
+          <svg viewBox="0 0 660 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <g stroke="currentColor" fill="none" stroke-width="1.8">
+              <path d="M-58 302 133 34H527L718 302ZM-6 302 160 34M666 302 500 34M22 190H638M78 111H582M118 55H542M-30 267H690M330 34V111M330 190V302"/>
+              <path d="M36 147H624M36 147V115H624V147" stroke-width="4"/>
+            </g>
+          </svg>
+          <div>
+            <h2 id="prompt">拖入一段比赛录像</h2>
+            <p>边看边记，比分和复盘报告会自动更新</p>
+            <button id="pick">选择录像</button>
+          </div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="scan" disabled>自动找片段</button>
+        <button id="back" disabled>退 5 秒</button>
+        <button id="forward" disabled>进 5 秒</button>
+        <select id="rate" aria-label="播放速度" disabled>
+          <option value=".5">0.5 倍</option><option value="1" selected>正常速度</option>
+          <option value="1.5">1.5 倍</option><option value="2">2 倍</option>
+        </select>
+      </div>
+      <div id="clips" hidden></div>
+      <p class="tip" id="status" role="status">播放到一球结束，点得分方。想记完整时长，可先点「标记起点」。</p>
+      <details id="help"><summary>录像打不开，或想继续上次的复盘</summary>
+        <p>建议使用最新版 Edge 播放本机 MP4 或 WebM。遇到 HEVC 等不支持的编码，可在项目根目录双击「转换不兼容录像.cmd」，将生成的 MP4 拖到这里。</p>
+        <p>离开前点「保存进度」，确认 JSON 文件已下载。下次打开进度，再选同一份录像。进度不含视频，换电脑时要同时带上录像。</p>
+      </details>
+    </section>
+    <aside class="panel">
+      <div class="line"><h2>本局比分</h2><span id="count">已记 0 球</span></div>
+      <div class="score" aria-live="polite">
+        <div>我方<strong id="home">0</strong></div><i>∶</i><div>对方<strong id="away">0</strong></div>
+      </div>
+      <div class="pair">
+        <button class="green" id="A" disabled>我方得分</button>
+        <button class="blue" id="B" disabled>对方得分</button>
+      </div>
+      <div class="pair">
+        <button id="mark" disabled>标记起点</button>
+        <button id="pending" disabled>待确认</button>
+      </div>
+      <div class="history"><span id="spanTime">默认回看最近 8 秒</span>
+        <button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button>
+      </div>
+      <div class="line section"><h2>逐球回看</h2><span id="issue"></span></div>
+      <div id="rows"></div>
+    </aside>
+  </div>
+  <section class="panel report">
+    <div class="line"><h2>本局报告</h2><button id="export" disabled>导出报告</button></div>
+    <div id="metrics"></div>
+    <p id="insight">记下第一球后，这里会显示得分走势和建议回看的片段。</p>
+    <button id="highlight" hidden>回看关键球</button>
+  </section>
+  <footer>羽迹 RallyLens　·　仅按本局手动确认的结果统计　·　录像不会上传</footer>
+</main>
+</body>
+</html>

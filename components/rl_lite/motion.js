@@ -1,0 +1,116 @@
+// Local visual change suggestions only. Never infer a score or a rally boundary.
+;(() => {
+  'use strict'
+
+  function frame(ctx, video) {
+    ctx.drawImage(video, 0, 0, 96, 54)
+    const rgba = ctx.getImageData(0, 0, 96, 54).data
+    const light = new Float32Array(96 * 54)
+    let sum = 0, squares = 0
+    for (let i = 0; i < light.length; i++) {
+      const p = i * 4
+      const y = (rgba[p] + 2 * rgba[p + 1] + rgba[p + 2]) / 4
+      light[i] = y
+      sum += y
+      squares += y * y
+    }
+    const mean = sum / light.length
+    return {light, mean, contrast:Math.sqrt(Math.max(0, squares / light.length - mean * mean))}
+  }
+
+  function change(a, b) {
+    // Discount changes in overall brightness and contrast, without amplifying noise.
+    const scale = Math.max(8, a.contrast, b.contrast)
+    let hits = 0
+    for (let i = 0; i < a.light.length; i++) {
+      const x = (a.light[i] - a.mean) * b.contrast
+      const y = (b.light[i] - b.mean) * a.contrast
+      if (Math.abs(x - y) > 18 * scale ||
+          (Math.min(a.contrast, b.contrast) < 8 &&
+           Math.abs(a.light[i] - a.mean - b.light[i] + b.mean) > 24)) hits++
+    }
+    return hits / a.light.length
+  }
+
+  function segments(samples, limit) {
+    const spans = []
+    for (const {time, previous, amount} of samples) {
+      if (amount < 0.006) continue
+      const last = spans.at(-1)
+      const start = Math.max(0, previous - 400)
+      const end = Math.min(limit, time + 600)
+      if (last && start <= last.end && last.end - last.start < 10000) {
+        last.end = end
+        last.peak = Math.max(last.peak, amount)
+      } else {
+        spans.push({start:Math.max(last?.end || 0, start), end, peak:amount})
+      }
+    }
+    return spans.filter(s => s.start < s.end).sort((a,b) => b.peak - a.peak)
+      .slice(0,12).sort((a,b) => a.start - b.start).map(({start,end}) => ({start,end}))
+  }
+
+  async function scan(url, {signal, onProgress = () => {}} = {}) {
+    if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
+    const video = document.createElement('video')
+    video.muted = true
+    video.preload = 'auto'
+    const canvas = document.createElement('canvas')
+    canvas.width = 96
+    canvas.height = 54
+    const ctx = canvas.getContext('2d', {willReadFrequently:true})
+    if (!ctx) throw new Error('浏览器无法读取画面。')
+    const deadline = performance.now() + 90000
+    function wait(event, start) {
+      return new Promise((resolve, reject) => {
+        const stop = error => {
+          clearTimeout(timer)
+          video.removeEventListener(event, ready)
+          video.removeEventListener('error', fail)
+          signal?.removeEventListener('abort', abort)
+          if (error) reject(error)
+          else resolve()
+        }
+        const ready = () => stop()
+        const fail = () => stop(new Error('无法读取画面，可继续手动标记。'))
+        const abort = () => stop(new DOMException('已停止查找', 'AbortError'))
+        const timer = setTimeout(fail, Math.min(8000, deadline - performance.now()))
+        if (signal?.aborted) return abort()
+        video.addEventListener(event, ready)
+        video.addEventListener('error', fail)
+        signal?.addEventListener('abort', abort)
+        try { start() } catch { fail() }
+      })
+    }
+
+    try {
+      onProgress(0)
+      await wait('loadeddata', () => { video.src = url })
+      const limit = Math.floor(Math.min(video.duration * 1000, 600000))
+      if (!Number.isFinite(video.duration) || limit < 1 || !video.videoWidth) {
+        throw new Error('无法读取视频时长或画面。')
+      }
+      const count = Math.min(240, Math.max(1, Math.ceil(limit / 500)))
+      const samples = []
+      let prior = frame(ctx, video), previous = 0
+      for (let i = 1; i < count; i++) {
+        if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
+        const time = Math.floor(i * limit / count)
+        await wait('seeked', () => { video.currentTime = time / 1000 })
+        const next = frame(ctx, video)
+        samples.push({time, previous, amount:change(prior, next)})
+        prior = next
+        previous = time
+        onProgress(i / count)
+      }
+      onProgress(1)
+      if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
+      return segments(samples, limit)
+    } finally {
+      video.removeAttribute('src')
+      video.load()
+    }
+  }
+
+  globalThis.RallyMotion = Object.freeze({scan})
+})()
