@@ -369,5 +369,5 @@
     return lines.join('\r\n') + '\r\n'
   }
 
-  globalThis.RallyBook = Object.freeze({create, apply, project, pack, unpack, text, clock})
+  globalThis.RallyBook = Object.freeze({create, apply, project, pack, unpack, text, clock, maxOps:MAX_OPS})
 })()

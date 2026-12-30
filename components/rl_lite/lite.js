@@ -54,8 +54,10 @@
     for (const id of ['mark', 'A', 'B', 'pending', 'let']) $(id).disabled = blocked
     const suspect = needsComparison()
     if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
-    const split = $('splitRally')
-    if (split) split.disabled = !review || suspect || review.comparing || blocked
+    for (const id of ['splitRally','joinRally']) {
+      const button = $(id)
+      if (button) button.disabled = !review || suspect || review.comparing || blocked
+    }
     if (review?.comparing) $('mark').disabled = $('pending').disabled = true
     $('repeatHint').hidden = !suspect
     $('repeatHint').inert = pointGuard !== null || busy
@@ -119,7 +121,14 @@
       message += ' 重发 ' + lets.length + ' 次，比分不变，由原发球员继续发球。'
       if (unknown) message += ' 其中 ' + unknown + ' 次原发球方待核。'
     }
-    return {metrics, message, focus: loss || longest}
+    // Session counters cover only the last pass. This total always follows
+    // the saved rows, including earlier decisions and unscored records.
+    const counts = ['本局共 ' + v.rows.length + ' 条记录', '计分 ' + (a+b) + ' 条']
+    const ignored = v.rows.filter(r => r.choice === 'replay').length
+    if (lets.length) counts.push('重发 ' + lets.length + ' 条')
+    if (ignored) counts.push('不计分 ' + ignored + ' 条')
+    if (v.pending) counts.push('待确认 ' + v.pending + ' 条')
+    return {metrics, message, total:counts.join('，') + '。', focus: loss || longest}
   }
 
   // Row handlers capture one revision. Never apply a detached row to
@@ -204,7 +213,7 @@
       item.append(element('b', value))
       return item
     }))
-    $('insight').textContent = report.message
+    $('insight').textContent = (v.rows.length ? report.total : '') + report.message
     $('highlight').hidden = !report.focus || !media
     $('highlight').onclick = () => replay(report.focus)
     showWalks(v)
@@ -312,12 +321,13 @@
     review = until = null
     $('repeatHint').replaceChildren()
     $('splitRally')?.remove()
+    $('joinRally')?.remove()
     guardButtons()
     const v = project()
     render()
     if (session.full) {
       const remaining = session.queue.length - session.index
-      const summary = (area ? '仅找框内 · ' : '') + '已查到片尾 · 已核对 ' + confirmed + ' 条 · 跳过 ' +
+      const summary = (area ? '仅找框内 · ' : '') + '已查到片尾 · 本次已核对 ' + confirmed + ' 条 · 跳过 ' +
         (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '') +
         (walks.length ? ' · 另有疑似走动 ' + walks.length + ' 段待查看' : '')
       setResult(summary + '。仅统计手动确认的得分，查找可能有遗漏。')
@@ -401,12 +411,50 @@
     $('playTools').prepend(button)
   }
 
+  // The two suggestions are transient. Save only the user's combined
+  // interval, as one ordinary pending entry that can be undone in one step.
+  function offerJoin(row) {
+    const session = review
+    const next = session.queue[session.index+1]
+    if (!session.full || !RallyMotion.canJoin(row,next)) return
+    const button = element('button', '与下一段合为一球')
+    button.id = 'joinRally'
+    button.title = '连看至 ' + boundary(next.end) + '，确认前不计分'
+    button.disabled = true
+    button.onclick = () => {
+      if (review !== session || session.queue[session.index] !== row ||
+          session.queue[session.index+1] !== next || $('joinRally') !== button ||
+          button.disabled || pointGuard !== null || session.comparing || needsComparison() ||
+          !$('boardCanvas').hidden || !frameReady()) return
+      const start = row.start, end = next.end
+      if (now() < start-1 || now() > row.end) {
+        return say('请先回到当前片段，再合并下一段。', true)
+      }
+      const v = project()
+      if (v.terminal && v.rows.find(r => r.id === v.terminal).end <= start) {
+        return say('已到局末，请核对是否属于同一局。', true)
+      }
+      if (draft.ops.length+2 > book.maxOps) return say('剩余修订次数不足以合并后核分，本次未修改。', true)
+      const entry = {start, end, choice:'pending', note:'手动合并'}
+      if (!validRange(entry)) return
+      media.player.pause()
+      const type = start < (v.rows.at(-1)?.end || 0) ? 'insert' : 'add'
+      if (!change({type,entry},session)) return
+      const merged = project().rows.find(r => r.id === draft.ops.length)
+      session.queue.splice(session.index,2,merged)
+      reviewNext()
+      say('已合为一球。看完再确认得分，合错了可退出核分后撤销。')
+    }
+    $('playTools').append(button)
+  }
+
   function reviewNext() {
     if (review.index === review.queue.length) return endReview()
     const row = review.queue[review.index]
     review.comparing = false
     $('repeatHint').replaceChildren()
     $('splitRally')?.remove()
+    $('joinRally')?.remove()
     guardButtons()
     progress()
     $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
@@ -422,6 +470,7 @@
     replay(row)
     if (needsComparison()) return offerComparison(row)
     offerSplit(row)
+    offerJoin(row)
     // Include unrecorded neighbours only in the in-memory scoreboard view.
     // Skipped evidence must prevent a misleading suggestion on the next rally.
     if (review.full) {
@@ -1106,7 +1155,7 @@
   $('export').onclick = () => {
     const v = project()
     const report = analyze(v)
-    const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方',
+    const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方', report.total,
       ...($('fullResult').hidden ? [] : [$('fullResult').textContent]),
       ...unreviewedWalks(v.rows).map(g=>'疑似走动，未核对　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),

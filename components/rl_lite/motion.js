@@ -55,8 +55,9 @@
     const rows = position && new Uint16Array(54)
     const pixels = position && new Uint16Array(Math.ceil(a.light.length*.12))
     const grid = position && new Uint16Array(16*9*2)
-    let hits = 0
+    let hits = 0, background = 0
     for (let i = 0; i < a.light.length; i++) {
+      if (position && Math.abs(a.light[i]-b.light[i]) >= 6) background++
       const x = (a.light[i] - a.mean) * b.contrast
       const y = (b.light[i] - b.mean) * a.contrast
       if (Math.abs(x - y) > 18 * scale ||
@@ -78,7 +79,8 @@
     }
     const amount = hits / a.light.length
     if (position && amount>=.006 && amount<.25) position.grid=grid
-    if (position && amount >= .006 && amount < .12) {
+    if (position) position.stable = background < a.light.length / 2
+    if (position && amount >= .002 && amount < .12) {
       // The central part of the changed pixels tolerates a moving arm, but
       // scattered changes across the court are poor evidence of a single path.
       const median = bins => {
@@ -207,6 +209,28 @@
     return parts
   }
 
+  // Pair only adjacent original spans from one scan window. Classification
+  // replaces walks and replays, so those spans lose the link automatically.
+  const gaps = new WeakMap()
+
+  function continuing(samples, left, right) {
+    // Two strong changes either side of 1.5–2 seconds of weaker motion.
+    // A stationary frame, a different moving object or a reversal is ambiguous.
+    if (right-left>5 || left<1 || right+1>=samples.length) return false
+    const path=samples.slice(left-1,right+2)
+    if (path.some(s=>s.x==null || !s.stable || s.time-s.previous!==500)) return false
+    if (path[0].amount<.006 || path.at(-1).amount<.006) return false
+    const a=samples[left+1], b=samples[right-1]
+    const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy)
+    if (length < 1.5 || length > 6) return false
+    for (let i=1; i<path.length; i++) {
+      const x=path[i].x-path[i-1].x, y=path[i].y-path[i-1].y
+      const advance=(x*dx+y*dy)/length
+      if (advance<.35 || advance>7 || Math.abs(x*dy-y*dx)>1.75*length) return false
+    }
+    return true
+  }
+
   function segments(samples, startMs, limit, all) {
     const spans = []
     let run = null, floor = startMs
@@ -214,11 +238,12 @@
       // A lone difference can be a cut between two still scenes.
       if (run && run.hits >= 2) {
         spans.push({start:Math.max(floor, run.first - 400),
-          end:Math.min(ceiling, run.last + 600), peak:run.peak})
+          end:Math.min(ceiling, run.last + 600), peak:run.peak,
+          from:run.from, to:run.to})
       }
       run = null
     }
-    for (const {time, previous, amount} of samples) {
+    for (const [i,{time, previous, amount}] of samples.entries()) {
       if (amount >= 0.45) {
         // Do not bridge a large scene change with either playback margin.
         finish(previous)
@@ -229,7 +254,8 @@
       // Keep continuous activity together. Apply replay margins only after
       // measuring the quiet interval between successive changes.
       if (run && previous - run.last > 1000) finish(previous)
-      if (!run) run = {first:previous, peak:0, hits:0}
+      if (!run) run = {first:previous, peak:0, hits:0, from:i}
+      run.to = i
       run.last = time
       run.peak = Math.max(run.peak, amount)
       run.hits++
@@ -237,7 +263,18 @@
     finish(limit)
     const ordered = all ? spans : spans.sort((a,b) => b.peak - a.peak)
       .slice(0,12).sort((a,b) => a.start - b.start)
-    return ordered.map(({start,end}) => ({start,end}))
+    const rows=ordered.map(({start,end}) => ({start,end}))
+    if (all) {
+      for (let i=1; i<rows.length; i++) {
+        const left=ordered[i-1].to, right=ordered[i].from
+        // Never bridge a discarded one-hit event, a cut or a large lighting
+        // change. Test the underlying samples, before the playback margins.
+        if (right-left<4 || right-left>7 || !samples[left].stable || !samples[right].stable ||
+            samples.slice(left+1,right).some(s=>!s.stable || s.amount>=.006)) continue
+        gaps.set(rows[i-1],{next:rows[i],continuous:continuing(samples,left,right)})
+      }
+    }
+    return rows
   }
 
   // Reserve the first and last three seconds within the same 240-frame budget.
@@ -442,12 +479,29 @@
   function reviewQueue(found, rows) {
     const queue = rows.filter(r => r.choice === 'pending')
     let i = 0
-    for (const part of found) {
+    for (let j=0; j<found.length; j++) {
+      const part=found[j], next=found[j+1]
       while (i < rows.length && rows[i].end <= part.start) i++
-      if (i === rows.length || rows[i].start >= part.end) queue.push(part)
+      if (i < rows.length && rows[i].start < part.end) continue
+      // Exclude recorded intervals *before* combining, otherwise an earlier
+      // mark would silently hide the unrecorded half on the next scan.
+      const gap=gaps.get(part)
+      if (!gap || gap.next!==next || (i<rows.length && rows[i].start<next.end)) {
+        queue.push(part)
+      } else if (gap.continuous) {
+        queue.push({start:part.start,end:next.end})
+        j++
+      } else {
+        queue.push({...part,joinEnd:next.end})
+      }
     }
     return queue.sort((a,b) => a.start - b.start)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, court})
+  function canJoin(row,next) {
+    return !!(row && next && !row.id && !next.id && !row.repeatOf && !next.repeatOf &&
+      !row.walk && !next.walk && row.end<next.start && row.joinEnd===next.end)
+  }
+
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court})
 })()

@@ -144,6 +144,91 @@ async function run() {
     await rows('A','replay','replay')
     assert.deepEqual(errors,[])
     console.log('PASS prior clip, suspect and stale guards, override scoped to the original candidate, offline')
+
+    // TEST-281. Two suggestions with a quiet interval; exercise the same
+    // entry points on the root page and on the standalone bundle.
+    function fixture(kind) {
+      const file=path.join(dir,'gap-'+kind+'.mp4')
+      fs.writeFileSync(file,require('./gap_fixture.cjs').sample(kind),{flag:'wx'})
+      return file
+    }
+    const slow=fixture('slow'), still=fixture('still')
+    await open(null,slow)
+    await click('fullScan'); await step('1 / 1')
+    await has('reviewAgain',/00:01\.6 – 00:10\.6/)
+    await rows(); await score(0,0)
+    assert(await $('joinRally').isHidden())
+    await seek(6); await click('splitRally'); await step('1 / 2')
+    await click('exitReview')
+    const separated=await save('save','separated.json')
+    await open(separated,slow); await click('fullScan'); await step('1 / 2')
+    await rows('pending','pending'); assert(await $('joinRally').isHidden())
+    await click('A'); await step('2 / 2')
+    await click('B'); await score(1,1); await rows('A','B')
+    console.log('PASS auto continuation, manual split retained through reopen and rescan')
+
+    for (const kind of ['cut','repeat','long','light','seam']) {
+      await open(null,fixture(kind)); await click('fullScan'); await step('1 / 2')
+      assert(await $('joinRally').isHidden(),kind)
+      await click('pending'); await step('2 / 2')
+      assert(await $('joinRally').isHidden(),kind)
+      if (kind==='repeat') assert(await $('A').isDisabled())
+      await click('exitReview'); await rows()
+    }
+    await open(null,still)
+    await seek(5.7); await click('mark'); await seek(6.2); await click('let')
+    await click('fullScan'); await step('1 / 2'); assert(await $('joinRally').isHidden())
+    await click('A'); await step('2 / 2'); await click('B')
+    await rows('A','let','B'); await score(1,1)
+    console.log('PASS no join across a cut, replay, long gap, light change, window or saved let')
+
+    await open(null,still)
+    await seek(11); await click('mark'); await seek(12); await click('B')
+    await click('fullScan'); await step('1 / 2')
+    const outdated=await $('joinRally').elementHandle()
+    await click('pending'); await step('2 / 2')
+    await outdated.evaluate(b=>b.onclick()); await rows('B')
+    await click('exitReview'); await click('fullScan'); await step('1 / 2')
+    await outdated.evaluate(b=>b.onclick()); await rows('B')
+    await seek(1); await click('joinRally'); await has('status',/回到当前片段/)
+    await seek(3); await click('selectBoard')
+    assert(await $('joinRally').isDisabled())
+    await $('joinRally').evaluate(b=>b.onclick()); await rows('B')
+    await click('selectBoard')
+    await p.setViewportSize({width:320,height:760})
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const join=await $('joinRally').elementHandle()
+    await join.evaluate(b=>{b.click();b.click()}); await step('1 / 1')
+    await join.evaluate(b=>b.onclick()); await rows('pending','B'); await score(0,1)
+    assert(await $('joinRally').isHidden())
+    await has('reviewAgain',/00:01\.6 – 00:10\.6/)
+    await click('exitReview'); await click('undo'); await rows('B')
+    await click('redo'); await rows('pending','B')
+    const savedJoin=await save('save','joined.json')
+    assert.deepEqual(ops(savedJoin).map(o=>o.action.type),['add','insert','undo','redo'])
+    await p.setViewportSize({width:1366,height:900})
+    await open(savedJoin,still); await click('fullScan'); await step('1 / 1')
+    await click('A'); await rows('A','B'); await score(1,1)
+    const joinedText=fs.readFileSync(await save('export','joined.txt'),'utf8')
+    assert.match(joinedText,/0:00:01.600 – 0:00:10.600.*我方得分.*1∶0.*手动合并/)
+    await click('fullScan')
+    await p.waitForFunction(()=>document.querySelector('#fullResult').textContent.includes('没有新的'))
+    console.log('PASS join before saved point, stale and duplicate clicks, frame guards, narrow, undo/redo, save, report')
+
+    // A merge needs room both for the pending entry and for its confirmation.
+    const limit=await p.evaluate(async raw=>{
+      const draft=JSON.parse(raw).book
+      draft.ops.length=1
+      for(let seq=2;seq<=1023;seq++) draft.ops.push({seq,parent:seq-1,action:{type:seq%2?'redo':'undo'}})
+      return RallyBook.pack(draft)
+    },fs.readFileSync(savedJoin,'utf8'))
+    const capped=path.join(dir,'limit.json')
+    fs.writeFileSync(capped,limit,{flag:'wx'})
+    await open(capped,still); await click('fullScan'); await step('1 / 2')
+    await click('joinRally'); await has('status',/剩余修订次数不足/)
+    await rows('B'); await score(0,1)
+    console.log('PASS no merge with one revision remaining')
+    assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
