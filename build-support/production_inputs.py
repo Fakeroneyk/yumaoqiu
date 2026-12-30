@@ -27,6 +27,7 @@ def required_sample(root):
             root / "src/core/rl_camera_session.py", root / "src/core/rl_camera_observation.py",
             *(root / "src/desktop" / name for name in
               ("CameraPage.cs", "CameraProtocol.cs", "CameraClient.cs", "CameraController.cs", "CameraNotice.cs",
+               "CameraFrameImage.cs",
                "SampleClient.cs", "SampleRange.cs", "SampleProtocol.cs", "SamplePlayback.cs",
                "SampleResource.cs", "SampleWeb.cs", "HistoryProtocol.cs", "HistoryController.cs",
                "QualityProtocol.cs", "QualityPending.cs", "QualitySession.cs",

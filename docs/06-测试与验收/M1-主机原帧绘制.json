@@ -1,0 +1,282 @@
+{
+  "acceptance_sha256": "cd36a3e9487725568bc5637e83d6447576f2b5025089760353ad719be7b7b84e",
+  "base": "5306dc09db4dd34da979ee3c1a6ec845d5521931",
+  "date": "2026-12-30",
+  "development": {
+    "compile": {
+      "batch": "tmpyeaict0p",
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/compile_host.py",
+      "log_sha256": "a6f794853d756f327782626b1eedfc34ed0dc136c0b7b9e6233d0acab35bb87a",
+      "logs": {
+        "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "sources_sha256": "c8d5a3010b61eab77e445782a3b252bfb1a6f5efd91e86aef7ca2213f7456211",
+      "success": true
+    },
+    "image": {
+      "batch": "tmpixz87it3",
+      "command": "python -I -B -X utf8 -W error tests/camera_image/check.py",
+      "compiler_sha256": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "fixtures_sha256": "c62e2947f951820f6080652eefdf98a012d2fc389683a2a07130910a88f37f7d",
+      "input_count": 29,
+      "inputs_sha256": "b621742406ee80eb4f2a4f599ffdb4474a830115e68c09baae2dd4078f603e71",
+      "log_sha256": "9dce1e6e079f7e6ce16d9365103603ff8524a38400fac02fc9c11e6cc78612e9",
+      "logs": {
+        "FrameChecks-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "large.log": "b19198e84a8930953e5cbddf473e08d63f7e9f6a1a1809895dfa581f5560e860",
+        "small.log": "a36a8c9c48e8cbe9ee252a82279f77bab51336a2efcc0b54d80a5ed15e573c3b"
+      },
+      "result_sha256": "834c54e2a2d12220756dfa94e62be6f921ef979f0e3e8d5cd66966b291192db5",
+      "results": {
+        "large": [
+          "cancel and retry OK",
+          "large 3840x2160 rotation 90 into 1080x1920 bytes 24883200 ms 100 peak_working_set 142823424",
+          "large 8192x4320 rotation 180 into 8192x4320 bytes 106168320 ms 172 peak_working_set 361271296",
+          "large 8192x4320 rotation 0 into 2x1 bytes 106168320 ms 172 peak_working_set 361271296",
+          "PASS large"
+        ],
+        "small": [
+          "boundary rejections 42",
+          "signed layout 16 rejected 27",
+          "pixel cases 50 compared 15807",
+          "recordings 16 pixels 36632",
+          "PASS small"
+        ]
+      },
+      "success": true
+    },
+    "image-red": {
+      "log_sha256": "197687ebaf4582d74bfcb98151e0b49da2f5bf6f7f5e7b730a54b22f5b82174e",
+      "reason": "missing CameraFrameImage.cs",
+      "success": false
+    },
+    "inputs": {
+      "batches": [],
+      "log_sha256": "0a2a6ee59a3e60c8caef8c439df0f8d2435cee9fb94f710d6cfe46173e63d9e1",
+      "seconds": 7.297,
+      "success": true,
+      "tests": 4
+    },
+    "inputs-red": {
+      "batches": [],
+      "log_sha256": "2a09e5eb3b29c6e4c65d980540d305e2a94364b1a1f9a2d5c33e719066e0258a",
+      "seconds": 6.222,
+      "success": false,
+      "tests": 4
+    },
+    "lock": {
+      "LockCheck.cs": "d9c78c14bbdaf98c0ac66c5ac860654643b6fcebf3153f4f4918b1bdf1d7abc2",
+      "lock-dev01.log": "9b2b6a2a386d7e43ae5807e2abaf05f628a432fed627f928e275acd317480834",
+      "lock.py": "b20081f250e84af84efa8e473ea12123ec1ad695bcf08a125339acab9bcd7300",
+      "tmpkyjtbra7/result.log": "11c9691220269509b8d2677ba71499ce0bf71342a42521745fff4d46efa1ffac"
+    }
+  },
+  "hash_format": "SHA-256 of sorted compact ASCII JSON maps without newline, POSIX relative paths. compile-only sources_sha256 uses the existing compile_host.py JSON spacing.",
+  "independent_local": {
+    "Edges.cs": "c54abe28d566cd41ebcfe37b06f3fb6af85fe99fe28b56c75715d0ad44909de7",
+    "cases.md": "19d7d1771d22f2f03e27f7d20d9020ee17a25a5d37d67acea9a4edfc59705faf",
+    "compile.log": "fb00d2a8ee4234ce425974f0189b3b046634315a01fc732bc29ed82bc92866bc",
+    "edge.log": "f39f8b0bc440c13dba3c823a2b3c59ba0891c052bc87356bd49cd292e921d9b8",
+    "edge_result": "cf9fcac66ac3f17d699a83361c1330773485539aeb7c4cc8e02c34eadda2aa01",
+    "edges.py": "c43725f591dba6972ed2ac524046d542ee60b215c789fc07f08f93b2a9fe1bfa",
+    "image.log": "22c9a4cb73c5095447fc226fbf0c4a4649710d58717cb31e92e29c8731b68598",
+    "image_result": "e1f5a2bbef0bb3ce24db453140986dd244cf1d37b7090c0216bf98f6b0f38e9e",
+    "verify.py": "ca21143b93d8eaa1d761c2b08e1a6abc29375ea6b14feeb514f805e520d2c8aa",
+    "verify01.log": "90a7a3a244b929e809d8b527f173449c8058779cae4e1be377613572a8b65239"
+  },
+  "inputs": {
+    "build-support/production_inputs.py": "f9e5519b42050e7cc89e2a88ff446fb16df645426454f4a81be90fc4e55a092d",
+    "src/desktop/CameraFrameImage.cs": "9affca0c6be2985e88d72cefbd447b1c6204e9d2c786fc360c4a7ffd8baf1d29",
+    "tests/camera_desktop/compile_host.py": "24adcb257fb5066d0e624655863bd2378f7b301f3ec1048a455a16d1743581d1",
+    "tests/camera_image/FrameChecks.cs": "9b13021425cdea149653b69c28fb53a4c0d5504f8dedf11f66aa1dc9bf0cfb90",
+    "tests/camera_image/PixelChecks.cs": "14dace1a9a8c3438700db23502238c4204d0627af32842c623f1b9e254df8984",
+    "tests/camera_image/check.py": "e5706764183527d4a78ef48334c51fecde44e11b8a2bf840347c74d55cb4e462",
+    "tests/camera_image/fixtures_rgb.py": "f32b701d55f5fea98299a9641f2841a243234b86076f82144a3a0c4dc2174519",
+    "tests/sample_pipe/test_inputs.py": "06977b2e6f2630a226f1f8bdb4961cdc6793eafa6c03c6b28fd925f9e39953b5"
+  },
+  "inputs_sha256": "64edc05bd56f5de39c0306ff22fd292b8d10021fc7673ab30ede282516be307e",
+  "integration": {
+    "camera-host": {
+      "batches": [
+        "tmp_py4aoea"
+      ],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_host -v",
+      "log_sha256": "11d22b81a7dcbbc9d4dc3a1d1d73f23e98f0f25a3e9701c316e1d74732dcf7dc",
+      "seconds": 43.633,
+      "success": true,
+      "tests": 53
+    },
+    "compile": {
+      "batch": "tmpptsmya2n",
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/compile_host.py",
+      "log_sha256": "3250b34adb00cb1199c181bdfd72cb692967e176216179b705d362e2d1ae618c",
+      "logs": {
+        "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "sources_sha256": "c8d5a3010b61eab77e445782a3b252bfb1a6f5efd91e86aef7ca2213f7456211",
+      "success": true
+    },
+    "controller": {
+      "batch": "tmpn3wvv036",
+      "command": "python -I -B -X utf8 -W error tests/camera_controller/check.py",
+      "input_count": 12,
+      "input_sha256": "468f05475e7aede292fe2ada887d77829ffe408aeeb9e3c6cd5c38056058c4de",
+      "log_sha256": "5341427e1efa54fa3757598fb405d32e7ce71b821f4050660907b3329536fef4",
+      "result_sha256": "7efb9416374df8d7e7e5d1419a457f305b572cc09cbc8503193d77dfb6ca7ebb",
+      "success": true
+    },
+    "frame": {
+      "batches": [
+        "tmpx9lj38gh",
+        "tmpnqt7ahw3",
+        "tmpghsdueb8"
+      ],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/camera_archive -p 'test_frame*.py' -v",
+      "log_sha256": "0d6fd4f3128deff2a55ae4c805295c0b77ae8a5d860b620557efaf347e4d7539",
+      "seconds": 88.653,
+      "success": true,
+      "tests": 48
+    },
+    "image": {
+      "batch": "tmpxmn790yg",
+      "command": "python -I -B -X utf8 -W error tests/camera_image/check.py",
+      "compiler_sha256": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "fixtures_sha256": "c62e2947f951820f6080652eefdf98a012d2fc389683a2a07130910a88f37f7d",
+      "input_count": 29,
+      "inputs_sha256": "b621742406ee80eb4f2a4f599ffdb4474a830115e68c09baae2dd4078f603e71",
+      "log_sha256": "143413bca0db4ff25a2b3b113c2b34e5de9272cbddd6892de8d6a3006bc2a67b",
+      "logs": {
+        "FrameChecks-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "large.log": "f651eb50788c14505e5db180c1fa1e9cbc4b2ca58d49eea84dfcfc842a8147b4",
+        "small.log": "a36a8c9c48e8cbe9ee252a82279f77bab51336a2efcc0b54d80a5ed15e573c3b"
+      },
+      "result_sha256": "954a378a65678803a47f731741c9bd50ec06d3437168856428025608b8104bce",
+      "results": {
+        "large": [
+          "cancel and retry OK",
+          "large 3840x2160 rotation 90 into 1080x1920 bytes 24883200 ms 72 peak_working_set 154308608",
+          "large 8192x4320 rotation 180 into 8192x4320 bytes 106168320 ms 169 peak_working_set 361308160",
+          "large 8192x4320 rotation 0 into 2x1 bytes 106168320 ms 154 peak_working_set 361308160",
+          "PASS large"
+        ],
+        "small": [
+          "boundary rejections 42",
+          "signed layout 16 rejected 27",
+          "pixel cases 50 compared 15807",
+          "recordings 16 pixels 36632",
+          "PASS small"
+        ]
+      },
+      "success": true
+    },
+    "inspection": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/inspection -v",
+      "log_sha256": "581cf7745a1d9abba1b7bb2ff11fa0de7e6b8e6f06c193eaef1816f0fe86fc1e",
+      "seconds": 14.695,
+      "success": true,
+      "tests": 27
+    },
+    "pipe": {
+      "batch": "tmpt6s1cshz",
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/pipe.py",
+      "compiler_sha256": "eca02e6b15cde93009a59a3d129d5a77fb5008f2e1cf62cf573b6737c747ecc3",
+      "input_count": 54,
+      "inputs_sha256": "f2d4c829b3e16e00f7fa8c935e102bc731cfcd7064e1d8c3041d80644d1c6e5b",
+      "log_sha256": "6b668973feacce798364a1c0873931b0ff1903f4735ace67bee30e28fc65e696",
+      "logs": {
+        "ClientTests-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "RallyCore-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "advance.log": "fa29dd34f0e604039a3dc0f6718dd124450fd3dac46363c37739c82e92febaca",
+        "broken.log": "1627d463c9fac6f23c4b6ac2f41db1f2a2c8ac5f142cab0c7391a27b5df11264",
+        "empty.log": "24526432f951ea86e61db71a2c7df058d690643d1792c6525c784823544d3c03",
+        "offline.log": "a925aa3ffdc5bd21ee07e3c121a7a40a9bcd516f14fd412cbfbcf829f0e105ad",
+        "unsupported.log": "a872bbea0caac3541e9083a71e5a25596099faf0e5f1b8468afb25b556242d29"
+      },
+      "result_sha256": "cd3ff91fbd42f8f88f4e96fa799b22d2ca3621c384b997cbc2da154712f6c659",
+      "results": [
+        "offline 11 2 10 3 7",
+        "broken",
+        "stale 16 17",
+        "unsupported",
+        "empty"
+      ],
+      "success": true
+    },
+    "sample": {
+      "batches": [],
+      "command": "python -I -B -X utf8 -W error -m unittest discover -s tests/sample_pipe -v",
+      "log_sha256": "281634fd101bd2539435f24169d1e8df05df634a5b3e9121c3d6a4151d652f8d",
+      "seconds": 7.003,
+      "success": true,
+      "tests": 40
+    },
+    "vectors": {
+      "batch": "tmp2ul3_j1d",
+      "command": "python -I -B -X utf8 -W error tests/camera_desktop/vectors.py",
+      "log_sha256": "83f0fc30cc7c661d70154aacc4ddee141f43b254c2f1ffc1cb465421e855feb6",
+      "logs": {
+        "Probe-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "probe.log": "f363c9463b9b3788fc7f3ecfd2e65ea2e1d64f2a27ff90316c5b902de5b8d465"
+      },
+      "results": "vectors 328 negative 292 7efa74b23384b72c41fab9ffb35552f314d320ad70f282823cb0069a3872d129",
+      "success": true
+    },
+    "window": {
+      "batch": "tmpve1prxhu",
+      "cases": [
+        "offline",
+        "reopen",
+        "advance",
+        "broken",
+        "unsupported",
+        "empty",
+        "shutdown",
+        "disconnect"
+      ],
+      "command": "python -I -B -X utf8 -W error tests/camera_window/window.py",
+      "exit_ms": {
+        "disconnect": 60,
+        "shutdown": 59
+      },
+      "input_count": 91,
+      "input_sha256": "053a693636226dec71d3b7d24ffb139787abd848359995a06fd31aed693395fa",
+      "log_sha256": "2a92c2b1ac31f03b6ac0f83f33afcef4f8eb5ae045981e735b80c3e72105ceea",
+      "result_sha256": "12393a6e075466d66ceb68e2ca7e377f6824dd172a2ce9c5dfd4fef36fccfeb6",
+      "success": true
+    }
+  },
+  "integration_log_sha256": "18dec21ff8ac83f6d07193cd7a3058e614445fbc7e2e2775651d6ad1536b995d",
+  "package_built": false,
+  "production_count": 101,
+  "production_sha256": "7043ffd4e55e4de43c9503f810be71717fea6f41193affd57c346aafd59a8019",
+  "qa_image_results": {
+    "large": [
+      "cancel and retry OK",
+      "large 3840x2160 rotation 90 into 1080x1920 bytes 24883200 ms 70 peak_working_set 144285696",
+      "large 8192x4320 rotation 180 into 8192x4320 bytes 106168320 ms 143 peak_working_set 361164800",
+      "large 8192x4320 rotation 0 into 2x1 bytes 106168320 ms 147 peak_working_set 361164800",
+      "PASS large"
+    ],
+    "small": [
+      "boundary rejections 42",
+      "signed layout 16 rejected 27",
+      "pixel cases 50 compared 15807",
+      "recordings 16 pixels 36632",
+      "PASS small"
+    ]
+  },
+  "review_local": {
+    "Inspect.cs": "a19475bc1811aa4353031043afd9220944aa28b630f8ecc87bee853c334acd23",
+    "cases.md": "abca60e0f9297faf133402c40e0e7789ae7eca24ca8f9124f4686cdc21fa964c",
+    "run.py": "c8dc4c6afd4141ba93933f54489ff3290e27caf33da78ff7e2e630a9d5052a21",
+    "tmp1iukej74/inspect.log": "5b1b77e14b7ba20776513589134d43fa810528450cbf9af56579c28b9d268898"
+  },
+  "review_sha256": "f6b7d3e9c9c1c282726a5d173b735cd2c850c4adfa334df6791ddd29eb3c4b75",
+  "scope": "Windows host offscreen bitmap only",
+  "service_commands_added": false,
+  "step": "M1.106",
+  "synthetic_only": true,
+  "unittest_total": 168,
+  "window_visibility_verified": false
+}

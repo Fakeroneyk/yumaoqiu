@@ -19,7 +19,7 @@ def compile_host(run):
     launcher = ROOT/"src/launcher"
     files = sorted(desktop.glob("*.cs")) + sorted(launcher.glob("*.cs"))
     require({"CoreClient.cs", "CameraClient.cs", "CameraPage.cs", "CameraProtocol.cs",
-             "StudioWindow.cs", "Program.cs"} <= {f.name for f in files}, "shell inputs")
+             "CameraFrameImage.cs", "StudioWindow.cs", "Program.cs"} <= {f.name for f in files}, "shell inputs")
     manifest = launcher/"app.manifest"
     web = [ROOT/"src/ui"/name for name in ("index.html", "app.css", "app.js")]
     sources = [*files, manifest, *web]
