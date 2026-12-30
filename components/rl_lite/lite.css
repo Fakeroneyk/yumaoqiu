@@ -69,6 +69,9 @@ body.drag #screen{outline:4px solid #41ad90;outline-offset:3px}
 #issue:enabled::after{content:" ›"}
 #reviewBox{padding:9px 12px;margin-bottom:10px;background:#e8f6ee;border-radius:12px;color:#005643}
 #reviewAgain{background:transparent;border:none;font-variant-numeric:tabular-nums}
+#repeatHint{background:#fff6d9;color:#684917;padding:10px;border-radius:8px;margin-top:5px;font-size:14px}
+#repeatHint p{font-weight:600;margin-bottom:6px}
+#repeatHint button{margin:2px 4px 2px 0}
 details p{margin:8px 0}
 summary{cursor:pointer;color:var(--teal);width:fit-content}
 .panel{background:white;border:1px solid var(--rule);border-radius:18px;padding:21px;box-shadow:0 3px 10px #0e342605}

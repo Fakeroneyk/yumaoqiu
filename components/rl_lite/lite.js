@@ -9,7 +9,7 @@
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
-  let walks = []
+  let walks = [], repeats = []
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -50,6 +50,12 @@
     for (const id of ['mark', 'A', 'B', 'pending']) {
       $(id).disabled = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
     }
+    const suspect = needsComparison()
+    if (suspect) $('A').disabled = $('B').disabled = true
+    if (review?.comparing) $('mark').disabled = $('pending').disabled = true
+    $('repeatHint').hidden = !suspect
+    $('repeatHint').inert = pointGuard !== null || busy
+    $('selectBoard').parentElement.hidden = suspect
     $('reviewBox').hidden = !review
     $('issue').hidden = !v.pending || !!review
     $('pending').textContent = review ? '跳过' : '待确认'
@@ -263,6 +269,7 @@
     const session = review
     const confirmed = session.confirmed
     review = until = null
+    $('repeatHint').replaceChildren()
     guardButtons()
     const v = project()
     render()
@@ -279,9 +286,52 @@
     say('已核对 ' + confirmed + ' 球。' + (v.pending ? '仍有 ' + v.pending + ' 球待确认，比分暂记。' : '已回到普通记分。'))
   }
 
+  // A prior mark takes precedence over the scan. A still-pending record
+  // can get a temporary comparison without changing its id, note or timing.
+  function withReference(row) {
+    if (!row.id) return row
+    const match = repeats.find(part => part.repeatOf.end <= row.start &&
+      Math.min(row.end,part.end)-Math.max(row.start,part.start) >=
+        Math.min(row.end-row.start,part.end-part.start)/2)
+    return match ? {...row,repeatOf:match.repeatOf} : row
+  }
+
+  function needsComparison() {
+    const row = review?.queue[review.index]
+    return !!row?.repeatOf && review.allowed !== row
+  }
+
+  function offerComparison(row) {
+    RallyScore.pause()
+    const session = review
+    const box = $('repeatHint')
+    const original = element('button','▶ 对照 ' + stamp(row.repeatOf.start))
+    const distinct = element('button','这是新球')
+    original.id = 'originalClip'
+    distinct.id = 'newRally'
+    const active = () => review===session && session.queue[session.index]===row &&
+      needsComparison() && box.contains(original) && !box.inert
+    original.onclick = () => {
+      if (!active()) return
+      session.comparing = true
+      progress()
+      replay(row.repeatOf)
+      say('正在看前一次的画面。点上方候选时间回到本次。')
+    }
+    distinct.onclick = () => {
+      if (!active()) return
+      session.allowed = row
+      reviewNext()
+    }
+    box.replaceChildren(element('p','疑似回放 · 同一球选「不计分」'),original,distinct)
+    say('请对照前一次画面。不同的球点「这是新球」再记分，看不清可跳过。')
+  }
+
   function reviewNext() {
     if (review.index === review.queue.length) return endReview()
     const row = review.queue[review.index]
+    review.comparing = false
+    $('repeatHint').replaceChildren()
     guardButtons()
     progress()
     $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
@@ -295,6 +345,7 @@
     say(long ? '这段可能含多球。只确认一球，多球请跳过，稍后手动标记。'
       : '看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
     replay(row)
+    if (needsComparison()) return offerComparison(row)
     // Include unrecorded neighbours only in the in-memory scoreboard view.
     // Skipped evidence must prevent a misleading suggestion on the next rally.
     if (review.full) {
@@ -323,6 +374,7 @@
     if (!review || pointGuard !== null || busy || !$('boardCanvas').hidden) return
     const session = review
     const row = session.queue[session.index]
+    if (session.comparing || (needsComparison() && choice!=='replay' && choice!=='pending')) return
     if (choice !== 'pending') {
       if (!frameReady()) return
       const {id, start, end, note} = row
@@ -335,7 +387,8 @@
       } else {
         if (!session.full || !validRange(row)) return
         const type = start < (project().rows.at(-1)?.end || 0) ? 'insert' : 'add'
-        if (!change({type, entry:{start, end, choice, note:'运动片段'}}, session)) return
+        const memo = choice==='replay' && row.repeatOf ? '运动片段 · 对照 ' + stamp(row.repeatOf.start) : '运动片段'
+        if (!change({type, entry:{start, end, choice, note:memo}}, session)) return
       }
       session.confirmed++
     } else if (!row.id) session.skipped = row
@@ -345,7 +398,7 @@
 
   $('issue').onclick = () => {
     if (busy || timing || review || !media) return
-    const queue = project().rows.filter(r => r.choice === 'pending')
+    const queue = project().rows.filter(r => r.choice === 'pending').map(withReference)
     if (!queue.length) return
     if (scanning) stopScan()
     mark = null
@@ -353,7 +406,11 @@
     reviewNext()
   }
   $('exitReview').onclick = endReview
-  $('reviewAgain').onclick = () => { if (review) replay(review.queue[review.index]) }
+  $('reviewAgain').onclick = () => {
+    if (!review) return
+    if (review.comparing) return reviewNext()
+    replay(review.queue[review.index])
+  }
 
   function beginTiming(row, pos) {
     if (timing || !frameReady()) return
@@ -415,6 +472,7 @@
     stopScan()
     setResult('')
     walks = []
+    repeats = []
     showWalks(project())
     more = false
     area = selecting = null
@@ -544,7 +602,8 @@
       const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress, area})
       if (scanning !== job || media !== item) return
       const available = RallyMotion.reviewQueue(found, project().rows)
-      const queue = available.filter(part=>!part.walk)
+      repeats = found.filter(part=>part.repeatOf)
+      const queue = available.filter(part=>!part.walk).map(withReference)
       walks = available.filter(part=>part.walk)
       showWalks(project())
       if (!queue.length) {

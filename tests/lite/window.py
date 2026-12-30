@@ -61,7 +61,8 @@ def check():
                    cwd=ROOT, check=True, timeout=60)
     fixture, = run.glob("score-*/fixture.mp4")
     (run / "score.mp4").write_bytes(fixture.read_bytes())
-    for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed"), ("walk", "bridge")):
+    for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed"), ("walk", "bridge"),
+                       ("replay", "exact")):
         with (run / (name + ".mp4")).open("xb") as output:
             subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).sample(process.argv[2]))",
                             "./tests/lite/" + name + "_fixture.cjs", kind],
@@ -70,7 +71,7 @@ def check():
     before = snapshot()
     trial = subprocess.run([exe, ROOT], cwd=run, timeout=150, capture_output=True)
     (run / "window.log").write_bytes(trial.stdout + trial.stderr)
-    print(trial.stdout.decode("utf8", "replace")[-800:])
+    print(trial.stdout.decode("utf8", "replace")[-1200:])
     assert not trial.stderr and trial.returncode == 0 and before == snapshot()
     print("PASS unchanged", len(before))
     inputs = {k: sha256((ROOT / k).read_bytes()).hexdigest() for k in [*SOURCES, *ASSETS.values()]}

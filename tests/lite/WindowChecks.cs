@@ -337,6 +337,42 @@ internal sealed partial class LiteWindow
         await Js("el('confirmSave').click();el('reset').click()");
         await WaitFor("walk cleared", "!v() && el('walkList').hidden && !rallyDirty()");
         Console.WriteLine("PASS split walking gap, add pending, undo and retain first manual point");
+        await SelectFile("replay.mp4");
+        await WaitFor("replay video", "v()?.duration===16 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("original rally", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
+          && el('repeatHint').hidden && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime<7");
+        await Js("el('A').click()");
+        const string repeat = @"!el('reviewBox').hidden && !el('repeatHint').hidden && el('A').disabled && el('B').disabled
+          && !el('mark').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=8 && v().currentTime<15";
+        await WaitFor("possible repeat", repeat + " && el('reviewTitle').textContent.includes('2 / 2')");
+        await Js("el('originalClip').click()");
+        await WaitFor("compare original", @"!v().seeking && v().readyState>=2 && v().currentTime<7
+          && el('A').disabled && el('B').disabled && !el('reviewAgain').disabled");
+        await Js("el('reviewAgain').click()");
+        await WaitFor("back to repeat", repeat);
+        await Js("el('mark').click()");
+        await WaitFor("excluded repeat", @"el('reviewBox').hidden && el('count').textContent==='已记 1 球'
+          && el('home').textContent==='1' && el('away').textContent==='0'
+          && Array.from(el('rows').querySelectorAll('.game select'), s=>s.value).join(',')==='replay,A'");
+        await Js("el('undo').click()");
+        await WaitFor("undo repeat", @"!el('fullScan').disabled && el('rows').querySelectorAll('.game').length===1
+          && el('rows').querySelector('select').value==='A'");
+        await Js("el('fullScan').click()");
+        await WaitFor("repeat on rescan", repeat);
+        await Js("el('newRally').click()");
+        await WaitFor("allow new rally", @"!el('B').disabled && !v().seeking && v().readyState>=2
+          && v().currentTime>=8 && v().currentTime<15");
+        await Js("el('B').click()");
+        await WaitFor("two distinct rallies", @"el('reviewBox').hidden && el('count').textContent==='已记 2 球'
+          && el('home').textContent==='1' && el('away').textContent==='1'
+          && Array.from(el('rows').querySelectorAll('.game select'), s=>s.value).join(',')==='B,A'");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved11.json"));
+        await WaitFor("saved replay", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("replay cleared", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS compare repeat, exclude, undo, rescan and confirm as new rally");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

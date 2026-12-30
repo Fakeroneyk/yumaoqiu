@@ -54,6 +54,7 @@
     const cols = position && new Uint16Array(96)
     const rows = position && new Uint16Array(54)
     const pixels = position && new Uint16Array(Math.ceil(a.light.length*.12))
+    const grid = position && new Uint16Array(16*9*2)
     let hits = 0
     for (let i = 0; i < a.light.length; i++) {
       const x = (a.light[i] - a.mean) * b.contrast
@@ -62,6 +63,12 @@
           (Math.min(a.contrast, b.contrast) < 8 &&
            Math.abs(a.light[i] - a.mean - b.light[i] + b.mean) > 24)) {
         hits++
+        // Preserve both signs of motion. A reverse playback visits the same
+        // places, but the pixels appearing and disappearing are exchanged.
+        if (position) {
+          const cell = Math.floor(i/576)*16 + Math.floor(i%96/6)
+          grid[2*cell + (x<y ? 1 : 0)]++
+        }
         if (position && hits<=pixels.length) {
           pixels[hits-1]=i
           cols[i%96]++
@@ -70,6 +77,7 @@
       }
     }
     const amount = hits / a.light.length
+    if (position && amount>=.006 && amount<.25) position.grid=grid
     if (position && amount >= .006 && amount < .12) {
       // The central part of the changed pixels tolerates a moving arm, but
       // scattered changes across the court are poor evidence of a single path.
@@ -92,6 +100,58 @@
       }
     }
     return amount
+  }
+
+  function similarity(a,b) {
+    let aa=0, bb=0, ab=0
+    for (let i=0; i<a.length; i++) {
+      aa+=a[i]*a[i]
+      bb+=b[i]*b[i]
+      ab+=a[i]*b[i]
+    }
+    return ab / Math.sqrt(aa*bb)
+  }
+
+  // Compare movement only, never the stationary court. Keep the timing of
+  // pauses and reject small samples and repeating changes in one place.
+  function sequence(row,trace) {
+    if (row.walk || row.end-row.start>25000) return null
+    const steps=[], distinct=[], coverage=new Uint32Array(16*9)
+    let first, hits=0
+    for (const s of trace) {
+      if (s.previous<row.start || s.time>row.end || !s.grid) continue
+      first ??= s.previous
+      const grid=s.grid
+      steps[(s.previous-first)/500]=grid
+      hits++
+      if (distinct.length<4 && distinct.every(other=>similarity(grid,other)<.85)) distinct.push(grid)
+      for (let i=0; i<coverage.length; i++) coverage[i]+=grid[2*i]+grid[2*i+1]
+    }
+    if (hits<6 || distinct.length<4 || coverage.filter(n=>n>=8).length<6) return null
+    // The quarter-second probe may see the players between two positions.
+    // Use broad areas to request that probe, never to establish a match.
+    const zones=new Uint32Array(4*3)
+    for (let i=0; i<coverage.length; i++) {
+      zones[4*Math.floor(i/48)+Math.floor(i%16/4)]+=coverage[i]
+    }
+    return {first,steps,hits,zones}
+  }
+
+  function sameAction(a,b) {
+    if (Math.abs(a.steps.length-b.steps.length)>1 || Math.abs(a.hits-b.hits)>1) return false
+    for (let shift=-1; shift<=1; shift++) {
+      let count=0, total=0, weakest=1
+      for (let i=0; i<a.steps.length; i++) {
+        const left=a.steps[i], right=b.steps[i+shift]
+        if (!left || !right) continue
+        const score=similarity(left,right)
+        weakest=Math.min(weakest,score)
+        total+=score
+        count++
+      }
+      if (count>=Math.max(6,a.hits-1,b.hits-1) && weakest>=.75 && total>=count*.94) return true
+    }
+    return false
   }
 
   // At the full scan's half-second cadence, require four seconds of compact,
@@ -267,7 +327,8 @@
       let prior = first, previous = startMs
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
-        const time = startMs + sampleTime(i, count, duration)
+        // Keep an exact cadence even when the final window is fractional.
+        const time = startMs + (all ? i*500 : sampleTime(i, count, duration))
         await wait('seeked', () => { video.currentTime = time / 1000 })
         const next = read(time)
         const sample = {time,previous}
@@ -317,33 +378,61 @@
     const found = []
     let previousWindow = null
     let pending = null, trace = []
-    function finish() {
-      if (pending) found.push(...splitWalks(pending,trace))
+    const recent=[]
+    let extra=0
+    async function inspect(row) {
+      const current=sequence(row,trace)
+      if (!current) return row
+      while (recent.length && row.start-recent[0].start>300000) recent.shift()
+      const possible=recent.filter(r=>Math.abs(r.motion.steps.length-current.steps.length)<=2 &&
+        similarity(r.motion.zones,current.zones)>=.55)
+      let prior=possible.find(r=>sameAction(r.motion,current))
+      // An edit can put a copy between the original sample instants. Only
+      // re-read a plausible match, at most 120 extra samples per main window.
+      const from=current.first-250
+      const to=Math.min(endMs,current.first+current.steps.length*500+251)
+      const cost=Math.ceil((to-from)/500)
+      if (!prior && possible.length && from>=0 && cost<=extra) {
+        extra-=cost
+        const shifted=await scanWindow(url,{signal,area,startMs:from,endMs:to},true)
+        const alternate=sequence(row,shifted.trace)
+        if (alternate) prior=possible.find(r=>sameAction(r.motion,alternate))
+      }
+      if (prior) return {...row,repeatOf:{start:prior.start,end:prior.end}}
+      recent.push({...row,motion:current})
+      if (recent.length>48) recent.shift()
+      return row
+    }
+    async function finish() {
+      if (pending) {
+        for (const part of splitWalks(pending,trace)) found.push(await inspect(part))
+      }
       pending = null
       trace = []
     }
     // Use every detected interval, including lower peaks omitted by quick search.
     for (let startMs = 0; startMs < endMs; startMs += 120000) {
       const stop = Math.min(startMs + 120000, endMs)
+      extra=120
       const page = await scanWindow(url, {
         signal, startMs, endMs:stop, previousWindow, area,
-        onProgress:fraction => onProgress((startMs + fraction * (stop - startMs)) / endMs)
+        onProgress:fraction => onProgress((startMs + fraction * .9 * (stop - startMs)) / endMs)
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')
       // Join confirmed window boundaries before classifying the motion.
       // Retain just the last open interval and its small numeric descriptors.
       for (const row of page.rows) {
         if (page.joined && row===page.rows[0]) pending.end=row.end
-        else { finish(); pending=row }
+        else { await finish(); pending=row }
         for (const s of page.trace) {
           if (s.previous>=pending.start && s.time<=row.end &&
               s.amount>=.006 && s.amount<.45) trace.push(s)
         }
       }
-      if (!page.tail?.moving) finish()
+      if (!page.tail?.moving || stop===endMs) await finish()
       previousWindow = page.tail
+      onProgress(stop/endMs)
     }
-    finish()
     if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
     return found
   }

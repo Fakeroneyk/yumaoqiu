@@ -93,9 +93,13 @@
     $('clearBoard').hidden = !region
     if (wasSelecting) current?.update()
   }
-  function reset() {
-    region = current = null
+  function pause() {
+    current = null
     cancel()
+  }
+  function reset() {
+    region = null
+    pause()
   }
 
   function message(text) {
@@ -262,5 +266,5 @@
     compare()
   }
   $('clearBoard').onclick = () => {region=null;cancel()}
-  globalThis.RallyScore=Object.freeze({show,reset})
+  globalThis.RallyScore=Object.freeze({show,reset,pause})
 })()
