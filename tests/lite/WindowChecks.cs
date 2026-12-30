@@ -509,6 +509,47 @@ internal sealed partial class LiteWindow
         await Js("el('reset').click()");
         await WaitFor("joined game cleared", "!v() && !rallyDirty()");
         Console.WriteLine("PASS slow motion, join still gap, undo, redo, score once and rescan saved point");
+        const string breakReady = "v()?.duration===248 && !v().seeking && !el('fullScan').disabled";
+        await SelectFile("break.mp4");
+        await WaitFor("long break source", breakReady);
+        await Js("el('fullScan').click()");
+        await WaitFor("score before break", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 4')
+          && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=1 && v().currentTime<5");
+        await Js("el('A').click()");
+        const string longBreak = firstPoint + @" && !el('reviewBox').hidden && el('A').disabled && el('B').disabled
+          && el('sameGame')?.offsetWidth>0 && el('endGame')?.offsetWidth>0 && !el('sameGame').disabled && !el('endGame').disabled
+          && !el('sameGame').closest('[inert]') && !v().seeking && v().readyState>=2 && v().currentTime>=113 && v().currentTime<127";
+        await WaitFor("check next game", longBreak + " && el('reviewTitle').textContent.includes('2 / 4')");
+        await Js("el('endGame').click()");
+        const string manualEnd = scoredOnce + " && el('clearEnd')?.offsetWidth>0 && !el('clearEnd').disabled";
+        await WaitFor("end at first point", manualEnd + " && !el('save').disabled");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved16.json"));
+        await WaitFor("save manual end", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("manual end cleared", "!v() && !rallyDirty()");
+        await SelectFile("saved16.json", "bookFile");
+        await WaitFor("restore first point", scoredOnce);
+        await SelectFile("break.mp4");
+        await WaitFor("reopen manual end", breakReady + " && " + manualEnd);
+        await Js("el('fullScan').click()");
+        await WaitFor("scan only first game", manualEnd + @" && !el('fullResult').hidden && el('fullResult').textContent.includes('局末')
+          && !el('rows').inert && !el('fullScan').textContent.includes('取消') && !rallyDirty()");
+        await Js("el('clearEnd').click()");
+        await WaitFor("remove manual end", scoredOnce + " && !el('clearEnd')?.offsetWidth && !el('fullScan').disabled && rallyDirty()");
+        await Js("el('fullScan').click()");
+        await WaitFor("check break again", longBreak + " && el('reviewTitle').textContent.includes('1 / 3')");
+        await Js("el('sameGame').click()");
+        await WaitFor("resume after break", firstPoint + @" && !el('A').disabled && !el('B').disabled
+          && !v().seeking && v().readyState>=2 && v().currentTime>=113 && v().currentTime<127");
+        await Js("el('B').click()");
+        await WaitFor("score after break", bothScored + " && el('reviewTitle').textContent.includes('2 / 3')");
+        await Js("el('exitReview').click();el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved17.json"));
+        await WaitFor("save resumed game", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("resumed game cleared", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS save manual end, rescan, clear and resume after a long break");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

@@ -5,7 +5,7 @@ const {execFileSync} = require('node:child_process')
 const ffmpeg = path.resolve(__dirname, '../../out/app/ddadca0cf491/core/media/ffmpeg.exe')
 
 function sample(kind) {
-  const lengths = {short:18, many:78, multi:248, joined:14}
+  const lengths = {short:18, many:78, multi:248, joined:14, finish:228}
   if (!Object.hasOwn(lengths,kind)) throw new Error('Unknown full scan fixture')
   const fps = 4, count = lengths[kind] * fps
   const frames = Buffer.alloc(96 * 54 * count)
@@ -15,7 +15,8 @@ function sample(kind) {
     const moving = kind === 'multi'
       ? (t >= 2 && t < 4) || (t >= 114 && t < 126) || (t >= 138 && t < 140) || (t >= 242 && t < 244)
       : kind === 'joined' ? (t >= 2 && t < 5) || (t >= 6 && t < 9)
-      : t % 6 >= 2 && t % 6 < 4
+      // TEST-285. A full 21-point sequence, a 90 s break and two more bursts.
+      : (kind !== 'finish' || t < 126 || t >= 216) && t % 6 >= 2 && t % 6 < 4
     const x = 8 + 6 * (n % 13)
     for (let y = 0; y < 54; y++) {
       const row = (n * 54 + y) * 96

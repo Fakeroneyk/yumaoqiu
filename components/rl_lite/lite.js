@@ -10,7 +10,7 @@
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
-  let walks = [], repeats = []
+  let walks = [], repeats = [], candidates = []
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0]}
   const dirty = () => draft !== saved
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
@@ -18,6 +18,13 @@
   const boundary = t => book.clock(t).replace(/^0:/, '').replace(/\.?0+$/, '')
   const length = t => (t / 1000).toFixed(1) + ' 秒'
   const excluded = row => row.choice === 'replay' || row.choice === 'let'
+
+  // A corrected point or undo can move or remove the winning point.
+  // Always take its time from the current ledger, never from a row index.
+  function gameEnd(v) {
+    return v.rows.find(r => r.id === v.terminal)?.end ?? v.finish ?? null
+  }
+  function inGame(row, end) { return end === null || row.end <= end }
 
   function element(tag, text) {
     const el = document.createElement(tag)
@@ -52,7 +59,10 @@
     $('let').hidden = !media
     const blocked = !media || busy || !!timing || searchingAll || framing || pointGuard !== null
     for (const id of ['mark', 'A', 'B', 'pending', 'let']) $(id).disabled = blocked
-    const suspect = needsComparison()
+    const pause = !!review?.checkGap
+    const suspect = needsComparison() || pause
+    if (pause) $('mark').disabled = $('pending').disabled = true
+    if ($('clearEnd')) $('clearEnd').disabled = locked || !!scanning
     if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
     for (const id of ['splitRally','joinRally']) {
       const button = $(id)
@@ -86,11 +96,25 @@
     $('walkList').hidden = !!review || !$('walkRows').childElementCount
   }
 
+  // Keep scan suggestions separate from the editable ledger. Filtering
+  // against the current intervals also handles corrections and undo.
+  function missing(v) {
+    if (!candidates.length) return []
+    const end = gameEnd(v)
+    return RallyMotion.reviewQueue(candidates,v.rows).filter(row=>!row.id && inGame(row,end))
+  }
+
   function analyze(v) {
+    const gaps = missing(v)
+    let gap = 0
     const [a, b] = v.points
     const streak = {A: 0, B: 0}
     let prev, n = 0, loss = null, longest = null
     for (const r of v.rows) {
+      while (gap < gaps.length && gaps[gap].end <= r.start) {
+        prev = null
+        gap++
+      }
       if (excluded(r)) continue
       if (r.choice === 'pending') { prev = null; continue }
       if (!longest || r.end - r.start > longest.end - longest.start) longest = r
@@ -113,7 +137,10 @@
     } else if (longest) {
       message = '回看 ' + stamp(longest.start) + ' 的得分片段，找出创造主动的那一拍，下次练习试着复现。'
     } else if (v.pending) message = '还没有确认得分。请在逐球回看中选择得分方。'
+    if (gaps.length) message += ' 另有 ' + gaps.length + ' 段未核，首段从 ' +
+      boundary(gaps[0].start) + ' 开始。重新找球可补核，连分不跨未核片段。'
     if (v.pending) message += ' 待确认的 ' + v.pending + ' 球暂不计分，连分分开计算。'
+    if (v.finish != null) message += ' 手动局末 ' + boundary(v.finish) + '，后段不计入本局。'
     if (v.terminal) message += v.after ? ' 已超过 21 分制的局末，请检查是否混入下一局。' : ' 按已记分数已到局末。'
     const lets = v.rows.filter(r => r.choice === 'let')
     if (lets.length) {
@@ -128,7 +155,7 @@
     if (lets.length) counts.push('重发 ' + lets.length + ' 条')
     if (ignored) counts.push('不计分 ' + ignored + ' 条')
     if (v.pending) counts.push('待确认 ' + v.pending + ' 条')
-    return {metrics, message, total:counts.join('，') + '。', focus: loss || longest}
+    return {metrics, message, gaps, total:counts.join('，') + '。', focus: loss || longest}
   }
 
   // Row handlers capture one revision. Never apply a detached row to
@@ -214,6 +241,17 @@
       return item
     }))
     $('insight').textContent = (v.rows.length ? report.total : '') + report.message
+    $('clearEnd')?.remove()
+    if (v.finish != null) {
+      const clear = element('button','取消手动局末')
+      clear.id = 'clearEnd'
+      clear.disabled = busy || !!timing || !!review || !!selecting || !!scanning
+      clear.onclick = () => {
+        if (clear.disabled || clear !== $('clearEnd') || scanning || selecting || review || timing) return
+        if (change({type:'finish',end:null})) say('已取消手动局末。可重新整段找球，原记录保留。')
+      }
+      $('insight').after(clear)
+    }
     $('highlight').hidden = !report.focus || !media
     $('highlight').onclick = () => replay(report.focus)
     showWalks(v)
@@ -231,12 +269,21 @@
     if (busy || !draft || timing || selecting || session !== review) return false
     try {
       const next = book.apply(draft, draft.ops.length, action)
-      if ((session || action.entry?.choice === 'let') && book.project(next).after > project().after) {
-        throw new Error('这会把得分或重发排到局末之后，请先核对是否属于同一局。')
+      const before = project(), after = book.project(next)
+      const end = gameEnd(before)
+      if (action.type !== 'undo' && action.type !== 'redo') {
+        // Old drafts can contain late scores. Allow repairs, never a new one.
+        const added = action.type === 'add' || action.type === 'insert'
+        const lateEdit = action.type === 'edit' && action.id !== before.terminal &&
+          !inGame(action.entry,end) && ['A','B','let'].includes(action.entry.choice)
+        if (after.after > before.after || (added && !inGame(action.entry,end)) || lateEdit) {
+          throw new Error('这会把记录排到局末之后。请先核对本局最后一球。')
+        }
       }
-      if (media && book.project(next).rows.at(-1)?.end > media.end) {
+      if (media && Math.max(after.rows.at(-1)?.end || 0,after.finish || 0) > media.end) {
         throw new Error('这条记录超过当前画面范围，请核对原录像。')
       }
+      if (gameEnd(after) !== end) stopScan()
       draft = next
       setResult('')
       requested = null
@@ -326,12 +373,17 @@
     const v = project()
     render()
     if (session.full) {
-      const remaining = session.queue.length - session.index
-      const summary = (area ? '仅找框内 · ' : '') + '已查到片尾 · 本次已核对 ' + confirmed + ' 条 · 跳过 ' +
+      const end = gameEnd(v)
+      const later = end === null ? 0 : session.queue.slice(session.index).filter(r=>!inGame(r,end)).length
+      const remaining = session.queue.length - session.index - later
+      const walkCount = unreviewedWalks(v.rows,end).length
+      const summary = (area ? '仅找框内 · ' : '') + (end === null ? '已查到片尾' : '本局局末 ' + boundary(end)) +
+        ' · 本次已核对 ' + confirmed + ' 条 · 跳过 ' +
         (session.index - confirmed) + ' 条' + (remaining ? ' · 未核 ' + remaining + ' 条' : '') +
-        (walks.length ? ' · 另有疑似走动 ' + walks.length + ' 段待查看' : '')
+        (later ? ' · 局末后 ' + later + ' 段未核分' : '') +
+        (walkCount ? ' · 另有疑似走动 ' + walkCount + ' 段待查看' : '')
       setResult(summary + '。仅统计手动确认的得分，查找可能有遗漏。')
-      if (!remaining) (walks.length ? $('walkList') : $('fullResult')).scrollIntoView({block:'nearest'})
+      if (!remaining) (walkCount ? $('walkList') : $('fullResult')).scrollIntoView({block:'nearest'})
       say(summary + '。可保存进度或导出报告。')
       return
     }
@@ -448,17 +500,54 @@
     $('playTools').append(button)
   }
 
+  // A long quiet period is not proof of a new game. Ask only at a
+  // new candidate beyond all saved rows. A skipped clip is still activity.
+  function longGap(row,v) {
+    if (!review.full || row.id || review.continued === row || gameEnd(v) !== null ||
+        !v.points.some(Boolean)) return false
+    const prior = review.queue[review.index-1]
+    const last = v.rows.at(-1)
+    return row.start - Math.max(prior?.end ?? 0,last.end) >= 60000
+  }
+
+  function offerBreak(row,v) {
+    RallyScore.pause()
+    const session = review
+    const box = $('repeatHint')
+    const resume = element('button','仍是本局')
+    const finish = element('button','本局到这里')
+    resume.id = 'sameGame'
+    finish.id = 'endGame'
+    const end = v.rows.at(-1).end
+    const active = () => review === session && session.checkGap && session.queue[session.index] === row &&
+      !box.inert && box.contains(finish) && !busy && pointGuard === null && draft.ops.length === v.rev
+    resume.onclick = () => {
+      if (!active()) return
+      session.continued = row
+      reviewNext()
+    }
+    finish.onclick = () => {
+      if (!active()) return
+      if (change({type:'finish',end},session)) endReview()
+    }
+    box.replaceChildren(element('p','间隔较长，还是同一局吗？'),resume,finish)
+    say('如已换局或开始训练，点「本局到这里」，本局记到 ' + boundary(end) + '。')
+  }
+
   function reviewNext() {
     if (review.index === review.queue.length) return endReview()
     const row = review.queue[review.index]
+    const v = project()
+    if (!inGame(row,gameEnd(v))) return endReview()
     review.comparing = false
+    review.checkGap = longGap(row,v)
     $('repeatHint').replaceChildren()
     $('splitRally')?.remove()
     $('joinRally')?.remove()
     guardButtons()
     progress()
     $('reviewTitle').textContent = '核分 ' + (review.index + 1) + ' / ' + review.queue.length
-    const entries = project().rows.slice()
+    const entries = v.rows.slice()
     const pos = entries.findIndex(r => r.id === row.id)
     const label = pos < 0 ? '候选' : '第 ' + (pos + 1) + ' 条'
     $('reviewAgain').textContent = '▶ ' + label + '　' + boundary(row.start) + ' – ' + boundary(row.end)
@@ -468,6 +557,7 @@
     say(long ? '这段可能含多球。拖到两球之间，点「从这里拆成两球」。'
       : '看完这球，点得分方。重复画面选「不计分」，看不清可跳过。')
     replay(row)
+    if (review.checkGap) return offerBreak(row,v)
     if (needsComparison()) return offerComparison(row)
     offerSplit(row)
     offerJoin(row)
@@ -499,7 +589,7 @@
     if (!review || pointGuard !== null || busy || !$('boardCanvas').hidden) return
     const session = review
     const row = session.queue[session.index]
-    if (session.comparing || (needsComparison() && choice!=='replay' && choice!=='pending')) return
+    if (session.checkGap || session.comparing || (needsComparison() && choice!=='replay' && choice!=='pending')) return
     if (choice !== 'pending') {
       if (!frameReady()) return
       const {id, start, end, note} = row
@@ -523,8 +613,9 @@
 
   $('issue').onclick = () => {
     if (busy || timing || review || !media) return
-    const queue = project().rows.filter(r => r.choice === 'pending').map(withReference)
-    if (!queue.length) return
+    const v = project(), end = gameEnd(v)
+    const queue = v.rows.filter(r => r.choice === 'pending' && inGame(r,end)).map(withReference)
+    if (!queue.length) return say('待确认记录在局末之后。请先核对本局最后一球。')
     if (scanning) stopScan()
     mark = null
     review = {queue, index:0, confirmed:0}
@@ -651,9 +742,9 @@
       ' 尚未查完。本次结果已丢弃，记分保留。请清除选框后再查，或手动标记。'
   }
 
-  function unreviewedWalks(rows) {
+  function unreviewedWalks(rows, end = gameEnd(project())) {
     if (!walks.length) return []
-    return RallyMotion.reviewQueue(walks,rows).filter(part=>part.walk)
+    return RallyMotion.reviewQueue(walks,rows).filter(part=>part.walk && inGame(part,end))
   }
 
   $('walkList').ontoggle = () => {
@@ -662,7 +753,7 @@
 
   function showWalks(v) {
     const list = $('walkList'), rows = $('walkRows')
-    const gaps = unreviewedWalks(v.rows)
+    const gaps = unreviewedWalks(v.rows,gameEnd(v))
     list.hidden = !!review || !gaps.length
     if (!gaps.length) list.open = false
     list.querySelector('summary').textContent = '疑似走动 ' + gaps.length + ' 段 · 查看'
@@ -714,6 +805,8 @@
     showWalks(project())
     const job = new AbortController()
     const item = media
+    const end = gameEnd(project())
+    const limit = end ?? item.end
     scanning = job
     searchingAll = true
     until = null
@@ -723,20 +816,30 @@
     const onProgress = fraction => {
       if (scanning !== job) return
       $('fullScan').textContent = '取消查找 ' + Math.floor(fraction * 100) + '%'
-      setResult('正在查找，尚未检查 ' + stamp(Math.round(fraction * item.end)) + ' – ' + stamp(item.end) + '。')
+      setResult('正在查找，尚未检查 ' + stamp(Math.round(fraction * limit)) + ' – ' + stamp(limit) + '。')
     }
     try {
-      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:item.end, onProgress, area})
+      const found = await RallyMotion.scanAll(item.url, {signal:job.signal, endMs:limit, onProgress, area})
       if (scanning !== job || media !== item) return
-      const available = RallyMotion.reviewQueue(found, project().rows)
+      const available = RallyMotion.reviewQueue(found, project().rows).filter(row=>inGame(row,end))
       repeats = found.filter(part=>part.repeatOf)
       const queue = available.filter(part=>!part.walk).map(withReference)
       walks = available.filter(part=>part.walk)
-      showWalks(project())
+      // Save this scan even where a decision currently hides the suggestion.
+      // Keep automatic joins as one span, without recording pending ledger rows.
+      const offered = new Map(queue.filter(row=>!row.id).map(row=>[row.start,row.end]))
+      candidates = []
+      for (const part of found) {
+        if (part.walk || part.start < (candidates.at(-1)?.end ?? 0)) continue
+        candidates.push({start:part.start,end:offered.get(part.start) ?? part.end})
+      }
+      requested = null
+      render()
       if (!queue.length) {
-        setResult((area ? '仅找框内 · ' : '') + '已查到片尾，' + (walks.length
+        setResult((area ? '仅找框内 · ' : '') +
+          (end === null ? '已查到片尾，' : '已查到局末 ' + boundary(end) + '，') + (walks.length
           ? '仅找到疑似走动 ' + walks.length + ' 段。请在本局报告中查看。'
-          : '没有新的待核片段。可继续手动标记。'))
+          : '没有新的待核片段。' + (end === null ? '可继续手动标记。' : '后段不计入本局。')))
         say($('fullResult').textContent)
         if (walks.length) $('walkList').scrollIntoView({block:'nearest'})
         return
@@ -746,7 +849,7 @@
       reviewNext()
     } catch (e) {
       if (scanning === job) {
-        setResult(e.name === 'CourtChanged' ? changedView(e,item.end) : '查找中断，未检查完录像。已记结果保留。')
+        setResult(e.name === 'CourtChanged' ? changedView(e,limit) : '查找中断，未检查完录像。已记结果保留。')
         say($('fullResult').textContent, true)
       }
     } finally {
@@ -757,8 +860,9 @@
   async function scan(startMs = 0, previousWindow = null) {
     if (busy || timing || review || selecting || !media) return
     if (scanning) { stopScan(); progress(); say('已取消，记录不变。'); return }
-    if (startMs >= media.end) return say('已到录像末尾，请往前定位后再找。', true)
-    const endMs = Math.min(media.end, startMs + 600000)
+    const limit = gameEnd(project()) ?? media.end
+    if (startMs >= limit) return say('已到局末或录像末尾，请往前定位后再找。', true)
+    const endMs = Math.min(limit, startMs + 600000)
     const span = stamp(startMs) + ' – ' + stamp(endMs)
     stopScan()
     const job = new AbortController()
@@ -812,7 +916,7 @@
         pair.append(go, accept)
         clips.append(pair)
       }
-      if (endMs < media.end) {
+      if (endMs < limit) {
         const next = element('button', '接着找 →')
         next.id = 'scanNext'
         next.onclick = () => { if (clips.contains(next)) scan(endMs, tail) }
@@ -1005,7 +1109,8 @@
       dispose(next)
       throw new Error('录像与进度不匹配，已停止切换。')
     }
-    if ((project().rows.at(-1)?.end || 0) > next.end) {
+    const v = project()
+    if (Math.max(v.rows.at(-1)?.end || 0,v.finish || 0,candidates.at(-1)?.end || 0) > next.end) {
       dispose(next)
       throw new Error('画面短于已有记录，进度未改动，请核对录像。')
     }
@@ -1073,14 +1178,14 @@
   }
   async function restore(file) {
     if (!file.size || file.size > 2097152) throw new Error('请选择简版下载的进度文件。')
-    const loaded = await book.unpack(await file.text())
+    const {scanRanges = [], ...loaded} = await book.unpack(await file.text())
     const v = book.project(loaded)
     if (!host && loaded.base.title.startsWith('对齐-')) {
       throw new Error('这份进度使用了首帧对齐，请用「启动羽迹.cmd」继续复盘。')
     }
     if (!/^(简版|对齐)-[0-9a-f]{40}$/.test(loaded.base.title) ||
         JSON.stringify(loaded.base.initial) !== '[0,0]' || loaded.base.target !== 21 ||
-        loaded.ops.some(o => !['add','insert','edit','split','undo','redo'].includes(o.action.type) ||
+        loaded.ops.some(o => !['add','insert','edit','split','finish','undo','redo'].includes(o.action.type) ||
           (o.action.entry && (!Object.hasOwn(types, o.action.entry.choice) || o.action.entry.start === null)))) {
       throw new Error('请选择由羽迹简版保存的单局进度。')
     }
@@ -1088,7 +1193,7 @@
       throw new Error('进度和本次录像使用不同的起点，请回到保存进度时用的版本。')
     }
     if (media && (loaded.base.title !== draft.base.title ||
-        v.rows.at(-1)?.end > media.end)) {
+        Math.max(v.rows.at(-1)?.end || 0,v.finish || 0,scanRanges.at(-1)?.[1] || 0) > media.end)) {
       throw new Error('这份进度与录像不匹配。本局未更改，请先保存并开启新一局。')
     }
     if (!leave()) return
@@ -1097,7 +1202,8 @@
     mark = until = null
     requested = null
     setResult('')
-    saved = draft = loaded
+    candidates = scanRanges.map(([start,end])=>({start,end}))
+    saved = draft = Object.freeze(loaded)
     resume()
   }
 
@@ -1134,11 +1240,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000)
   }
   $('save').onclick = async () => {
-    const copy = draft
+    const copy = draft, scan = candidates
     try {
-      const data = await book.pack(copy)
+      const scanRanges = scan.map(row=>[row.start,row.end])
+      const data = await book.pack(scanRanges.length ? {...copy,scanRanges} : copy)
       download(data, '羽迹进度-' + copy.id.slice(0, 6) + '-' + copy.ops.length + '.json', 'application/json')
-      if (copy === draft) {
+      if (copy === draft && scan === candidates) {
         requested = copy
         progress()
         say('已请求下载进度。请检查下载目录，确认 JSON 已保存。若取消或失败，可重新保存。')
@@ -1157,6 +1264,7 @@
     const report = analyze(v)
     const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方', report.total,
       ...($('fullResult').hidden ? [] : [$('fullResult').textContent]),
+      ...report.gaps.map(g=>'未核片段　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...unreviewedWalks(v.rows).map(g=>'疑似走动，未核对　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),
       '本局手动记录，待确认不计分。快捷回看最多取前 8 秒，并非完整回合时长。',
@@ -1187,6 +1295,7 @@
   $('reset').onclick = () => {
     if (!leave()) return
     detach()
+    candidates = []
     draft = saved = requested = null
     $('help').open = false
     render()

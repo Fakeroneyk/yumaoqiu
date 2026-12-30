@@ -167,3 +167,50 @@ test('TEST-279 行数和修订上限不允许半次写入', async () => {
   assert.deepEqual(project(final).points,[1,1])
   assert.throws(()=>run(final,undo),/1024/)
 })
+
+test('TEST-285 手动局末只能落在已记末条，可撤销、解除、保存并拒绝越界历史', async () => {
+  const finish=end=>({type:'finish',end})
+  const first=insert('A',10,20), last=insert('B',40,50)
+  const start=record({},first,last)
+  const locked=run(start,finish(50))
+  const middle=run(locked,insert('pending',20,30))
+  assert.equal(project(middle).finish,50)
+  assert.deepEqual(ids(middle),[1,4,2])
+  assert.deepEqual(project(middle).score,[1,1])
+  assert.equal(project(await unpack(await pack(middle))).finish,50)
+  assert.equal(project(run(locked,undo)).finish,null)
+  assert.equal(project(run(locked,undo,redo)).finish,50)
+  assert.equal(project(run(locked,finish(null),insert('B',50,60))).finish,null)
+  assert.equal(project(run(locked,finish(null),undo)).finish,50)
+  assert.equal(project(run(locked,undo,insert('B',50,60))).finish,null)
+  for(const end of [null,undefined,20,49,51,-1,'50',50.5,NaN]) assert.throws(()=>run(start,finish(end)))
+  assert.throws(()=>run(start,{...finish(50),extra:1}))
+  assert.throws(()=>run(locked,finish(50)))
+  assert.throws(()=>run(locked,edit(2,'A',{start:45,end:55})))
+  assert.throws(()=>run(locked,add('let')))
+  assert.throws(()=>run(locked,insert('B',50,60)))
+  assert.throws(()=>run(record({},insert('pending',0,20)),finish(20)))
+  const corrupt=structuredClone(run(locked,undo))
+  corrupt.ops[2].action.end=60
+  await assert.rejects(unpack(encode(corrupt)))
+  const capped=structuredClone(start)
+  for (let i=2;i<1022;i++) capped.ops.push({seq:i+1,parent:i,action:i%2?redo:undo})
+  const final=run(capped,finish(50))
+  assert.equal(project(run(final,undo)).finish,null)
+  capped.ops.push({seq:1023,parent:1022,action:undo})
+  assert.throws(()=>run(capped,finish(20)),/修订/)
+})
+
+test('TEST-285 候选时段独立于人工决定并随进度校验', async () => {
+  const base=record({},insert('A',10,20),insert('A',60,70))
+  const scanRanges=[[20,30],[40,50]]
+  const next=await unpack(await pack({...base,scanRanges}))
+  assert.deepEqual(next.scanRanges,scanRanges)
+  assert.deepEqual(project(next).score,[2,0])
+  assert.deepEqual(project(next).rows,project(base).rows)
+  assert.equal(next.ops.length,2)
+  for (const invalid of [[],null,[[0]],[[2,2]],[[1,0]],[[30,40],[20,25]],[[0,10],[9,11]],
+    [[0,360000000]],[[0,'25']],[[1,3,4]],[[1,2.4]]]) {
+    await assert.rejects(unpack(encode({...base,scanRanges:invalid})))
+  }
+})

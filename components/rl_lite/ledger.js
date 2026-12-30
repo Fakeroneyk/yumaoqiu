@@ -109,6 +109,7 @@
       case 'add':
       case 'insert': names.push('entry'); break
       case 'edit': names.push('id', 'entry'); break
+      case 'finish': names.push('end'); break
       case 'split': names.push('id', 'start', 'cut', 'end'); break
       case 'move': names.push('id', 'delta'); break
       case 'config': names.push('config'); break
@@ -121,6 +122,7 @@
     if (Object.hasOwn(result, 'entry')) result.entry = entry(result.entry)
     if (type === 'config') result.config = settings(result.config)
     if (type === 'move') check(result.delta === 1 || result.delta === -1, '只能每次移动一行。')
+    if (type === 'finish') check(result.end === null || natural(result.end,MAX_TIME))
     if (type === 'split') {
       const {start, cut, end} = result
       check([start,cut,end].every(t => natural(t, MAX_TIME)) && cut-start >= 500 && end-cut >= 500,
@@ -148,10 +150,22 @@
   }
 
   function revise(state, command, seq) {
-    const {config, rows} = state
+    const {config, rows, finish = null} = state
+    if (command.type === 'finish') {
+      // One reversible boundary, never a fabricated point. Derive the allowed
+      // instant from the last saved interval, not from the next candidate.
+      if (command.end === null) check(finish !== null, '尚未指定局末。')
+      else {
+        check(seq < MAX_OPS, '剩余修订次数不足以撤销局末，本次未修改。')
+        check(finish === null && rows.at(-1)?.end === command.end &&
+          rows.every(r=>r.start !== null) && rows.some(r=>r.choice==='A' || r.choice==='B'),
+          '请核对本局最后一条记录。')
+      }
+      return {config, rows, finish:command.end}
+    }
     if (command.type === 'config') {
       check(JSON.stringify(config) !== JSON.stringify(command.config), '设置没有变化。')
-      return {config: command.config, rows}
+      return {config: command.config, rows, finish}
     }
     const next = rows.slice()
     if (command.type === 'split') {
@@ -182,11 +196,12 @@
     }
     let stop = 0
     for (const row of next) {
+      check(finish === null || (row.end !== null && row.end <= finish), '超出手动局末，请先取消局末。')
       if (row.start === null) continue
       check(row.start >= stop, '时刻重叠或次序相反，请检查前后的回合。')
       stop = row.end
     }
-    return {config, rows: next}
+    return {config, rows: next, finish}
   }
 
   // Undo restores a prior state, never a prior operation number. An abandoned
@@ -213,7 +228,21 @@
   }
 
   function replay(input) {
-    const book = record(input, ['schema', 'id', 'base', 'ops'])
+    const fields = ['schema','id','base','ops']
+    if (input && Object.hasOwn(input,'scanRanges')) fields.push('scanRanges')
+    const book = record(input, fields)
+    if (fields.length === 5) {
+      // Optional scan evidence, never a decision or a revision. Require a
+      // chronological list of integer millisecond pairs with no overlap.
+      let end = 0
+      book.scanRanges = list(book.scanRanges, 180000).map(pair => {
+        const [a,b] = list(pair,2)
+        check(natural(a,MAX_TIME) && natural(b,MAX_TIME) && a >= end && b > a)
+        end = b
+        return [a,b]
+      })
+      check(book.scanRanges.length > 0)
+    }
     check(book.schema === 1, '不支持此工作稿版本。')
     check(typeof book.id === 'string' && /^[0-9a-f]{32}$/.test(book.id), '工作稿编号无效。')
     book.base = settings(book.base)
@@ -279,7 +308,7 @@
     })
     return freeze({
       rev: book.ops.length, config, rows, score, points, pending, untimed, terminal, after,
-      change, canUndo: undo.length > 0, canRedo: redo.length > 0
+      finish:current.finish ?? null, change, canUndo: undo.length > 0, canRedo: redo.length > 0
     })
   }
 
@@ -356,6 +385,7 @@
     else if (v.terminal === null) lines.push('按已记得分尚未达到预设局末。')
     else lines.push('按已记得分，回合 #' + v.terminal + ' 首次达到预设局末。')
     if (v.change !== null) lines.push('决胜局换边提示　回合 #' + v.change + ' 后，甲乙身份保持不变。')
+    if (v.finish !== null) lines.push('手动局末　' + clock(v.finish))
     if (v.after) lines.push('局末后仍有 ' + v.after + ' 条得分或重发记录，请核对。')
     if (v.pending) lines.push('仍有待核回合，暂未计分。')
     lines.push('重发由原发球员重发。重播和训练不计分。', '手录时刻仅供查找，未核验录像或整场成绩。', '')
