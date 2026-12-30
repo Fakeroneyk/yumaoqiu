@@ -377,19 +377,44 @@ def scan(catalog, intent, cancelled, progress, current, lease=None):
         return CompletedScan(scope, count, action)
 
 
-def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current, lease=None):
-    import rl_camera_observation as observation
+@contextmanager
+def _observation(catalog, intent, cancelled, progress, lease):
     archive, fp = intent.archive, intent.fingerprint
     with _source(catalog, archive, fp, cancelled, progress, borrow=True, lease=lease) as live:
         video, rotation, recheck, source = live
         _, _, _, packed = _writer(catalog, archive, intent.revision, fp, video, rotation, cancelled)
         scope = packed[0]
         del packed
-        observed = observation.observe(source, recheck, video, scope, prior, keys, deliver, cancelled,
-                                       current, intent.action is changes.Survey)
+        yield video, rotation, recheck, source, scope
         check_cancel(cancelled)
         recheck()
-        return observed
+
+
+def observe(catalog, intent, prior, keys, deliver, cancelled, progress, current, lease=None):
+    import rl_camera_observation as observation
+    with _observation(catalog, intent, cancelled, progress, lease) as live:
+        video, _, recheck, source, scope = live
+        return observation.observe(source, recheck, video, scope, prior, keys, deliver, cancelled,
+                                   current, intent.action is changes.Survey)
+
+
+def frame(catalog, intent, prior, key, cancelled, progress, current, lease):
+    from rl_camera_frame import Transfer
+    import rl_camera_observation as observation
+    with _observation(catalog, intent, cancelled, progress, lease) as live:
+        video, rotation, recheck, source, scope = live
+        transfer = None
+
+        def capture(picture):
+            nonlocal transfer
+            transfer = Transfer(intent.archive, intent.revision, video.ordinal(picture.key), rotation, picture)
+            return False  # A successful decode is never a presentation.
+
+        seen, count = observation.observe(source, recheck, video, scope, prior, (key,), capture, cancelled,
+                                          current, intent.action is changes.Survey)
+        require(count == 0 and transfer is not None)
+        lease.stamp = rl_sources.camera_stamp(source)
+        return seen, transfer
 
 
 def impact(catalog, intent, seen, change, cancelled, progress, lease=None):

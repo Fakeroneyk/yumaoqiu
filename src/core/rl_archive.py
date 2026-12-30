@@ -484,7 +484,8 @@ class Archive:
                 self._camera_handoff = None
             elif self._camera_intent is None or ticket is not self._camera_intent[0]:
                 raise LibraryError("DENIED", "denied")
-            yield
+            # Expose the exact verified observation ledger only inside this locked handoff.
+            yield None if prepared else self._camera_intent[2]
 
     def _take_camera_intent(self, ticket):
         if self._camera_busy:
@@ -527,6 +528,20 @@ class Archive:
                                          lambda: self.camera_current(intent.revision), source)
         self._camera_intent = ticket, intent, seen
         return count
+
+    @checked
+    def _camera_frame(self, ticket, key, cancelled, progress, lease):
+        import rl_camera_archive as camera
+        intent, seen = self._take_camera_intent(ticket)
+        if intent.action is camera.changes.Scan:
+            raise LibraryError("DENIED", "denied")
+        argument(callable(progress) and lease is not None)
+        with self._camera_admission(intent.archive, cancelled, lease) as (catalog, revoked, source):
+            intent.verify_source(catalog, self._last)
+            seen, transfer = camera.frame(catalog, intent, seen, key, revoked, progress,
+                                          lambda: self.camera_current(intent.revision), source)
+        self._camera_intent = ticket, intent, seen
+        return transfer
 
     @checked
     def camera_impact(self, ticket, change, cancelled, progress, lease=None):

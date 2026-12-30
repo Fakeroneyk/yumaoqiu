@@ -236,6 +236,15 @@ class ImportSession:
     def camera_observe(self, ticket, keys, deliver, cancelled, progress):
         return self._camera.observe(self, ticket, keys, deliver, cancelled, progress)
 
+    def camera_frame(self, ticket, key, window, selection, cancelled, progress):
+        return self._camera.frame(self, ticket, key, window, selection, cancelled, progress)
+
+    def camera_block(self, ticket, frame, offset, cancelled):
+        return self._camera.block(self, ticket, frame, offset, cancelled)
+
+    def camera_presented(self, ticket, receipt, window, selection, digest, visible, cancelled):
+        return self._camera.presented(self, ticket, receipt, window, selection, digest, visible, cancelled)
+
     def camera_impact(self, ticket, change, cancelled, progress):
         return self._camera.impact(self, ticket, change, cancelled, progress)
 

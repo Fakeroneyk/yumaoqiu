@@ -25,9 +25,17 @@ class _Request:
         self.ticket = object()
         self.intent = None
         self.display = None
+        self.synchronous = False
+        self.window = self.selection = None
+        self.transfer = self.stamp = None
         self.revoked = Event()
         self.finished = Event()
         self.last = self.end = None
+
+    def discard_frame(self):
+        if self.transfer is not None:
+            self.transfer.pixels = None
+        self.transfer = self.stamp = self.selection = None
 
     def stopped(self, session, cancelled):
         if self.revoked.is_set() or cancelled() is not False:
@@ -66,6 +74,8 @@ class CameraSession:
         finished.wait(timeout)
 
     def _cancel(self):
+        if self._pending is not None:
+            self._pending.discard_frame()
         self._pending = None
         if self._active is not None:
             self._active.revoked.set()
@@ -87,7 +97,7 @@ class CameraSession:
             with self._lock:
                 self._commands -= 1
 
-    def _claim(self, session, ticket=None, *, opening, rev=None):
+    def _claim(self, session, ticket=None, *, opening, rev=None, keep_frame=False):
         with self._lock:
             if session.closed:
                 raise LibraryError("DENIED", "denied")
@@ -101,11 +111,14 @@ class CameraSession:
                 if req is None or ticket is not req.ticket or req.owner is not current_thread():
                     raise LibraryError("DENIED", "denied")
                 req.finished = Event()
+            if self._pending is not None and not keep_frame:
+                self._pending.discard_frame()
             self._pending = None
             self._active = req
             return req
 
-    def _run(self, session, req, cancelled, operation, *, opening=False, retain=False, scanning=False):
+    def _run(self, session, req, cancelled, operation, *, opening=False, retain=False,
+             scanning=False, acknowledge=False):
         # The last check and handoff are serialized against close, cancel and
         # rebind. Check the clock before any caller-supplied cancellation hook.
         try:
@@ -128,12 +141,19 @@ class CameraSession:
                 continuing = opening or retain or scanning
                 ticket = result if opening else req.intent
                 delivery = req.archive._camera_delivery(req.revision, ticket, revoked, prepared=not continuing)
-                with delivery, self._lock:
+                with delivery as seen, self._lock:
                     if req.revoked.is_set() or session.closed or req.archive is not session.archive:
                         raise LibraryError("DENIED", "cancelled")
                     # Close before making a new request available. The outer
                     # context also releases the source on every error path.
                     lease.close()
+                    if acknowledge:
+                        # Both locks are held. No callback, optional digest, external
+                        # ordinal or fallible file release may follow the mark.
+                        if seen is None:
+                            raise LibraryError("DENIED", "denied")
+                        seen.mark(result)
+                        result = True
                     if opening:
                         req.intent = result
                         result = req.ticket
@@ -147,6 +167,7 @@ class CameraSession:
         finally:
             with self._lock:
                 if self._active is req:
+                    req.discard_frame()
                     self._active = None
                     req.finished.set()
 
@@ -163,8 +184,57 @@ class CameraSession:
     def observe(self, session, ticket, keys, deliver, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
         req.display = None
-        return self._run(session, req, cancelled, lambda stop, lease: req.archive.camera_observe(
-            req.intent, keys, deliver, stop, progress, lease), retain=True)
+
+        def observe_now(stop, lease):
+            if req.window is not None:
+                raise LibraryError("DENIED", "denied")
+            req.synchronous = True
+            return req.archive.camera_observe(req.intent, keys, deliver, stop, progress, lease)
+
+        return self._run(session, req, cancelled, observe_now, retain=True)
+
+    def frame(self, session, ticket, key, window, selection, cancelled, progress):
+        req = self._claim(session, ticket, opening=False)
+        req.display = None
+
+        def decode(stop, lease):
+            argument(type(window) is type(selection) is object and window is not selection)
+            if req.synchronous or (req.window is not None and req.window is not window):
+                raise LibraryError("DENIED", "denied")
+            req.window = window
+            req.selection = selection
+            req.transfer = req.archive._camera_frame(req.intent, key, stop, progress, lease)
+            req.stamp = lease.stamp
+            return req.transfer.info
+
+        return self._run(session, req, cancelled, decode, retain=True)
+
+    def block(self, session, ticket, info, offset, cancelled):
+        req = self._claim(session, ticket, opening=False, keep_frame=True)
+
+        def read(stop, lease):
+            if req.transfer is None:
+                raise LibraryError("DENIED", "denied")
+            result = req.transfer.take(info, offset)
+            req.archive._pin_comparison(req.intent, req.stamp, stop, lease)
+            return result
+
+        return self._run(session, req, cancelled, read, retain=True)
+
+    def presented(self, session, ticket, receipt, window, selection, digest, visible, cancelled):
+        req = self._claim(session, ticket, opening=False, keep_frame=True)
+        # Consume the sole pending delivery before consulting even the clock.
+        transfer, stamp, choice = req.transfer, req.stamp, req.selection
+        req.discard_frame()
+
+        def verify(stop, lease):
+            if transfer is None or window is not req.window or selection is not choice:
+                raise LibraryError("DENIED", "denied")
+            ordinal = transfer.confirm(receipt, digest, visible)
+            req.archive._pin_comparison(req.intent, stamp, stop, lease)
+            return ordinal
+
+        return self._run(session, req, cancelled, verify, retain=True, acknowledge=True)
 
     def impact(self, session, ticket, change, cancelled, progress):
         req = self._claim(session, ticket, opening=False)
