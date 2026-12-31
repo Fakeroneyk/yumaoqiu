@@ -668,6 +668,41 @@ internal sealed partial class LiteWindow
         await Js("el('confirmSave').click();el('reset').click()");
         await WaitFor("pair cleared", "!v() && !rallyDirty()");
         Console.WriteLine("PASS board pair, pause between changes, split two pending, undo at 0:0");
+        // TEST-301. The original scan scored the first and third rallies, skipping the middle.
+        await SelectFile("saved9.json", "bookFile");
+        await WaitFor("restore first and third", bothScored);
+        await SelectFile("full.mp4");
+        await WaitFor("limit source", "v()?.duration===18 && !v().seeking && !el('undo').disabled");
+        await Js("v().pause();v().currentTime=11.25");
+        await WaitFor("limit frame", "v().currentTime===11.25 && !v().seeking && v().readyState>=2");
+        await ExpandScan();
+        await WaitFor("limit available", @"el('limitGame')?.offsetWidth>0 && !el('limitGame').disabled
+          && el('limitGame').textContent.includes('本局到当前画面')");
+        await Js("el('limitGame').click()");
+        await WaitFor("protect third point", bothScored + " && !rallyDirty() && el('status').textContent.includes('已有记录')");
+        await Js("el('undo').click()");
+        await WaitFor("keep original first point", scoredOnce + " && v().currentTime===11.25 && !el('limitGame').disabled");
+        await Js("el('limitGame').click()");
+        const string limitedGame = scoredOnce + " && el('insight').textContent.includes('本局终点 00:11.25')";
+        await WaitFor("limit before practice", limitedGame + " && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("only middle rally", singleClip + " && " + firstPoint + @"
+          && el('reviewAgain').textContent.includes('00:07.1 – 00:10.6')");
+        await Js("el('exitReview').click()");
+        await WaitFor("limit score unchanged", limitedGame + " && !el('save').disabled");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved21.json"));
+        await WaitFor("saved limit", "!el('confirmSave').hidden");
+        string limitedBook = File.ReadAllText("saved21.json");
+        if (!limitedBook.Contains("\"type\":\"limit\",\"end\":11250") ||
+            !limitedBook.Contains("\"scanRanges\":[[1100,4600],[7100,10600]]")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("limited game cleared", "!v() && !rallyDirty()");
+        await SelectFile("saved21.json", "bookFile");
+        await WaitFor("reopen limited game", limitedGame + " && !rallyDirty() && !el('reset').disabled");
+        await Js("el('reset').click()");
+        await WaitFor("limited game closed", "!el('rows').querySelector('.game') && !rallyDirty()");
+        Console.WriteLine("PASS limit protects recorded point, undo, rescan middle only, reopen at 1:0");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

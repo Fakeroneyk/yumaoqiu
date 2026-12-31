@@ -110,6 +110,7 @@
       case 'insert': names.push('entry'); break
       case 'edit': names.push('id', 'entry'); break
       case 'begin': names.push('start'); break
+      case 'limit':
       case 'finish': names.push('end'); break
       case 'split': names.push('id', 'start', 'cut', 'end'); break
       case 'move': names.push('id', 'delta'); break
@@ -124,7 +125,7 @@
     if (type === 'config') result.config = settings(result.config)
     if (type === 'move') check(result.delta === 1 || result.delta === -1, '只能每次移动一行。')
     if (type === 'begin') check(natural(result.start,MAX_TIME))
-    if (type === 'finish') check(result.end === null || natural(result.end,MAX_TIME))
+    if (type === 'finish' || type === 'limit') check(result.end === null || natural(result.end,MAX_TIME))
     if (type === 'split') {
       const {start, cut, end} = result
       check([start,cut,end].every(t => natural(t, MAX_TIME)) && cut-start >= 500 && end-cut >= 500,
@@ -152,7 +153,7 @@
   }
 
   function revise(state, command, seq) {
-    const {config, rows, begin = 0, finish = null} = state
+    const {config, rows, begin = 0, finish = null, limit = null} = state
     if (command.type === 'begin') {
       const start = command.start
       check(start !== begin, '本局起点没有变化。')
@@ -161,9 +162,25 @@
         check(rows.every(r => r.start !== null && r.start >= start),
           '本局起点不能越过已有记录。请定位到第一球之前。')
       }
+      check(limit === null || start < limit, '本局起点必须早于本局终点。')
       return {...state, begin:start}
     }
+    // A user-selected recording boundary may precede any scored rally.
+    // It never supplies a point or changes the legacy last-row rule.
+    if (command.type === 'limit') {
+      const end = command.end
+      check(finish === null, '请先取消手动局末。')
+      check(end !== limit, '本局终点没有变化。')
+      if (end !== null) {
+        check(seq < MAX_OPS, '剩余修订次数不足以撤销终点，本次未修改。')
+        check(end > begin, '本局终点必须晚于本局起点。')
+        check(rows.every(r => r.end !== null && r.end <= end),
+          '本局终点不能截掉已有记录。请定位到最后一球之后。')
+      }
+      return {...state, limit:end}
+    }
     if (command.type === 'finish') {
+      check(limit === null, '请先取消本局终点。')
       // One reversible boundary, never a fabricated point. Derive the allowed
       // instant from the last saved interval, not from the next candidate.
       if (command.end === null) check(finish !== null, '尚未指定局末。')
@@ -210,6 +227,7 @@
     for (const row of next) {
       check(!begin || (row.start !== null && row.start >= begin), '这条记录早于本局起点。请先调整本局起点。')
       check(finish === null || (row.end !== null && row.end <= finish), '超出手动局末，请先取消局末。')
+      check(limit === null || (row.end !== null && row.end <= limit), '超出本局终点，请在「更多」中调整。')
       if (row.start === null) continue
       check(row.start >= stop, '时刻重叠或次序相反，请检查前后的回合。')
       stop = row.end
@@ -321,7 +339,8 @@
     })
     return freeze({
       rev: book.ops.length, config, rows, score, points, pending, untimed, terminal, after,
-      begin:current.begin ?? 0, finish:current.finish ?? null, change, canUndo: undo.length > 0, canRedo: redo.length > 0
+      begin:current.begin ?? 0, finish:current.finish ?? null, limit:current.limit ?? null,
+      change, canUndo: undo.length > 0, canRedo: redo.length > 0
     })
   }
 
@@ -398,6 +417,7 @@
     else if (v.terminal === null) lines.push('按已记得分尚未达到预设局末。')
     else lines.push('按已记得分，回合 #' + v.terminal + ' 首次达到预设局末。')
     if (v.change !== null) lines.push('决胜局换边提示　回合 #' + v.change + ' 后，甲乙身份保持不变。')
+    if (v.limit !== null) lines.push('本局终点　' + clock(v.limit))
     if (v.finish !== null) lines.push('手动局末　' + clock(v.finish))
     if (v.after) lines.push('局末后仍有 ' + v.after + ' 条得分或重发记录，请核对。')
     if (v.pending) lines.push('仍有待核回合，暂未计分。')

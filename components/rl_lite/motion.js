@@ -653,7 +653,7 @@
   // The scoring queue discards a whole overlapping suggestion. The report
   // can still play the parts outside recorded intervals, without treating
   // them as new rallies. Both inputs are ordered, non-overlapping ranges.
-  function reportGaps(found,rows,begin,end) {
+  function reportGaps(found,rows,begin,end,selectedEnd=false) {
     const spans=[]
     function margin(start,end) {
       if (end<=start) return
@@ -676,8 +676,9 @@
       if (stop<=start) continue
       while (i<rows.length && rows[i].end<=start) i++
       if (i===rows.length || rows[i].start>=stop) {
-        // Keep the original rule for a suggestion crossing a game end.
-        if (part.end===stop) spans.push({start,end:stop})
+        // A winning point or last-recorded rally excludes a crossing
+        // suggestion. A user-selected end can keep a partial clip.
+        if (selectedEnd || part.end===stop) spans.push({start,end:stop})
         continue
       }
       if (!long) continue

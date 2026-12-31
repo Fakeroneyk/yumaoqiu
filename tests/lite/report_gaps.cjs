@@ -123,3 +123,15 @@ test('no per-frame allocation and no truncation at the saved interval limit',()=
   const rows=[entry(500,179998001)]
   assert.deepEqual(reportGaps(found,rows,0,null),[found[0],found.at(-1)])
 })
+
+test('TEST-301 clip only the report view at a selected end, preserve the long source',()=>{
+  for (const parts of [[span(0,40000)],[span(0,19500),span(19500,40000)]]) {
+    const rows=[entry(0,13000),entry(26000,28000)]
+    for (const end of [30001,30000,28000]) {
+      assert.deepEqual(reportGaps(parts,rows,0,end,true),[rest(13000,26000)])
+    }
+    assert.deepEqual(reportGaps(parts,[],5000,12000,true),[span(5000,12000)])
+    assert.deepEqual(reportGaps(parts,[],5000,12000),[])
+  }
+  assert.deepEqual(reportGaps([span(0,30000)],[entry(10000,20000)],0,25000,true),[])
+})

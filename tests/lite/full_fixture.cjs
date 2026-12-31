@@ -5,7 +5,7 @@ const {execFileSync} = require('node:child_process')
 const ffmpeg = path.resolve(__dirname, '../../out/app/ddadca0cf491/core/media/ffmpeg.exe')
 
 function sample(kind) {
-  const lengths = {short:18, many:78, multi:248, joined:14, finish:228}
+  const lengths = {short:18, many:78, multi:248, joined:14, finish:228, session:156}
   if (!Object.hasOwn(lengths,kind)) throw new Error('Unknown full scan fixture')
   const fps = 4, count = lengths[kind] * fps
   const frames = Buffer.alloc(96 * 54 * count)
