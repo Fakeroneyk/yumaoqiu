@@ -14,7 +14,7 @@ for(const [i,x,y] of [[11,-25,-50],[12,25,-50],[23,-25,50],[24,25,50]]) {
   person[i]={x:.5+x/1920,y:.5+y/1080,visibility:.99,presence:.99}
 }
 
-async function page() {
+async function page(gpu=false) {
   const segments=[]
   let start
   const ctx=new Proxy({
@@ -45,9 +45,14 @@ async function page() {
     releasePointerCapture(id){ if(this.hasPointerCapture(id)) delete this.capture },
     set textContent(value) { this.replaceChildren(String(value)) },
     get textContent() { return this.childNodes.map(n=>typeof n==='string'?n:n.textContent).join('') },
-    getContext:()=>ctx,checked:true})
+    getContext:kind=>gpu && kind==='webgl2'?{
+      getExtension:id=>id==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:1}:null,
+      getParameter:()=>'test GPU'
+    }:ctx,checked:true})
   const $=id=>nodes[id]??=element()
   const overlay=$('overlay'),video=$('video')
+  $('pauseOnLoss').checked=false
+  $('lossHud').hidden=true
   $('selectionBox').hidden=true
   $('replayHud').hidden=true
   $('rate').value='1'
@@ -114,10 +119,11 @@ async function page() {
   }
   const click=(x=960,y=540)=>pointer('click',x,y)
   const {pose,shuttle}=workers
-  pose.emit({ready:true,mode:'CPU'})
+  pose.emit({ready:true,mode:gpu?'GPU':'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch}
+  return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch,
+    bitmapFactory:fn=>{world.createImageBitmap=fn}}
 }
 
 test('a paused hand change updates the badge without waiting for another frame',async()=>{
@@ -1053,4 +1059,342 @@ test('M5.14 cancel during a file read and ignore a late, malformed payload',asyn
   assert.equal(reads,1)
   assert.match($('noteList').textContent,/先观察/)
   assert(!p.workers.digest)
+})
+
+// TEST-325. Real player callbacks, controlled pose results and source times.
+function armPause(p,on=true) {
+  p.$('pauseOnLoss').checked=on
+  p.$('pauseOnLoss').onchange?.()
+}
+function pauses(p) {
+  const original=p.video.pause
+  let n=0
+  p.video.pause=function(){++n; original.call(this)}
+  return ()=>n
+}
+async function tracked(on=true,poses=[arm(0,low)]) {
+  const p=await startArms(poses)
+  p.pauses=pauses(p)
+  armPause(p,on)
+  return p
+}
+for(const on of [false,true]) for(const reason of ['timeout','two nearby','conflict','cut']) {
+  test('M3.20 pause '+on+' after losing a selection: '+reason,async()=>{
+    const p=await tracked(on,reason==='conflict'?[arm(0,low),arm(90,high)]:undefined)
+    setRate(p,.75)
+    if(reason==='timeout') {
+      await observeArms(p,40,[])
+      await observeArms(p,220,[])
+      assert.equal(p.pauses(),0)
+      await observeArms(p,221,[])
+    } else if(reason==='two nearby') await observeArms(p,70,[arm(4,low),arm(72,low)])
+    else if(reason==='conflict') {
+      await observeArms(p,40,[])
+      await observeArms(p,90,[arm(57,high)])
+    } else {
+      await p.next(90)
+      p.pose.reply({poses:[person],cut:true})
+      p.shuttle.reply(flight)
+    }
+    await tick()
+    stopped(p)
+    checkFlight(p)
+    assert.equal(p.pauses(),Number(on))
+    assert.equal(p.video.paused,on)
+    assert.equal(p.video.playbackRate,.75)
+    assert.equal(p.$('lossHud').hidden,!on)
+    if(on) {
+      assert.match(p.$('lossHud').textContent,/暂停/)
+      assert.equal(p.$('overlay').dataset.drag,'on')
+      assert.equal(p.$('play').textContent,'▶')
+    }
+    for(let i=0;i<2 && p.pose.frames.length;i++) {
+      p.pose.reply({poses:[]})
+      await tick()
+    }
+    assert.equal(p.pauses(),Number(on),'no repeating pause on a still frame')
+  })
+}
+test('M3.20 a short gap with one clear return does not interrupt playback',async()=>{
+  const p=await tracked()
+  await observeArms(p,50,[])
+  await observeArms(p,220,[arm(5,mid)])
+  assert.equal(p.pauses(),0)
+  assert.equal(p.$('badge').hidden,false)
+  assert.equal(p.$('lossHud').hidden,true)
+  await observeArms(p,280,[arm(10,high)])
+  assert.equal(p.$('events').childElementCount,0)
+})
+test('M3.20 an outstanding timely reply can bridge a gap, but not an expired reply',async()=>{
+  for(const delay of [120,221]) {
+    const p=await tracked()
+    await p.next(120)
+    await p.next(120+delay)
+    assert.equal(p.pauses(),Number(delay>220))
+    p.pose.reply({poses:[arm(0,mid)]})
+    assert.equal(p.$('badge').hidden,delay>220)
+    assert.equal(p.pauses(),Number(delay>220))
+  }
+})
+
+async function autoStopped() {
+  const p=await tracked()
+  setRate(p,.5)
+  await observeArms(p,221,[arm(180,high)])
+  await tick()
+  assert.equal(p.pauses(),1)
+  assert.equal(p.$('lossHud').hidden,false)
+  return p
+}
+for(const action of ['play','click','box','turn off','analysis','seek','replace','error','dismiss']) {
+  test('M3.21 clear the loss notice on '+action,async()=>{
+    const p=await autoStopped(), $=p.$
+    const t=p.video.currentTime
+    if(action==='play') await p.video.play()
+    if(action==='click') p.click(1140,540)
+    if(action==='box') drawBox(p,[1035,390],[1245,790])
+    if(action==='turn off') armPause(p,false)
+    if(action==='analysis') { $('analysis').checked=false; $('analysis').onchange() }
+    if(action==='seek') {
+      $('forward').onclick()
+      await seeked(p)
+    }
+    if(action==='replace') await p.open()
+    if(action==='error') p.video.onerror()
+    if(action==='dismiss') p.window.onkeydown({key:'Escape',preventDefault:noop})
+    assert.equal($('lossHud').hidden,true)
+    assert.equal(p.video.paused,action!=='play')
+    if(action==='click' || action==='box') {
+      assert.equal($('badge').hidden,false)
+      assert.equal(readings(p)[0],'68°')
+      assert.equal(p.video.currentTime,t)
+      assert.equal($('events').childElementCount,0)
+      checkFlight(p)
+      await p.video.play()
+      await observeArms(p,261,[arm(180,high)])
+      assert.equal(p.pauses(),1)
+      assert.equal(p.video.playbackRate,.5)
+    } else unselected(p)
+  })
+}
+test('M3.21 intentional release during a short gap must not pause the video',async()=>{
+  const p=await tracked()
+  await observeArms(p,90,[])
+  p.$('release').onclick()
+  await tick()
+  if(p.pose.frames.length) p.pose.reply({poses:[]})
+  await observeArms(p,440,[])
+  assert.equal(p.pauses(),0)
+  assert.equal(p.$('lossHud').hidden,true)
+})
+for(const action of ['release','disable','new target','already paused','ended','seek','failed']) {
+  test('M3.21 no loss pause after '+action+' during an in-flight request',async()=>{
+    const p=await tracked(), $=p.$
+    await p.next(80)
+    if(action==='release') $('release').onclick()
+    if(action==='disable') { $('analysis').checked=false; $('analysis').onchange() }
+    if(action==='new target') p.click()
+    if(action==='already paused') p.video.paused=true
+    if(action==='ended') p.video.ended=true
+    if(action==='seek') { p.video.seeking=true; p.video.onseeking() }
+    p.pose.reply(action==='failed'?{failed:true,detail:'test'}:{poses:[arm(0,mid)],cut:true})
+    await tick()
+    assert.equal(p.pauses(),0)
+    assert.equal($('lossHud').hidden,true)
+    unselected(p)
+  })
+}
+test('M3.21 initial search and an unrelated cut cannot trigger a loss pause',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[]})
+  p.shuttle.reply(flight)
+  await p.video.play()
+  armPause(p)
+  p.click()
+  await tick()
+  const count=pauses(p)
+  p.pose.reply({poses:[],cut:true})
+  await tick()
+  assert.equal(count(),0)
+  assert.equal(p.$('lossHud').hidden,true)
+  unselected(p)
+})
+test('M3.21 resume without a selection, then select again and allow another stop',async()=>{
+  const p=await autoStopped()
+  await p.video.play()
+  await observeArms(p,310,[arm(0,low)])
+  assert.equal(p.pauses(),1)
+  unselected(p)
+  p.click()
+  await observeArms(p,340,[arm(4,low),arm(72,mid)])
+  assert.equal(p.pauses(),2)
+  assert.equal(p.video.paused,true)
+})
+test('M3.21 notes and bookmarks survive a loss. Replay can never trigger another stop',async()=>{
+  const p=await lifts(), $=p.$
+  armPause(p)
+  takeNote(p,'待复查')
+  await p.video.play()
+  const count=pauses(p)
+  await observeArms(p,421,[])
+  await tick()
+  assert.equal(count(),1)
+  stopped(p,1)
+  assert.match($('noteList').textContent,/待复查/)
+  await slow(p)
+  assert.equal($('lossHud').hidden,true)
+  const before=count()
+  await p.next(90)
+  p.pose.reply({poses:[person],cut:true})
+  await tick()
+  assert.equal(count(),before)
+  assert.equal(p.video.paused,false)
+  assert.equal($('lossHud').hidden,true)
+  assert.equal($('replayHud').hidden,false)
+})
+
+test('M3.21 direct resume clears the paused notice before the queued play event',async()=>{
+  const p=await autoStopped()
+  p.$('play').onclick()
+  assert.equal(p.video.paused,false)
+  assert.equal(p.$('lossHud').hidden,true)
+  await tick()
+  assert.equal(p.video.playbackRate,.5)
+  unselected(p)
+})
+
+// REVIEW-325: do not turn model recovery into a tracking decision.
+for(const immediate of [true,false]) {
+  test('BUG-482 GPU fallback clears selection, CPU immediately ready '+immediate,async()=>{
+    const p=await page(true), $=p.$
+    p.pose.reply({poses:[arm(0,low)]})
+    armPause(p)
+    takeNote(p)
+    p.click()
+    assert.equal(readings(p)[0],'90°')
+    await p.video.play()
+    const count=pauses(p)
+    await p.next(40)
+    p.pose.reply({failed:true,detail:'controlled GPU failure'})
+    const cpu=p.workers.pose
+    assert.notEqual(cpu,p.pose)
+    if(!immediate) await p.next(240)
+    assert.equal(count(),0)
+    assert.equal($('poseState').dataset.state,'loading')
+    stopped(p)
+    cpu.emit({ready:true,mode:'CPU'})
+    await tick()
+    p.pose.emit({ready:true,mode:'GPU'})
+    p.pose.emit({epoch:cpu.frames[0].epoch,poses:[arm(0,high)],ms:cpu.frames[0].ms})
+    assert.match($('poseState').textContent,/CPU/)
+    assert.equal($('playerCount').textContent,'0')
+    cpu.reply({poses:[arm(0,high)]})
+    stopped(p)
+    assert.equal(count(),0)
+    assert.equal($('lossHud').hidden,true)
+    assert.match($('noteList').textContent,/先观察/)
+    p.click()
+    assert.equal(readings(p)[0],'68°')
+  })
+}
+test('BUG-482 a GPU failure does not erase a bookmarked replay',async()=>{
+  const p=await page(true)
+  p.pose.reply({poses:[arm(0,low)]})
+  p.shuttle.reply(flight)
+  p.click()
+  await p.video.play()
+  await observeArms(p,100,[arm(0,mid)])
+  await observeArms(p,200,[arm(0,high)])
+  p.items=p.$('events').children
+  await slow(p)
+  p.pose.emit({failed:true,detail:'controlled GPU failure'})
+  assert.equal(p.$('poseState').dataset.state,'loading')
+  assert.equal(p.$('replayHud').hidden,false)
+  assert.equal(readings(p)[0],'90°')
+  assert.equal(p.video.paused,false)
+  assert.equal(p.$('events').childElementCount,1)
+})
+
+// REVIEW-325: a selection explicitly made on the new paused frame is not
+// evidence carried over from before the cut.
+for(const sameFrame of [false,true]) for(const gesture of ['click','drag']) {
+  test('BUG-483 delayed cut during paused '+gesture+', same frame '+sameFrame,async()=>{
+    const p=await tracked()
+    if(!sameFrame) await p.next(120)
+    await p.next(341)
+    assert.equal(p.video.paused,true)
+    if(gesture==='click') p.click(1140,540)
+    else beginBox(p,[1035,390],[1245,790])
+    p.pose.reply({poses:[],cut:true})
+    if(gesture==='drag') {
+      assert.equal(p.$('selectionBox').hidden,false)
+      p.pointer('pointerup',1245,790)
+    }
+    await tick()
+    if(gesture==='drag' && !p.pose.frames[0]?.search) {
+      p.pose.reply({poses:[]})
+      await tick()
+    }
+    const query=checkSearch(p)
+    assert.equal(query.ms,341)
+    assert.equal(!!query.box,gesture==='drag')
+    p.pose.reply({poses:[arm(180,high)]})
+    assert.equal(p.$('badge').hidden,false)
+    assert.equal(readings(p)[0],'68°')
+    assert.equal(p.pauses(),1)
+    assert.equal(p.$('lossHud').hidden,true)
+  })
+}
+for(const kind of ['visible','retry','repeat cut']) {
+  test('BUG-483 paused search on a newly detected cut: '+kind,async()=>{
+    const p=await tracked()
+    await p.next(120)
+    await p.next(341)
+    p.click(1140,540)
+    p.pose.reply({poses:[]})
+    await tick()
+    checkSearch(p)
+    p.pose.reply({poses:kind==='visible'?[arm(180,high)]:[],cut:true})
+    if(kind!=='visible') {
+      await tick()
+      assert.equal(checkSearch(p).ms,341)
+      p.pose.reply(kind==='retry'?{poses:[],zoom:[arm(180,high)]}:{poses:[],cut:true})
+    }
+    await tick()
+    assert.equal(p.$('overlay').hasAttribute('aria-busy'),false)
+    assert.equal(p.pose.frames.filter(f=>f.search).length,0)
+    assert.equal(p.$('badge').hidden,kind==='repeat cut')
+    assert.equal(p.pauses(),1)
+  })
+}
+
+test('BUG-482 pending image capture cannot enter the replacement worker',async()=>{
+  for(const reject of [false,true]) {
+    const p=await page(true)
+    p.pose.reply({poses:[arm(0,low)]})
+    // Leave shuttle busy, so the following request belongs to the GPU.
+    p.click()
+    await p.video.play()
+    armPause(p)
+    let finish,closed=0
+    p.bitmapFactory(()=>new Promise((ok,fail)=>{
+      finish=()=>reject?fail(Error('expired')):ok({close(){closed++}})
+    }))
+    await p.next(90)
+    p.pose.onerror({message:'controlled GPU switch'})
+    p.bitmapFactory(async()=>({close:noop}))
+    const cpu=p.workers.pose
+    cpu.emit({ready:true,mode:'CPU'})
+    await tick()
+    finish()
+    await tick()
+    await p.next(120)
+    assert.equal(closed,Number(!reject))
+    assert.equal(cpu.frames.length,1)
+    assert.equal(cpu.frames[0].ms,90)
+    assert.equal(cpu.frames[0].target,null)
+    assert.equal(p.video.paused,false)
+    cpu.reply({poses:[arm(0,high)]})
+    stopped(p)
+  }
 })

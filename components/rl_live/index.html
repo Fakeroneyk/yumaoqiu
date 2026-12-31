@@ -46,6 +46,7 @@
         </div>
         <div id="hud" hidden><b id="velocity"></b> 像素/秒</div>
         <div id="badge" hidden></div>
+        <div id="lossHud" role="status" hidden></div>
         <div id="replayHud" role="status" hidden></div>
       </div>
       <div class="controls">
@@ -113,6 +114,7 @@
           <select id="side"><option value="right">右手</option><option value="left">左手</option></select>
           <button id="release" disabled>取消选择</button>
         </div>
+        <label class="pauseOption">跟丢时暂停<input type="checkbox" id="pauseOnLoss" autocomplete="off"></label>
         <div id="metrics"></div>
         <article><strong id="phase">等待选择</strong><p id="note">选中后可查看肘膝角度和步幅变化。建议用 0.5× 慢放观察快速动作。</p></article>
       </div>

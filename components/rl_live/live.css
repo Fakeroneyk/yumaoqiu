@@ -43,7 +43,7 @@ h2,.headline{font-size:16px;font-weight:650;letter-spacing:.035em}
 #hud,#badge{position:absolute;top:14px;pointer-events:none;background:#0b131bd9;border-radius:8px;font-size:13px;padding:5px 12px}
 #hud{right:14px;color:var(--gold)}
 #badge{left:14px;color:var(--mint)}
-#replayHud{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none;text-align:center;color:#ffe3a4;background:#0b131be8;border-radius:8px;padding:5px 12px;font-size:13px;font-variant-numeric:tabular-nums}
+#replayHud,#lossHud{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none;text-align:center;color:#ffe3a4;background:#0b131be8;border-radius:8px;padding:5px 12px;font-size:13px;font-variant-numeric:tabular-nums}
 #velocity{font-size:18px}
 .controls{padding:9px 18px 15px}
 #seek{display:block;width:100%;margin:0;height:18px}
@@ -77,6 +77,7 @@ input[type=checkbox]:checked:before{transform:translateX(16px);background:#12332
 #ballState{margin-top:11px;line-height:1.7}
 #lock{color:#cad7df;margin:14px 0;min-height:23px}
 .selection{color:var(--muted);font-size:13px}
+.pauseOption{display:flex;align-items:center;margin-top:12px;color:#cad7df;font-size:13px;cursor:pointer}
 .selection select{color:var(--fg)}
 #release{margin-left:auto;background:none;color:var(--mint);padding-right:0}
 #metrics{margin:16px 0;display:grid;grid-template-columns:repeat(3,1fr);padding:13px 0;border:solid var(--line);border-width:1px 0;text-align:center;font-size:12px;color:var(--muted)}

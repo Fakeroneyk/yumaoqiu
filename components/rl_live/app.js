@@ -6,6 +6,7 @@
   const bones=el('bones'), speed=el('speed'), trail=el('trail'), analysis=el('analysis')
   const poseState=el('poseState'), side=el('side'), form=RallyForm.create()
   const selectionBox=el('selectionBox')
+  const pauseOnLoss=el('pauseOnLoss'), lossHud=el('lossHud')
   let gesture=null,ignoreClick=false
   const active=()=>bones.checked || analysis.checked
   const aspect=()=>video.videoWidth/video.videoHeight || 1
@@ -52,12 +53,14 @@
       lane.ready=false
       lane.worker=null
       console.warn(lane.kind,String(reason).slice(0,180))
-      if(lane===pose && device==='GPU') return init(lane,'CPU')
       if(lane===pose) {
-        poseState.dataset.state='failed'
-        poseState.textContent='姿态不可用，请用新版 Edge 打开并启用图形加速'
+        const fallback=device==='GPU'
+        poseState.dataset.state=fallback?'loading':'failed'
+        poseState.textContent=fallback?'正在切换到 CPU 姿态分析…':'姿态不可用，请用新版 Edge 打开并启用图形加速'
+        poseTime=-1
         people=[]
-        if(!review) clearLock('模型不可用，无法分析动作。')
+        if(!review) clearLock(fallback?'模型切换中，就绪后请重新点选。':'模型不可用，无法分析动作。')
+        if(fallback) init(lane,'CPU')
       } else {
         el('ballState').textContent='球迹分析不可用，请用新版 Edge 重新打开。'
         ball=null
@@ -71,10 +74,19 @@
       // A change of selection invalidates the local observation, not the cut
       // that separates the old frame from the next one in this same video.
       if(lane===pose && d.cut && d.epoch===epoch && !video.seeking) {
-        cancelDrag()
+        // A new click or drag on the still frame belongs to that image.
+        // Discard the old observations, not the user's fresh selection.
+        const still=video.paused && d.ms<=frameTime
+        if(!still || gesture?.ms!==frameTime) cancelDrag()
         people=[]
         poseTime=-1
-        if(probe || focus || missing) clearLock('镜头已变化，请重新点选球员。')
+        const newSearch=still && probe?.paused && probe.ms===frameTime
+        if(!newSearch && (probe || focus || missing)) {
+          // An old cut can invalidate the selection, but must not interrupt
+          // playback on behalf of a selection that has already changed.
+          loseFocus('镜头已变化，请重新点选球员。','镜头变化',
+            lane.sent===lane.revision && !d.failed && fresh(d.ms))
+        }
         draw()
       }
       if(d.epoch!==undefined && (d.epoch!==epoch || lane.sent!==lane.revision)) {
@@ -111,7 +123,7 @@
     if(!media || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
         video.seeking || frameTime===lane.last) return
     lane.busy=true
-    const ms=frameTime, gen=epoch,revision=lane.revision
+    const ms=frameTime, gen=epoch,revision=lane.revision,worker=lane.worker
     lane.requested=ms
     lane.requestRevision=revision
     lane.requestEpoch=gen
@@ -119,6 +131,7 @@
     const poses=lane===shuttle && fresh(poseTime) ? people.map(p=>p.pose) : []
     try {
       const frame=await createImageBitmap(video)
+      if(worker!==lane.worker) { frame.close();return }
       if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane)) {
         frame.close()
         lane.busy=false
@@ -131,6 +144,7 @@
       const search=lane===pose && probe?.paused ? probe : null
       lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target,search},[frame])
     } catch {
+      if(worker!==lane.worker) return
       lane.busy=false
       if(gen!==epoch || revision!==lane.revision) send(lane)
       else if(lane===pose && probe) clearLock('无法读取画面，请重新点选。')
@@ -158,7 +172,7 @@
       if(pose.busy && pose.requestEpoch===epoch && pose.requestRevision===pose.revision &&
           pose.requested>anchor && pose.requested-anchor<=220 && fresh(pose.requested)) {
         if(focus) suspend(anchor)
-      } else clearLock('已失去目标，请重新点选。')
+      } else loseFocus()
     }
     send(shuttle)
     send(pose)
@@ -285,6 +299,7 @@
     clearLock('画面已变化，请重新点选。')
   }
   function clearLock(message='点球员胸腹位置，或暂停后拖框圈住全身。') {
+    lossHud.hidden=true
     if(crop) pose.last=-1
     probe=focus=crop=lastEvent=missing=null
     others=[]
@@ -295,6 +310,17 @@
     showMetrics()
     el('phase').textContent='等待选择'
     el('note').textContent='选中后可看肘膝角度和双脚间距。建议用 0.5× 慢放观察快速动作。'
+  }
+  // Only a confirmed tracking loss can interrupt playback. Manual release,
+  // initial searches, review and ordinary player resets use clearLock alone.
+  function loseFocus(message='已失去目标，请重新点选。',reason='未找到球员',current=true) {
+    const stop=current && pauseOnLoss.checked && analysis.checked && (focus || missing) &&
+      !probe && !review && !video.paused && !video.seeking && !video.ended && !video.error
+    clearLock(message)
+    if(!stop) return
+    video.pause()
+    lossHud.textContent=reason+'，已暂停。点选或拖框重选，也可直接播放。'
+    lossHud.hidden=false
   }
   const rate=el('rate'), replayHud=el('replayHud')
   function setRate(value) {
@@ -449,20 +475,30 @@
     if(!analysis.checked || (!focus && !probe && !missing)) return
     const close=probe ? [] : RallyFocus.nearby(people,focus||missing.player,aspect())
     if(focus && close.length>1)
-      return clearLock('球员靠得太近，请分开后重新点选。')
+      return loseFocus('球员靠得太近，请分开后重新点选。','球员靠得太近')
     const manual=probe && RallyFocus.pick(people,probe,aspect())
     if(manual?.ambiguous) return clearLock('球员重叠，请等分开后重新选择。')
     const next=probe ? manual.player : missing ? RallyFocus.recover(people,missing.player,aspect(),d.ms-missing.ms)
       : RallyFocus.match(people,focus,aspect())
     if(!probe && (close.some(o=>o.player.conflict) || (next && RallyFocus.contested(next,others,aspect(),focus,people))))
-      return clearLock('球员可能交叉，已停止分析。请分开后重新点选。')
+      return loseFocus('球员可能交叉，已停止分析。请分开后重新点选。','球员可能交叉')
     if(!next && !probe && !close.length && d.ms-(missing?.ms??last)<=220) {
       if(!missing) suspend(last)
       // Neighbours can enter during the same 220 ms recovery window.
       for(const {x,y,size} of people) others.push({x,y,size})
       return
     }
-    if(!next) return clearLock(probe?'没有找到清晰的球员，请暂停后只框一人的全身。':'已失去目标，请重新点选。')
+    if(!next && probe) {
+      // The worker skips all crops on a cut. One more pass on this same
+      // paused image can now use the user's region without crossing shots.
+      if(d.cut && probe.paused && !probe.retriedCut) {
+        probe.retriedCut=true
+        pose.last=-1
+        return
+      }
+      return clearLock('没有找到清晰的球员，请暂停后只框一人的全身。')
+    }
+    if(!next) return loseFocus()
     probe=missing=null
     overlay.removeAttribute('aria-busy')
     focus=next
@@ -580,6 +616,9 @@
     draw()
   }
   el('release').onclick=release
+  pauseOnLoss.onchange=()=>{
+    if(!pauseOnLoss.checked) lossHud.hidden=true
+  }
   side.onchange=()=>{
     leaveReview()
     form.reset()
@@ -706,6 +745,7 @@
   video.ontimeupdate=video.onended=finishReview
   video.onplay=()=>{
     if(video.paused) return
+    lossHud.hidden=true
     if(review && review.mode!=='slow') leaveReview()
     cancelDrag()
     overlay.dataset.drag='off'
@@ -728,8 +768,11 @@
   el('play').onclick=()=>{
     if(review && review.mode!=='still') return leaveReview(true)
     leaveReview()
-    if(video.paused) video.play().catch(()=>{if(video.error)video.onerror()})
-    else video.pause()
+    if(video.paused) {
+      // The play event is queued after the element leaves its paused state.
+      lossHud.hidden=true
+      video.play().catch(()=>{if(video.error)video.onerror()})
+    } else video.pause()
   }
   el('rate').onchange=e=>{
     const requested=e.target.value
@@ -742,6 +785,7 @@
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el('deck').requestFullscreen()
   window.onkeydown=e=>{
     if(e.target===el('noteText') || e.isComposing) return
+    if(e.key==='Escape' && !lossHud.hidden) lossHud.hidden=true
     if(e.key==='Escape' && review && !gesture) {
       leaveReview(true)
       return
