@@ -76,7 +76,7 @@ def check():
     (run / "score.mp4").write_bytes(fixture.read_bytes())
     for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed"), ("walk", "bridge"),
                        ("replay", "exact"), ("gap", "still"), ("slow", "slow"), ("break", "multi"),
-                       ("valley", "break")):
+                       ("valley", "break"), ("sideline", "pause")):
         module = {"slow": "gap", "break": "full"}.get(name, name)
         with (run / (name + ".mp4")).open("xb") as output:
             subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).sample(process.argv[2]))",

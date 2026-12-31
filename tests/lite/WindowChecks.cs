@@ -611,6 +611,33 @@ internal sealed partial class LiteWindow
         await Js("el('reset').click()");
         await WaitFor("pause source closed", "!v() && !rallyDirty()");
         Console.WriteLine("PASS pause at 19 s without splitting, scoring or modifying progress");
+        await SelectFile("sideline.mp4");
+        await WaitFor("sideline source", "v()?.duration===40 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("sideline first of two", untouched + @" && !el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
+          && el('joinRally')?.offsetWidth>0 && !el('joinRally').disabled && el('joinRally').textContent.includes('与下一段合为一球')
+          && !v().seeking && v().readyState>=2");
+        await Js("el('joinRally').click()");
+        await WaitFor("sideline joined once", singleClip + " && " + joinedPending + @" && rallyDirty()
+          && el('reviewAgain').textContent.includes('00:00 – 00:40')");
+        await Js("el('exitReview').click()");
+        await WaitFor("sideline pending", joinedPending + @" && !el('undo').disabled && !el('issue').hidden
+          && el('issue').textContent==='1 球待确认' && el('count').textContent==='已记 1 球'");
+        await Js("el('undo').click()");
+        await WaitFor("undo sideline join", @"!el('redo').disabled && el('issue').hidden && !el('rows').querySelector('.game')
+          && el('count').textContent==='已记 0 球' && el('home').textContent==='0' && el('away').textContent==='0'");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved19.json"));
+        await WaitFor("saved sideline", "!el('confirmSave').hidden");
+        var decoder = new JavaScriptSerializer();
+        var envelope = (System.Collections.Generic.Dictionary<string, object>)decoder.DeserializeObject(File.ReadAllText("saved19.json"));
+        var sideBook = (System.Collections.Generic.Dictionary<string, object>)envelope["book"];
+        var ranges = decoder.ConvertToType<int[][]>(sideBook["scanRanges"]);
+        if (ranges.Length != 2 || ranges[0][0] != 0 || ranges[0][1] < 17000 || ranges[0][1] > 22000 ||
+            ranges[0][1] != ranges[1][0] || ranges[1][1] != 40000) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("sideline cleared", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS sideline adjacent candidates, join one pending, undo at 0:0, cut ms " + ranges[0][1]);
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

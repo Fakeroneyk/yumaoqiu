@@ -262,7 +262,65 @@
     return time
   }
 
-  // Pair only adjacent original spans from one scan window. Classification
+  // A moving neighbour can fill every gap in the whole-frame signal.
+  // Only divide long suggestions when two central regions both go quiet
+  // between sustained bursts, while the same sideline stays active.
+  function splitSideline(row,trace) {
+    if (row.walk || row.end-row.start<=30000) return [row]
+    const parts=[], recent=[]
+    const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)]
+    const level=(group,key)=>median(group.map(p=>p[key]))
+    const activeSide=p=>p.upper>=12 && p.lower>=12 && p.centre>=80
+    let start=row.start
+    for (const s of trace) {
+      if (s.previous<row.start) continue
+      if (s.time>row.end) break
+      if (recent.length && recent.at(-1).end!==s.previous) recent.length=0
+      if (!s.stable || !s.grid || s.time-s.previous!==500) {
+        recent.length=0
+        continue
+      }
+      const p={end:s.time,left:0,right:0,upper:0,lower:0,centre:0}
+      for (let y=0;y<9;y++) for (let x=0;x<16;x++) {
+        const i=2*(y*16+x), count=s.grid[i]+s.grid[i+1]
+        if (x<3) p.left+=count
+        else if (x>=13) p.right+=count
+        else if (y>0 && y<8) {
+          p.centre+=count
+          if (y<4) p.upper+=count
+          if (y>4) p.lower+=count
+        }
+      }
+      recent.push(p)
+      if (recent.length>24) recent.shift()
+      // Three seconds of context on each side, 2.5–6 seconds in between.
+      if (recent.length<17 || !activeSide(recent.at(-6))) continue
+      const after=recent.slice(-6)
+      if (after.filter(activeSide).length<4) continue
+      for (let n=recent.length-12;n>=5;n--) {
+        const before=recent.slice(-12-n,-6-n)
+        if (before.filter(activeSide).length<4 || !activeSide(before.at(-1))) continue
+        const middle=recent.slice(-6-n,-6)
+        const base=key=>Math.min(level(before,key),level(after,key))
+        const centre=base('centre')
+        if (middle.some(q=>q.centre>centre*.5) || level(middle,'centre')>centre*.3 ||
+            level(middle,'upper')>base('upper')*.4 || level(middle,'lower')>base('lower')*.4) continue
+        const masked=side=>middle.filter(q=>q[side]>=64 && q[side]>q.centre).length*2>=n
+        if (!masked('left') && !masked('right')) continue
+        const end=before.at(-1).end+n*250
+        parts.push({start,end})
+        start=end
+        recent.splice(0,recent.length-6)
+        break
+      }
+    }
+    if (!parts.length) return [row]
+    parts.push({start,end:row.end})
+    for (let i=1;i<parts.length;i++) gaps.set(parts[i-1],{next:parts[i],continuous:false})
+    return parts
+  }
+
+  // Pair only adjacent spans observed together. Classification
   // replaces walks and replays, so those spans lose the link automatically.
   const gaps = new WeakMap()
 
@@ -502,7 +560,8 @@
     }
     async function finish() {
       if (pending) {
-        for (const part of splitWalks(pending,trace)) {
+        const parts=splitWalks(pending,trace).flatMap(r=>splitSideline(r,trace))
+        for (const part of parts) {
           const checked=await inspect(part)
           const splitAt=quietPoint(checked,trace)
           if (splitAt!==undefined) checked.splitAt=splitAt
@@ -570,34 +629,56 @@
   // can still play the parts outside recorded intervals, without treating
   // them as new rallies. Both inputs are ordered, non-overlapping ranges.
   function reportGaps(found,rows,begin,end) {
-    const gaps=[]
-    let i=0
-    for (const part of found) {
+    const spans=[]
+    function margin(start,end) {
+      if (end<=start) return
+      const last=spans.at(-1)
+      if (last?.rest && last.end===start) last.end=end
+      else spans.push({start,end,rest:true})
+    }
+    // Touching scan ranges can be two halves of the same long activity.
+    // Reconstruct its length after reopening without storing new metadata.
+    let i=0, last=-1, long=false
+    for (let j=0;j<found.length;j++) {
+      const part=found[j]
+      if (j>last) {
+        last=j
+        while (last+1<found.length && found[last+1].start===found[last].end) last++
+        long=found[last].end-part.start>30000
+      }
       const start=Math.max(begin,part.start)
       const stop=Math.min(end??Infinity,part.end)
       if (stop<=start) continue
       while (i<rows.length && rows[i].end<=start) i++
       if (i===rows.length || rows[i].start>=stop) {
         // Keep the original rule for a suggestion crossing a game end.
-        if (part.end===stop) gaps.push({start,end:stop})
+        if (part.end===stop) spans.push({start,end:stop})
         continue
       }
-      if (part.end-part.start<=30000) continue
-      // Suppress tiny margins beside manual marks. Eight seconds is the
-      // duration of a quick replay, not an estimate of a rally's length.
+      if (!long) continue
       let cursor=start
-      for (let j=i;j<rows.length && rows[j].start<stop;j++) {
-        if (rows[j].start-cursor>=8000) gaps.push({start:cursor,end:rows[j].start,rest:true})
-        cursor=rows[j].end
+      for (let k=i;k<rows.length && rows[k].start<stop;k++) {
+        margin(cursor,rows[k].start)
+        cursor=rows[k].end
       }
-      if (stop-cursor>=8000) gaps.push({start:cursor,end:stop,rest:true})
+      margin(cursor,stop)
+    }
+    // Apply the quick-replay threshold to continuous uncovered time. Whole
+    // candidates keep their own buttons even when a margin touches them.
+    const gaps=[]
+    for (let first=0;first<spans.length;) {
+      let last=first
+      while (last+1<spans.length && spans[last+1].start===spans[last].end) last++
+      const showMargins=spans[last].end-spans[first].start>=8000
+      for (let k=first;k<=last;k++) if (!spans[k].rest || showMargins) gaps.push(spans[k])
+      first=last+1
     }
     return gaps
   }
 
   function canJoin(row,next) {
     return !!(row && next && !row.id && !next.id && !row.repeatOf && !next.repeatOf &&
-      !row.walk && !next.walk && row.end<next.start && row.joinEnd===next.end)
+      !row.walk && !next.walk && row.end<=next.start && row.joinEnd===next.end)
   }
 
   globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps})
