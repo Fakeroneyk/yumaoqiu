@@ -42,6 +42,43 @@ function frame(width=1920, height=1080) {
   return {point, pose, people, pick}
 }
 
+test('the paused tap must land on the torso, not merely be near a tiny person',()=>{
+  const {point,people,pose}=frame()
+  const p=pose(27,0,28)
+  assert.equal(RallyFocus.match(people(p),point(),1920/1080).pose,p)
+  assert(!RallyFocus.pick(people(p),point(),1920/1080).player)
+  assert.equal(RallyFocus.pick(people(p),point(25),1920/1080).player.pose,p)
+})
+
+test('a manual box constrains the body itself, including scale, conflicts and both shoulders',()=>{
+  const {point,people,pose}=frame()
+  const region={...point(),box:{...point(-75,-150),w:150/1920,h:400/1080}}
+  const pick=(...poses)=>RallyFocus.pick(people(...poses),region,1920/1080)
+  const p=pose()
+  assert.equal(pick(p,pose(120)).player.pose,p)
+  assert.equal(pick(p,pose(50)).ambiguous,true)
+  for(const candidate of [pose(90),pose(65),pose(0,0,54),pose(0,0,210)]) {
+    assert(!pick(candidate).player)
+  }
+  const conflict=people(p)[0]
+  conflict.conflict=true
+  assert(!RallyFocus.pick([conflict],region,1920/1080).player)
+})
+
+test('point and box crops stay inside horizontal and vertical video boundaries',()=>{
+  for(const aspect of [16/9,9/16]) {
+    for(const point of [{x:.02,y:.98},{x:.99,y:.01},{x:.5,y:.5,box:{x:.45,y:.4,w:.1,h:.2}}]) {
+      const regions=RallyFocus.regions(point,aspect)
+      assert(regions.length>=2 && regions.length<=3)
+      for(const b of regions) {
+        assert(b.x>=0 && b.y>=0 && b.x+b.w<=1.000001 && b.y+b.h<=1.000001)
+        assert(b.x<=point.x && b.x+b.w>=point.x)
+        assert(b.y<=point.y && b.y+b.h>=point.y)
+      }
+    }
+  }
+})
+
 for(const [w,h] of [[1920,1080],[540,960]]) {
   test(`horizontal and vertical offsets use source pixels, ${w}x${h}`, () => {
     const {point,pose,people,pick} = frame(w,h)

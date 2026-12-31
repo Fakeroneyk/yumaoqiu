@@ -5,6 +5,8 @@
   const video=el('video'), overlay=el('overlay'), ctx=overlay.getContext('2d')
   const bones=el('bones'), speed=el('speed'), trail=el('trail'), analysis=el('analysis')
   const poseState=el('poseState'), side=el('side'), form=RallyForm.create()
+  const selectionBox=el('selectionBox')
+  let gesture=null,ignoreClick=false
   const active=()=>bones.checked || analysis.checked
   const aspect=()=>video.videoWidth/video.videoHeight || 1
   const stamp=t=>{
@@ -69,6 +71,7 @@
       // A change of selection invalidates the local observation, not the cut
       // that separates the old frame from the next one in this same video.
       if(lane===pose && d.cut && d.epoch===epoch && !video.seeking) {
+        cancelDrag()
         people=[]
         poseTime=-1
         if(probe || focus || missing) clearLock('镜头已变化，请重新点选球员。')
@@ -125,13 +128,16 @@
       lane.sent=revision
       const anchor=lane===pose && (focus||missing?.player)
       const target=anchor?{x:anchor.x,y:anchor.y,size:anchor.size}:null
-      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target},[frame])
+      const search=lane===pose && probe?.paused ? probe : null
+      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target,search},[frame])
     } catch {
       lane.busy=false
       if(gen!==epoch || revision!==lane.revision) send(lane)
+      else if(lane===pose && probe) clearLock('无法读取画面，请重新点选。')
     }
   }
   function resetFrames() {
+    cancelDrag()
     ++epoch
     pose.last=shuttle.last=poseTime=ballTime=-1
     ball=null
@@ -142,6 +148,8 @@
   function showFrame(ms) {
     if(video.seeking || !media || video.readyState<2) return
     frameTime=ms
+    if(gesture && gesture.ms!==ms) cancelDrag()
+    if(probe?.paused && (!video.paused || probe.ms!==ms)) cancelSearch()
     if(RallyFocus.expired(probe,ms)) clearLock('画面已变化，请暂停后重新点选。')
     const anchor=missing?.ms??poseTime
     if((focus || missing) && ms-anchor>220) {
@@ -180,6 +188,7 @@
   const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],
     [23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]]
   function draw() {
+    overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
     const {x,y,w,h}=bounds()
     const X=p=>x+w*p.x, Y=p=>y+h*p.y
     const unit=Math.max(1,devicePixelRatio*.85,w/1250)
@@ -240,6 +249,7 @@
     el('speedValue').textContent=el('velocity').textContent=valid?Math.round(ball.speed):'—'
   }
   new ResizeObserver(()=>{
+    cancelDrag()
     overlay.width=Math.round(overlay.clientWidth*devicePixelRatio)
     overlay.height=Math.round(overlay.clientHeight*devicePixelRatio)
     draw()
@@ -254,15 +264,20 @@
       return div
     }))
   }
-  function clearLock(message='点击画面中的球员，选择分析对象。') {
+  function cancelSearch() {
+    ++pose.revision
+    clearLock('画面已变化，请重新点选。')
+  }
+  function clearLock(message='点球员胸腹位置，或暂停后拖框圈住全身。') {
     if(crop) pose.last=-1
     probe=focus=crop=lastEvent=missing=null
+    overlay.removeAttribute('aria-busy')
     form.reset()
     el('release').disabled=true
     el('lock').textContent=message
     showMetrics()
     el('phase').textContent='等待选择'
-    el('note').textContent='点球员的胸腹位置，查看肘膝角度和双脚间距。建议用 0.5× 慢放观察快速动作。'
+    el('note').textContent='选中后可看肘膝角度和双脚间距。建议用 0.5× 慢放观察快速动作。'
   }
   function jump(t,event=null) {
     if(!media || video.readyState<1) return
@@ -314,6 +329,7 @@
   }
   function accept(d) {
     if(!d.cut && Boolean(d.local)!==Boolean(crop)) return
+    if(probe?.paused && (!video.paused || probe.ms!==d.ms || probe.ms!==frameTime)) return cancelSearch()
     if(RallyFocus.expired(probe,d.ms)) return clearLock('画面已变化，请暂停后重新点选。')
     const last=poseTime
     poseTime=d.ms
@@ -324,46 +340,123 @@
     if(!analysis.checked || (!focus && !probe && !missing)) return
     if(focus && RallyFocus.nearby(people,focus,aspect()).length>1)
       return clearLock('球员靠得太近，请分开后重新点选。')
-    const next=missing ? RallyFocus.recover(people,missing.player,aspect(),d.ms-missing.ms)
-      : RallyFocus.match(people,focus||probe,aspect())
+    const manual=probe && RallyFocus.pick(people,probe,aspect())
+    if(manual?.ambiguous) return clearLock('球员重叠，请等分开后重新选择。')
+    const next=probe ? manual.player : missing ? RallyFocus.recover(people,missing.player,aspect(),d.ms-missing.ms)
+      : RallyFocus.match(people,focus,aspect())
     if(!next && !probe && !RallyFocus.nearby(people,focus||missing.player,aspect()).length &&
         d.ms-(missing?.ms??last)<=220) {
       if(!missing) suspend(last)
       return
     }
-    if(!next) return clearLock(probe?'此处未找到清晰球员，请暂停后点胸腹位置。':'已失去目标，请重新点选。')
+    if(!next) return clearLock(probe?'没有找到清晰的球员，请暂停后只框一人的全身。':'已失去目标，请重新点选。')
     probe=missing=null
+    overlay.removeAttribute('aria-busy')
     focus=next
     if(crop) crop=around(next)
     inspect(d.ms)
   }
-  overlay.onclick=e=>{
-    if(!media || !analysis.checked || video.seeking || video.readyState<2) return
-    const box=bounds()
-    const x=(e.offsetX*overlay.width/overlay.clientWidth-box.x)/box.w
-    const y=(e.offsetY*overlay.height/overlay.clientHeight-box.y)/box.h
-    if(x<0 || x>1 || y<0 || y>1) return
+  function choose(point) {
     review=null
     ++pose.revision
     clearLock()
-    const selected=fresh(poseTime) && RallyFocus.match(people,{x,y},aspect())
-    if(selected) {
-      focus=selected
-      crop=around(selected)
+    const current=video.paused ? poseTime===frameTime : fresh(poseTime)
+    const decision=current && RallyFocus.pick(people,point,aspect())
+    if(decision.player) {
+      focus=decision.player
+      crop=around(focus)
       inspect(poseTime)
-    } else if(fresh(poseTime) && RallyFocus.nearby(people,{x,y},aspect()).length>1) {
+    } else if(decision.ambiguous) {
       clearLock('球员重叠，请等分开后重新选择。')
     } else if(pose.ready) {
-      // A second, local detection gives a small, distant player more pixels.
-      probe={x,y,ms:frameTime}
-      crop=around(probe)
-      el('lock').textContent='正在检查点击位置…'
+      probe={...point,ms:frameTime,paused:video.paused}
+      crop=probe.paused ? RallyFocus.regions(probe,aspect())[0] : around(probe)
+      overlay.setAttribute('aria-busy','true')
+      el('lock').textContent='正在检查选中区域…'
       pose.last=-1
       send(pose)
+    } else {
+      el('lock').textContent='姿态模型尚未就绪。'
     }
     draw()
   }
+  const canPick=()=>media && analysis.checked && !video.seeking && video.readyState>=2
+  function videoPoint(e,clamp=false) {
+    const box=bounds()
+    if(!box.w || !box.h || !overlay.clientWidth || !overlay.clientHeight) return null
+    const x=(e.offsetX*overlay.width/overlay.clientWidth-box.x)/box.w
+    const y=(e.offsetY*overlay.height/overlay.clientHeight-box.y)/box.h
+    if(clamp) return {x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))}
+    return x>=0 && x<=1 && y>=0 && y<=1 ? {x,y} : null
+  }
+  function cancelDrag() {
+    if(!gesture) return
+    const id=gesture.id
+    gesture=null
+    ignoreClick=true
+    selectionBox.hidden=true
+    if(overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id)
+  }
+  function dragBox(e) {
+    const end=videoPoint(e,true)
+    if(!end) return null
+    const {x,y}=gesture.start
+    return {x:Math.min(x,end.x),y:Math.min(y,end.y),w:Math.abs(end.x-x),h:Math.abs(end.y-y)}
+  }
+  overlay.onpointerdown=e=>{
+    if(gesture) { cancelDrag(); return }
+    ignoreClick=false
+    if(!canPick() || !video.paused || e.button!==0 || !e.isPrimary) return
+    const start=videoPoint(e)
+    if(!start) { ignoreClick=true;return }
+    gesture={id:e.pointerId,start,x:e.offsetX,y:e.offsetY,ms:frameTime,dragging:false}
+    // Synthetic events have no capture. Native capture keeps the release
+    // paired with this video even when the pointer leaves its display area.
+    try { overlay.setPointerCapture(e.pointerId) } catch {}
+  }
+  overlay.onpointermove=e=>{
+    if(!gesture || e.pointerId!==gesture.id) return
+    if(!canPick() || !video.paused) return cancelDrag()
+    if(!gesture.dragging && Math.hypot(e.offsetX-gesture.x,e.offsetY-gesture.y)<6) return
+    const box=dragBox(e)
+    if(!box) return cancelDrag()
+    gesture.dragging=true
+    const frame=bounds()
+    Object.assign(selectionBox.style,{
+      left:100*(frame.x+box.x*frame.w)/overlay.width+'%',
+      top:100*(frame.y+box.y*frame.h)/overlay.height+'%',
+      width:100*box.w*frame.w/overlay.width+'%',
+      height:100*box.h*frame.h/overlay.height+'%'
+    })
+    selectionBox.hidden=false
+  }
+  overlay.onpointerup=e=>{
+    if(!gesture || e.pointerId!==gesture.id) return
+    overlay.onpointermove(e)
+    if(!gesture) return
+    const dragging=gesture.dragging,box=dragBox(e)
+    cancelDrag()
+    if(!dragging) {ignoreClick=false;return}
+    if(!box || box.h*video.videoHeight<24 || box.w*video.videoWidth<10) {
+      ++pose.revision
+      review=null
+      clearLock('选框太小，请拖框圈住一人的全身。')
+      draw()
+      return
+    }
+    choose({x:box.x+box.w/2,y:box.y+box.h*.39,box})
+  }
+  overlay.onlostpointercapture=overlay.onpointercancel=e=>{
+    if(gesture?.id===e.pointerId) cancelDrag()
+  }
+  window.onblur=cancelDrag
+  overlay.onclick=e=>{
+    if(ignoreClick) {ignoreClick=false;return}
+    const point=canPick() && videoPoint(e)
+    if(point) choose(point)
+  }
   function release() {
+    cancelDrag()
     review=null
     const local=crop
     clearLock()
@@ -474,12 +567,16 @@
     showFrame(Math.round(video.currentTime*1000))
   }
   video.onplay=()=>{
+    cancelDrag()
+    overlay.dataset.drag='off'
+    if(probe?.paused) cancelSearch()
     el('play').textContent='Ⅱ'
     el('play').ariaLabel='暂停'
     frames=0
     started=performance.now()
   }
   video.onpause=()=>{
+    overlay.dataset.drag=analysis.checked?'on':'off'
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
     el('fps').textContent='已暂停'
@@ -496,6 +593,11 @@
   el('seek').oninput=e=>jump(Number(e.target.value))
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el('deck').requestFullscreen()
   window.onkeydown=e=>{
+    if(e.key==='Escape' && (gesture || probe)) {
+      if(gesture) cancelDrag()
+      else {cancelSearch();draw()}
+      return
+    }
     if(e.code==='Space' && !e.repeat && !e.target.matches('input,select,button')) {
       e.preventDefault()
       el('play').click()

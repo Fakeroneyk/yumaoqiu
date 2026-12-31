@@ -7,7 +7,7 @@ const {join}=require('node:path')
 const vm=require('node:vm')
 require('../../components/rl_live/focus.js')
 
-async function experiment(players=null) {
+async function experiment(players=null,tiles=[]) {
   const events=[]
   const views=[]
   class Canvas {
@@ -23,6 +23,7 @@ async function experiment(players=null) {
   const model={detect(view) {
     views.push(view.box)
     if(players && view.box.length===4) return {landmarks:players}
+    if(tiles.length && view.box.length===8) return {landmarks:tiles.shift()}
     return {landmarks:[positions.map(x=>({x,y:.25,visibility:.9,presence:.95}))]}
   }}
   const self={exports:{PoseLandmarker:{createFromOptions:async()=>model}}}
@@ -35,10 +36,10 @@ async function experiment(players=null) {
     return event
   }
   await send({kind:'pose',device:'CPU'})
-  async function frame(tone,epoch=0,target=null) {
+  async function frame(tone,epoch=0,target=null,search=null) {
     let closed=0
     const frame={width:1280,height:720,close(){closed++},tone}
-    const r=await send({frame,ms:150,epoch,target,crop:{x:.25,y:.25,w:.375,h:.5}})
+    const r=await send({frame,ms:150,epoch,target,search,crop:{x:.25,y:.25,w:.375,h:.5}})
     assert.equal(closed,1)
     return r
   }
@@ -81,4 +82,34 @@ test('reserve a second pass for an unseen target, including one next to a visibl
   assert.equal(missing.poses.length,1)
   assert.equal(missing.zoom.length,1)
   assert.equal(views.length,3)
+})
+
+const probe={x:.5,y:.5,ms:150,paused:true}
+const at=x=>Array.from({length:33},(_,i)=>({x,y:i<20?.44:.56,visibility:.95}))
+test('a paused click tries a tighter field only when still missing and stops on a usable observation',async()=>{
+  for(const pass of [0,1,2,3]) {
+    const {frame,views}=await experiment(pass?[]:[at(.5)],[...Array(Math.max(0,pass-1)).fill([]),[at(.5)]])
+    const result=await frame(42,0,null,probe)
+    assert.equal(views.length,1+pass)
+    const people=RallyFocus.describe([...result.poses,...result.zoom],1280/720)
+    assert.equal(people.length,1)
+    assert(RallyFocus.pick(people,probe,1280/720).player)
+    assert.equal(result.ms,150)
+  }
+})
+
+test('two candidates in the first crop prevent a misleading single-person retry',async()=>{
+  const {frame,views}=await experiment([],[[at(.46),at(.54)],[at(.5)]])
+  const result=await frame(30,0,null,probe)
+  const people=RallyFocus.describe(result.zoom,1280/720)
+  assert.equal(views.length,2)
+  assert(RallyFocus.pick(people,probe,1280/720).ambiguous)
+})
+
+test('no observation can be borrowed from an unrelated area or from after a cut',async()=>{
+  const {frame,views}=await experiment([],[[at(.7)],[at(.8)],[at(.9)],[at(.5)]])
+  assert.equal((await frame(30,0,null,probe)).zoom.length,0)
+  assert.equal(views.length,4)
+  assert.equal((await frame(200,0,null,probe)).zoom.length,0)
+  assert.equal(views.length,5)
 })

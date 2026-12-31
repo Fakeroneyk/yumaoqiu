@@ -30,7 +30,10 @@ h2,.headline{font-size:16px;font-weight:650;letter-spacing:.035em}
 #deck:fullscreen{border:0;border-radius:0;background:#000}
 #deck:fullscreen #stage{height:auto;flex:1}
 #video,#overlay,#empty,#empty>svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#overlay{cursor:crosshair}
+#overlay{cursor:crosshair;user-select:none}
+#overlay[data-drag="on"]{touch-action:none}
+#selectionBox{position:absolute;pointer-events:none;border:2px solid var(--mint);background:#58e7c41a;box-shadow:0 0 0 1px #0a191b99,0 0 0 200vmax #06101852;border-radius:4px}
+#selectionBox:before{content:"框住一人全身";position:absolute;bottom:100%;left:-2px;background:var(--mint);color:#0b2823;padding:2px 8px;white-space:nowrap;border-radius:4px 4px 0 0;font-size:12px;font-weight:600}
 #empty{display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 49%,#193137,#0e1b23 61%,#0b141e)}
 #empty>div{position:relative;text-shadow:0 1px 7px #0c181c;padding:10px}
 #empty h2{font-size:21px;margin:14px 0 5px}

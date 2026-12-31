@@ -23,12 +23,21 @@ async function page() {
     lineTo(x,y){ segments.push([...start,x,y].map(Math.round)) }
   },{get:(obj,name)=>name==='getExtension'?()=>null:obj[name]??noop})
   const nodes={},workers={}
-  const element=()=>({dataset:{},append:noop,prepend:noop,replaceChildren:noop,
+  const element=()=>({dataset:{},style:{},attributes:new Map(),append:noop,prepend:noop,replaceChildren:noop,
+    setAttribute(k,v){ this.attributes.set(k,String(v)) },
+    removeAttribute(k){ this.attributes.delete(k) },
+    hasAttribute(k){ return this.attributes.has(k) },
+    set hidden(v){ if(v) this.setAttribute('hidden',''); else this.removeAttribute('hidden') },
+    get hidden(){ return this.hasAttribute('hidden') },
+    setPointerCapture(id){ this.capture=id },
+    hasPointerCapture(id){ return this.capture===id },
+    releasePointerCapture(id){ if(this.hasPointerCapture(id)) delete this.capture },
     set textContent(value) { this.text=String(value) },
     get textContent() { return this.text??'' },
     getContext:()=>ctx,checked:true})
   const $=id=>nodes[id]??=element()
   const overlay=$('overlay'),video=$('video')
+  $('selectionBox').hidden=true
   let watch,uid=0
   Object.assign(overlay,{width:1920,height:1080,clientWidth:1920,clientHeight:1080})
   Object.assign(video,{videoWidth:1920,videoHeight:1080,duration:80,currentTime:0,
@@ -72,12 +81,17 @@ async function page() {
     watch(0,{mediaTime:ms/1000})
     await tick()
   }
-  const click=(offsetX=960,offsetY=540)=>overlay.onclick({offsetX,offsetY})
+  function pointer(kind,offsetX,offsetY) {
+    const handler=overlay['on'+kind]
+    assert.equal(typeof handler,'function','missing overlay handler for '+kind)
+    handler.call(overlay,{offsetX,offsetY,button:0,pointerId:1,isPrimary:true,preventDefault:noop})
+  }
+  const click=(x=960,y=540)=>pointer('click',x,y)
   const {pose,shuttle}=workers
   pose.emit({ready:true,mode:'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,open,next,click,segments}
+  return {$,video,pose,shuttle,open,next,click,segments,pointer}
 }
 
 test('a paused hand change updates the badge without waiting for another frame',async()=>{
@@ -326,5 +340,174 @@ for(const cut of [false,true]) {
     assert.equal($('badge').hidden,true)
     assert.equal($('release').disabled,true)
     assert.equal($('playerCount').textContent,cut?'1':'2')
+  })
+}
+
+// TEST-317. The drag is in CSS pixels. Worker replies use the full source frame.
+const topLeft=[855,390], bottomRight=[1065,790]
+function beginBox(p,from=topLeft,to=bottomRight) {
+  p.pointer('pointerdown',...from)
+  p.pointer('pointermove',...to)
+  assert.equal(p.$('selectionBox').hidden,false)
+}
+function drawBox(p,from=topLeft,to=bottomRight) {
+  beginBox(p,from,to)
+  p.pointer('pointerup',...to)
+  assert.equal(p.$('selectionBox').hidden,true)
+  p.click(...to) // The synthetic click following a completed drag is not a second choice.
+}
+function checkSearch(p) {
+  assert.equal(p.pose.frames.length,1)
+  const {search,ms}=p.pose.frames[0]
+  assert.ok(search,'a paused retry is tagged with the original selection')
+  assert.equal(search.ms,ms)
+  return search
+}
+function unselected(p) {
+  assert.equal(p.$('badge').hidden,true)
+  assert.equal(p.$('release').disabled,true)
+}
+
+test('M3.15 a visible player is selected on release without re-selecting the far corner',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[person,shifted(350)]})
+  p.shuttle.reply(flight)
+  drawBox(p)
+  await tick()
+  assert.equal(p.$('badge').hidden,false)
+  assert.equal(p.$('release').disabled,false)
+  assert.equal(p.pose.frames.length,0)
+  assert.equal(p.$('playerCount').textContent,'2')
+  checkFlight(p)
+})
+
+test('M3.15 reverse drag for an unseen player sends one normalized full-body box',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[shifted(350)]})
+  drawBox(p,bottomRight,topLeft)
+  await tick()
+  const {box}=checkSearch(p)
+  assert.ok(box)
+  for(const [k,v] of Object.entries({x:855/1920,y:390/1080,w:210/1920,h:400/1080})) {
+    assert.ok(Math.abs(box[k]-v)<1e-6,'normalized '+k)
+  }
+  p.pose.reply({poses:[shifted(350)],zoom:[person]})
+  await tick()
+  assert.equal(p.pose.frames.length,0)
+  assert.equal(p.$('badge').hidden,false)
+  assert.equal(p.$('overlay').dataset.selectedView,'zoom')
+  assert.equal(p.$('playerCount').textContent,'2')
+})
+
+for(const [scene,poses] of [['two inside',[shifted(-40),shifted(40)]],
+    ['neighbor outside',[shifted(116)]]]) {
+  test('M3.15 no box selection for '+scene+' even on a local retry',async()=>{
+    const p=await page()
+    p.pose.reply({poses})
+    drawBox(p)
+    await tick()
+    unselected(p)
+    if(p.pose.frames.length) {
+      assert.ok(checkSearch(p).box)
+      p.pose.reply({poses,zoom:poses})
+      unselected(p)
+    }
+  })
+}
+
+test('M3.15 a small hand motion leaves the choice to the normal click',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[person]})
+  p.pointer('pointerdown',960,540)
+  p.pointer('pointermove',962,541)
+  assert.equal(p.$('selectionBox').hidden,true)
+  p.pointer('pointerup',962,541)
+  unselected(p)
+  p.click(962,541)
+  assert.equal(p.$('badge').hidden,false)
+})
+
+for(const pending of [true,false]) {
+  test('M3.15 a narrow drag supersedes a '+(pending?'pending':'confirmed')+' choice',async()=>{
+    const p=await page()
+    p.pose.reply({poses:pending?[]:[person]})
+    p.shuttle.reply(flight)
+    p.click()
+    await tick()
+    if(pending) checkSearch(p)
+    else assert.equal(p.$('badge').hidden,false)
+    drawBox(p,[1300,390],[1308,790])
+    assert.match(p.$('lock').textContent,/太小/)
+    assert.equal(p.$('overlay').hasAttribute('aria-busy'),false)
+    unselected(p)
+    if(pending) {
+      p.pose.reply({poses:[],zoom:[person]})
+      await tick()
+      if(p.pose.frames.length) {
+        assert(!p.pose.frames[0].search)
+        p.pose.reply({poses:[person]})
+      }
+    }
+    assert.match(p.$('lock').textContent,/太小/)
+    unselected(p)
+    checkFlight(p)
+  })
+}
+
+for(const action of ['cancel','seek']) {
+  test('M3.15 '+action+' during a drag removes the box and invalidates release',async()=>{
+    const p=await page()
+    p.pose.reply({poses:[person]})
+    beginBox(p)
+    if(action==='cancel') p.pointer('pointercancel',...bottomRight)
+    else {
+      p.video.seeking=true
+      p.video.onseeking()
+    }
+    assert.equal(p.$('selectionBox').hidden,true)
+    p.pointer('pointerup',...bottomRight)
+    await tick()
+    unselected(p)
+    assert.equal(p.pose.frames.length,0)
+  })
+}
+
+test('M3.14 an empty paused tap posts a point search for that exact video time',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[]})
+  await p.next(640)
+  p.pose.reply({poses:[]})
+  p.click(720,540)
+  await tick()
+  const search=checkSearch(p)
+  assert.equal(search.ms,640)
+  assert.equal(search.x,720/1920)
+  assert.equal(search.y,.5)
+  assert.ok(!search.box)
+  p.pose.reply({poses:[],zoom:[shifted(-240)]})
+  assert.equal(p.$('badge').hidden,false)
+})
+
+for(const action of ['play','replace']) {
+  test('M3.14 '+action+' invalidates a paused selection even within 220 ms',async()=>{
+    const p=await page()
+    p.pose.reply({poses:[]})
+    p.click()
+    await tick()
+    assert.equal(p.pose.frames.length,1)
+    if(action==='play') {
+      p.video.paused=false
+      p.video.onplay()
+      await p.next(40)
+    } else await p.open()
+    p.pose.reply({poses:[],zoom:[person]})
+    await tick()
+    unselected(p)
+    if(action==='play') await p.next(80)
+    assert.ok(p.pose.frames[0])
+    assert.ok(!p.pose.frames[0].search)
+    p.pose.reply({poses:[person]})
+    unselected(p)
+    assert.equal(p.$('playerCount').textContent,'1')
   })
 }

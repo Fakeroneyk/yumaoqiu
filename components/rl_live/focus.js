@@ -78,6 +78,32 @@
        options[1].distance-options[0].distance<options[0].player.size*.32)) return null
     return options[0].player
   }
+  // A manual selection is narrower than a person's possible travel between
+  // frames. In particular, never use a fixed minimum radius for a distant tap.
+  function pick(players,request,aspect) {
+    const b=request.box
+    const inside=p=>p.x>=b.x && p.x<=b.x+b.w && p.y>=b.y && p.y<=b.y+b.h
+    const candidates=b ? players.filter(inside) : players.filter(p=>
+      Math.hypot((p.x-request.x)*aspect,(p.y-request.y)*.72)<=.65*p.size)
+    const p=candidates[0]
+    if(candidates.length>1 || p?.conflict) return {player:null,ambiguous:true}
+    if(!p) return {player:null,ambiguous:false}
+    if(b && (p.size<.15*b.h || p.size>.46*b.h ||
+        ![11,12,23,24].every(i=>inside(p.pose[i])))) return {player:null,ambiguous:false}
+    return {player:p,ambiguous:false}
+  }
+  function regions({x,y,box},aspect) {
+    const sizes=box ? [Math.max(box.h,box.w*aspect)*1.22,box.h*1.82,box.h*1.03] : [.66,.35,.21]
+    const result=[]
+    for(const extent of sizes) {
+      const h=Math.min(1,Math.max(.12,extent))
+      const w=Math.min(1,h/aspect)
+      if(result.some(r=>Math.abs(r.h-h)<.01)) continue
+      result.push({x:Math.max(0,Math.min(1-w,x-w/2)),
+        y:Math.max(0,Math.min(1-h,y-h/2)),w,h})
+    }
+    return result
+  }
   // A single missing observation blanks the readings immediately. Only allow
   // a short recovery in the same small region, never interpolate an action.
   function recover(players,anchor,aspect,elapsed) {
@@ -89,5 +115,5 @@
     return player
   }
   const expired=(probe,t)=>Boolean(probe && (t<probe.ms || t-probe.ms>220))
-  globalThis.RallyFocus=Object.freeze({visible,describe,merge,match,nearby,recover,expired})
+  globalThis.RallyFocus=Object.freeze({visible,describe,merge,match,pick,regions,nearby,recover,expired})
 })()

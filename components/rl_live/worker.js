@@ -51,6 +51,22 @@
     return landmarks(zoomSurface,{x:x/frame.width,y:y/frame.height,w:w/frame.width,h:h/frame.height})
   }
 
+  // All extra passes use the same paused image. Stop at the first defensible
+  // answer, including an ambiguity. Never pool several crops as extra people.
+  function searchFrame(frame,poses,request) {
+    const aspect=frame.width/frame.height
+    const wide=RallyFocus.describe(poses,aspect)
+    const existing=RallyFocus.pick(wide,request,aspect)
+    if(existing.player || existing.ambiguous) return []
+    for(const box of RallyFocus.regions(request,aspect)) {
+      const zoom=localPose(frame,box)
+      const people=RallyFocus.merge(wide,RallyFocus.describe(zoom,aspect),aspect)
+      const decision=RallyFocus.pick(people,request,aspect)
+      if(decision.player || decision.ambiguous) return zoom
+    }
+    return []
+  }
+
   async function start({kind,wasm,model,device}) {
     if (kind==='shuttle') {
       shuttle=RallyShuttle.create()
@@ -105,7 +121,10 @@
         // A clear full-frame observation is already in source coordinates.
         // A redundant crop can return a slightly different duplicate pose.
         const observed=d.target && RallyFocus.nearby(RallyFocus.describe(poses,w/h),d.target,w/h).length>0
-        const zoom=d.crop && !cut && !observed ? localPose(frame,d.crop) : []
+        let zoom=[]
+        if(d.crop && !cut && !observed) {
+          zoom=d.search && d.search.ms===ms ? searchFrame(frame,poses,d.search) : localPose(frame,d.crop)
+        }
         postMessage({poses,zoom,cut,ms,epoch,seq,local:Boolean(d.crop)})
       }
     } catch (error) {

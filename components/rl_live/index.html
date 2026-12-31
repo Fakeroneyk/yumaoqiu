@@ -24,7 +24,8 @@
     <div id="deck">
       <div id="stage">
         <video id="video" playsinline preload="auto"></video>
-        <canvas id="overlay" aria-label="点击球员躯干，查看动作指标"></canvas>
+        <canvas id="overlay" aria-label="点球员胸腹位置，或暂停后拖框圈住全身"></canvas>
+        <div id="selectionBox" hidden aria-hidden="true"></div>
         <div id="empty">
           <svg viewBox="0 0 900 540" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1">
@@ -82,7 +83,7 @@
     <section class="panel focus">
       <label class="headline">重点球员分析<input type="checkbox" id="analysis" checked></label>
       <div id="detail">
-        <p id="lock" role="status">点击画面中的球员，选择分析对象。</p>
+        <p id="lock" role="status">点球员胸腹位置，或暂停后拖框圈住全身。</p>
         <div class="selection">
           <label for="side">持拍手</label>
           <select id="side"><option value="right">右手</option><option value="left">左手</option></select>
