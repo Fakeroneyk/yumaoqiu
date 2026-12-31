@@ -104,7 +104,7 @@
       reset()
       return {metrics:[],phase:'暂停观察',note,event:null}
     }
-    function push(pose,ms,width,height,side) {
+    function push(pose,ms,width,height,side,pts=null) {
       if (side !== 'left' && side !== 'right') return unavailable('请先选择球员的持拍手。')
       if (!Array.isArray(pose) || !Number.isFinite(ms) || ms < 0 ||
           !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
@@ -127,7 +127,7 @@
         const {x,y,visibility}=pose[i]
         joints[i]={x,y,visibility}
       }
-      p.record={t:p.t,pose:joints,metrics:metrics.map(m=>({...m}))}
+      p.record={t:p.t,pts,pose:joints,metrics:metrics.map(m=>({...m}))}
       const last = history.at(-1)
       if (last && (p.t < last.t || p.t-last.t > 350 || p.w !== last.w || p.h !== last.h ||
           p.side !== last.side || distance(last.hip,p.hip) > 1.25*p.scale ||

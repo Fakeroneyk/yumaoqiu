@@ -108,7 +108,9 @@ async function run() {
           }
           const speed = value.getClientRects().length ? value.textContent.trim() : '—'
           rows.push({left,right,speed,count:el('playerCount').textContent.trim(),time:v.currentTime})
-          if (elapsed>=duration) return rows
+          // A background delay can consume the whole paused interval before
+          // the first paint. Keep the minimum duration AND sample count.
+          if (elapsed>=duration && (!paused || rows.length>=3)) return rows
         }
         throw Error('video stalled')
       },{duration,paused})
@@ -142,6 +144,9 @@ async function run() {
     await pause()
     await seek(3.3)
     noBall(await sample(.3,true))
+    // BUG-503. Even a window shorter than one sample interval must collect
+    // three observations before it can claim that the overlay stayed clear.
+    noBall(await sample(.01,true))
     await play(.5)
     const half = await sample(.9)
     speed(half,.5)

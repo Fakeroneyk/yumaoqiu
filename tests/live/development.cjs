@@ -7,12 +7,50 @@ const {pathToFileURL}=require('node:url')
 const {chromium}=require('playwright')
 const {inputs}=require('../../experiments/exp028/profile.cjs')
 
+// Compare both ends of an actual bookmark with the decoded frame on screen.
+// Only counts are reported. No source coordinates or frame data leave the page.
+async function endpoints(page) {
+  for(const which of ['End','Start','End']) {
+    if(which==='Start' || await page.locator('#compareStart').getAttribute('aria-pressed')==='true')
+      await page.locator('#compare'+which).click()
+    await page.waitForFunction(which=>{
+      const $=id=>document.getElementById(id)
+      return !$('video').seeking && $('video').paused &&
+        ($('compare'+which).getAttribute('aria-pressed')==='true' || $('compareStatus').textContent.includes('无法核对'))
+    },which,{timeout:6000})
+    const result=await page.evaluate(which=>{
+      const $=id=>document.getElementById(id),e=$('events').firstElementChild.current
+      const sample=which==='Start'?e.samples[0]:e.samples.at(-1)
+      const frame=new VideoFrame($('video'))
+      let aligned
+      try {aligned=frame.timestamp===sample.pts && Math.round(frame.timestamp/1000)===sample.t}
+      finally {frame.close()}
+      const fields=['Elbow','Knee','Spread'],hand=e.side==='left'?'左':'右'
+      const values=s=>[hand+'肘投影角',hand+'膝投影角','双踝横距'].map(name=>
+        s.metrics.find(m=>m.label===name)?.value??'—')
+      const numbers=values(sample)
+      const c=$('overlay'),rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let gold=0
+      for(let i=0;i<rgba.length;i+=4)
+        if(rgba[i]>240 && rgba[i+1]>210 && rgba[i+1]<240 && rgba[i+2]<150 && rgba[i+3]>200) gold++
+      return {aligned,painted:gold>8,selected:!$('compare').hidden &&
+          $('compare'+which).getAttribute('aria-pressed')==='true' &&
+          $('compare'+(which==='Start'?'End':'Start')).getAttribute('aria-pressed')==='false',
+        readings:[...$('metrics').querySelectorAll('b')].every((n,i)=>n.textContent===numbers[i]),
+        both:fields.every((id,i)=>$('start'+id).textContent===values(e.samples[0])[i] &&
+          $('end'+id).textContent===values(e.samples.at(-1))[i])}
+    },which)
+    for(const [test,ok] of Object.entries(result)) assert(ok,'replay endpoint '+test)
+  }
+}
+
 // No synthetic landmarks. Inspect the first real bookmark's controls, decoded
 // source times and overlay, returning counts only, never images or positions.
 async function replay(page) {
   const row=page.locator('#events>div').first()
   await row.locator('button').first().click()
   await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'))
+  await endpoints(page)
   const ready=await page.evaluate(()=>{
     const $=id=>document.getElementById(id), v=$('video'), hud=$('replayHud')
     const duration=Number(hud.textContent.match(/(\d+) 毫秒/)?.[1])
@@ -210,6 +248,7 @@ async function run() {
     lag.sort((a,b)=>a-b)
     console.log('aggregate',JSON.stringify(totals),'visible lag p50/p95 ms',lag[Math.floor(lag.length*.5)],
       lag[Math.floor(lag.length*.95)],'errors',errors,'external',external)
+    console.log('verified decoded endpoint visits',replayed*3)
     console.log('verified slow replays',replayed)
     console.log('verified in-memory note round trips',replayed)
     assert(replayed>0)

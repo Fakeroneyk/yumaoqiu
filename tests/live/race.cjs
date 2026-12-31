@@ -90,11 +90,12 @@ async function page(gpu=false) {
     }
   }
   const animations=[]
+  let sourceTime=v=>Math.round(v.currentTime*1e6)
   const world=vm.createContext({
     requestAnimationFrame:fn=>animations.push(fn),
     Worker,Blob,atob,AbortController,setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout,
     VideoFrame:class {
-      constructor(v) { this.timestamp=Math.round(v.currentTime*1e6) }
+      constructor(v) { this.timestamp=sourceTime(v) }
       close() {}
     },console:{warn:noop},devicePixelRatio:1,window:{},performance,
     crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
@@ -103,7 +104,7 @@ async function page(gpu=false) {
     URL:{createObjectURL:()=>String(++uid),revokeObjectURL:noop},
     ResizeObserver:class { observe() {} },createImageBitmap:async()=>({close:noop})
   })
-  for(const name of ['form.js','focus.js','notes.js','correct.js','app.js']) {
+  for(const name of ['form.js','focus.js','notes.js','correct.js','compare.js','app.js']) {
     const path=join(__dirname,'../../components/rl_live',name)
     vm.runInContext(readFileSync(path,'utf8'),world,{filename:name})
   }
@@ -130,6 +131,7 @@ async function page(gpu=false) {
   await open()
   return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch,
     paint:async()=>{for(const fn of animations.splice(0)) fn(0);await tick()},
+    sourceTime:fn=>{sourceTime=fn},
     scanner:analyse=>{world.RallyCorrect={...world.RallyCorrect,analyse}},
     bitmapFactory:fn=>{world.createImageBitmap=fn}}
 }
@@ -1715,3 +1717,217 @@ test('M3.32 two edits and two undos recover the complete original event',async()
   assert.equal(p.items[1].current,next)
   assert.equal($('fixUndo').hidden,true)
 })
+
+// TEST-333. Read the two observations of this bookmark only.
+const column=(p,prefix)=>['Elbow','Knee','Spread'].map(k=>p.$(prefix+k).textContent)
+test('M5.16 only the frozen cue shows the two observations, preserving absent metrics',async()=>{
+  const p=await lifts(2),$=p.$
+  assert.equal($('compare').hidden,true)
+  p.items[0].children[0].onclick()
+  await atCue(p,1.2)
+  assert.equal($('compare').hidden,false)
+  assert.equal($('compareSide').textContent,'右手')
+  assert.match($('compareStart').textContent,/起点.*00:01\.000/)
+  assert.match($('compareEnd').textContent,/提示时刻.*00:01\.200/)
+  assert.deepEqual(column(p,'start'),['90°','—','—'])
+  assert.deepEqual(column(p,'end'),['68°','—','—'])
+  await slow(p)
+  assert.equal($('compare').hidden,true)
+  p.items[1].children[0].onclick()
+  await atCue(p,.2)
+  assert.match($('compareStart').textContent,/00:00\.000/)
+  p.window.onkeydown({key:'Escape',preventDefault:noop})
+  assert.equal($('compare').hidden,true)
+})
+test('M5.16 changing a bookmark updates the side and both columns without positional guesses',async()=>{
+  const p=await lifts(),row=p.items[0],$=p.$
+  const old=row.current
+  const samples=old.samples.map((s,i)=>({...s,metrics:[
+    {label:'双踝横距',value:(60+i*35)+' 像素'},
+    {label:'左膝投影角',value:[180,155,137][i]+'°'},
+    ...(i===0?[{label:'左肘投影角',value:'72°'}]:[])]}))
+  row.update({...old,side:'left',samples,title:'跨步线索'})
+  row.children[0].onclick()
+  await seeked(p)
+  assert.equal($('compareSide').textContent,'左手')
+  assert.deepEqual(column(p,'start'),['72°','180°','60 像素'])
+  assert.deepEqual(column(p,'end'),['—','137°','130 像素'])
+  row.update(old)
+  row.children[0].onclick()
+  await atCue(p,.2)
+  assert.equal($('compareSide').textContent,'右手')
+  assert.deepEqual(column(p,'end'),['68°','—','—'])
+})
+
+function pressed(p,which) {
+  return p.$('compare'+which).attributes.get('aria-pressed')==='true'
+}
+test('M5.17 switch between saved endpoints, keep notes tied to the event',async()=>{
+  const p=await lifts(2),$=p.$
+  p.items[0].children[0].onclick()
+  await atCue(p,1.2)
+  assert.equal(pressed(p,'End'),true)
+  $('compareStart').onclick()
+  assert.equal(pressed(p,'End'),false)
+  assert.equal($('replayHud').hidden,true)
+  assert.deepEqual(readings(p),['—','—','—'])
+  await seeked(p)
+  assert.equal(p.video.currentTime,1)
+  assert.equal(pressed(p,'Start'),true)
+  assert.equal(readings(p)[0],'90°')
+  assert.match($('replayHud').textContent,/起点/)
+  $('addNote').onclick()
+  const draft=$('noteAt').textContent
+  $('noteText').value='原观察'
+  $('compareEnd').onclick()
+  await atCue(p,1.2)
+  assert.equal($('noteText').value,'原观察')
+  assert.ok(draft && draft.includes('举拍线索'))
+  assert.equal($('noteAt').textContent,draft)
+  $('saveNote').onclick()
+  $('compareStart').onclick()
+  await seeked(p)
+  $('noteList').children[0].children[0].onclick()
+  assert.equal(p.video.currentTime,1.2)
+  assert.equal($('compare').hidden,true)
+})
+test('M5.17 rapid choices keep only the newest request and preserve playback speed',async()=>{
+  const p=await lifts(2),$=p.$
+  setRate(p,.75)
+  p.items[1].children[0].onclick()
+  await atCue(p,.2,.75)
+  $('compareStart').onclick()
+  $('compareEnd').onclick()
+  $('compareStart').onclick()
+  await seeked(p)
+  assert.equal(p.video.currentTime,0)
+  assert.equal(pressed(p,'Start'),true)
+  assert.equal(p.video.playbackRate,.75)
+  $('compareEnd').onclick()
+  p.items[0].children[0].onclick()
+  await atCue(p,1.2,.75)
+  assert.match($('compareStart').textContent,/01\.000/)
+  $('compareStart').onclick()
+  await seeked(p)
+  $('correct').onclick()
+  assert.equal($('compare').hidden,true)
+  $('fixCancel').onclick()
+  await atCue(p,1.2,.75)
+})
+const pauseFor=ms=>new Promise(ok=>setTimeout(ok,ms))
+test('M5.17 a stale image delays the selected column and must not paint borrowed joints',async()=>{
+  const p=await lifts(2),$=p.$
+  p.items[0].children[0].onclick()
+  await atCue(p,1.2)
+  p.sourceTime(()=>1200000)
+  $('compareStart').onclick()
+  await seeked(p)
+  assert.equal(pressed(p,'Start'),false)
+  assert.equal(pressed(p,'End'),false)
+  assert.deepEqual(readings(p),['—','—','—'])
+  assert.equal(p.segments.length,0)
+  p.sourceTime(()=>1000000)
+  await pauseFor(75)
+  assert.equal(pressed(p,'Start'),true)
+  assert.equal(readings(p)[0],'90°')
+})
+for(const name of ['replacement','disable','Escape','seek','step','speed']) {
+  test('M5.17 delayed frame after '+name+' cannot restore the old comparison',async()=>{
+    const p=await lifts(2),$=p.$
+    p.items[0].children[0].onclick()
+    await atCue(p,1.2)
+    p.sourceTime(()=>0)
+    $('compareStart').onclick()
+    await seeked(p)
+    await interruptions[name](p)
+    p.sourceTime(()=>1000000)
+    await pauseFor(160)
+    assert.equal($('compare').hidden,true)
+    assert.equal(pressed(p,'Start'),false)
+    assert.equal($('replayHud').hidden,true)
+    assert.equal($('correct').hidden,true)
+  })
+}
+test('M5.17 missing decoded time keeps numbers for comparison but no active column or saved skeleton',async()=>{
+  const p=await lifts(),$=p.$
+  p.sourceTime(()=>{throw Error('unavailable')})
+  p.items[0].children[0].onclick()
+  await seeked(p)
+  await pauseFor(220)
+  assert.equal($('compare').hidden,false)
+  assert.match($('compareStatus').textContent,/无法核对|未核对/)
+  assert.equal(pressed(p,'End'),false)
+  assert.deepEqual(column(p,'end'),['68°','—','—'])
+  assert.deepEqual(readings(p),['—','—','—'])
+  assert.equal(p.segments.length,0)
+})
+
+for(const notify of ['frame','late-frame','seeked','timeupdate']) {
+  test('BUG-499 keep the two observations but drop a stale confirmed skeleton on '+notify,async()=>{
+    const p=await lifts(2),$=p.$
+    p.items[0].children[0].onclick()
+    await atCue(p,1.2)
+    assert.ok(p.segments.length)
+    const fire=()=>{
+      if(notify==='seeked') p.video.onseeked()
+      else if(notify==='timeupdate') p.video.ontimeupdate()
+      else p.listener()(0,{mediaTime:notify==='late-frame' ? .2 : 1.166667})
+    }
+    p.sourceTime(()=>1166667)
+    fire()
+    await tick()
+    assert.equal(pressed(p,'End'),false)
+    assert.equal(pressed(p,'Start'),false)
+    assert.equal(p.segments.length,0)
+    assert.deepEqual(readings(p),['—','—','—'])
+    assert.deepEqual(column(p,'end'),['68°','—','—'])
+    assert.match($('compareStatus').textContent,/核对/)
+    p.sourceTime(()=>1200000)
+    fire()
+    await tick()
+    assert.equal(pressed(p,'End'),true)
+    assert.equal(readings(p)[0],'68°')
+    assert.ok(p.segments.length)
+  })
+}
+
+for(const delta of [-1000,-51,51,1000]) {
+  test('BUG-500 reject a separated capture before it can create an action, offset '+delta,async()=>{
+    const p=await lifts()
+    p.sourceTime(v=>Math.round(v.currentTime*1e6)+delta*1000)
+    for(const [i,wrist] of [low,mid,high].entries()) {
+      await p.next(1000+i*100)
+      if(p.pose.frames.length) p.pose.reply({poses:[arm(0,wrist)]})
+      p.shuttle.reply(flight)
+      if(!i) p.click()
+      await tick()
+    }
+    assert.equal(p.$('events').childElementCount,1)
+    assert.equal(p.$('badge').hidden,true)
+    assert.equal(p.$('playerCount').textContent,'0')
+  })
+}
+for(const offset of [33,200]) {
+  test('BUG-501 no stale live skeleton before or after endpoint verification, offset '+offset,async()=>{
+    const p=await lifts(2),$=p.$
+    p.items[0].children[0].onclick()
+    await atCue(p,1.2)
+    p.sourceTime(()=>1000000+offset*1000)
+    $('compareStart').onclick()
+    await seeked(p)
+    while(p.pose.frames.length) {
+      p.pose.reply({poses:[arm(300,high)]})
+      await tick()
+    }
+    assert.equal($('playerCount').textContent,'0')
+    assert.equal(p.segments.length,0)
+    p.sourceTime(()=>1000000)
+    await pauseFor(75)
+    assert.equal(pressed(p,'Start'),true)
+    assert.equal(readings(p)[0],'90°')
+    assert.ok(p.segments.length && !p.segments.some(line=>line[0]>1200))
+    assert.equal($('playerCount').textContent,'0')
+    p.click(1260,540)
+    assert.equal($('badge').hidden,true,'stale skeleton must not be selectable')
+  })
+}

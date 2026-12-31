@@ -64,6 +64,23 @@
           <button id="full" title="全屏" aria-label="切换全屏"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1H6M12 1H17V6M17 12V17H12M6 17H1V12"/></svg></button>
         </div>
       </div>
+      <section id="compare" hidden aria-label="动作起止对照">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col"><span id="compareSide"></span> · 动作对照</th>
+              <th scope="col"><button id="compareStart" aria-pressed="false">起点</button></th>
+              <th scope="col"><button id="compareEnd" aria-pressed="false">提示时刻</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">肘投影角</th><td id="startElbow"></td><td id="endElbow"></td></tr>
+            <tr><th scope="row">膝投影角</th><td id="startKnee"></td><td id="endKnee"></td></tr>
+            <tr><th scope="row">双踝横距</th><td id="startSpread"></td><td id="endSpread"></td></tr>
+          </tbody>
+        </table>
+        <p id="compareStatus" role="status"></p>
+      </section>
       <div id="fixBar" hidden>
         <button id="correct" hidden>这段选错人</button>
         <button id="fixUndo" hidden>撤销上次改选</button>

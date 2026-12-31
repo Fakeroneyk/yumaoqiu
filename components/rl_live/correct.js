@@ -11,7 +11,7 @@
   function tracker({from,first,to,side,width,height,focus,selection,original=[focus]}) {
     const F=RallyFocus,ar=width/height,form=RallyForm.create()
     let previous=null,others=[],last=null,result=null
-    function put({ms,poses,zoom=[],cut,failed}) {
+    function put({ms,poses,zoom=[],cut,failed},pts) {
       if(!Number.isSafeInteger(ms) || ms<from || ms>to ||
         (last===null ? ms!==first : ms<=last || ms-last>220))
         throw new Uncertain('画面时间不连续，请调整区间。')
@@ -39,7 +39,7 @@
         if(shared || pair.length!==1 || pair[0].conflict)
           throw new Uncertain('首帧与选中姿态不一致，请重新点选。')
       }
-      const a=form.push(next.pose,ms,width,height,side)
+      const a=form.push(next.pose,ms,width,height,side,pts)
       if(!a.metrics.length) throw new Uncertain(a.note)
       if(a.event) {
         if(result) throw new Uncertain('有多个动作，请缩短区间后再试。')
@@ -125,6 +125,7 @@
         // observation. A second decoder can round a boundary seek differently.
         if(last!==null) await read('onseeked',()=>{decoder.currentTime=pos/1000})
         const {source,ms}=await decoded(last===null?video:decoder,pos,last,first,signal)
+        const pts=source.timestamp
         let frame
         try {
           if(source.displayWidth!==width || source.displayHeight!==height)
@@ -147,7 +148,7 @@
           } finally {frame.close()}
           if(reply?.seq!==seq || reply.epoch!==1 || reply.ms!==ms)
             throw new Uncertain('动作分析时间不一致，请重试。')
-          track.put(reply)
+          track.put(reply,pts)
           last=ms
           progress(ms)
         }
