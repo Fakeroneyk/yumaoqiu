@@ -1,0 +1,90 @@
+:root{color-scheme:dark;--fg:#eef4f6;--muted:#96a7b6;--mint:#58e7c4;--lime:#d5fb79;--line:#27323b;--panel:#151d26;--gold:#ffcb78}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#0c1118;color:var(--fg);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button,input,select{font:inherit;color:inherit;cursor:pointer;accent-color:var(--mint)}
+button,select{border:0;border-radius:8px;padding:7px 12px;background:#24303d}
+button:hover,select:hover{background:#354556}
+button:disabled,input:disabled{cursor:default;opacity:.42}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+header,.brand,.title,.foot,.transport,.selection,.layers label,.headline,.device{display:flex;align-items:center;gap:12px}
+header{padding:16px 3vw;border-bottom:1px solid var(--line);background:#10171f}
+.brand{gap:8px;font-size:21px;font-weight:700;letter-spacing:.04em}
+.brand svg,.aqua,#phase{color:var(--mint)}
+.brand span{font-size:16px;letter-spacing:0;color:#abbbc9;font-weight:500}
+.device{margin-left:auto;margin-right:12px;font-size:13px;gap:8px;color:#b6c6d3}
+.device i{width:7px;height:7px;border-radius:100%;background:var(--mint);box-shadow:0 0 10px #58e7c45a}
+.primary,#play{color:#082722;background:var(--mint);font-weight:700}
+.primary{padding:8px 16px}
+.primary:hover,#play:hover{background:#95f3da}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,24vw,375px);gap:24px;max-width:1940px;padding:24px 3vw;margin:auto}
+h1,h2,p{margin:0}
+h1{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h2,.headline{font-size:16px;font-weight:650;letter-spacing:.035em}
+.title{justify-content:space-between;margin:0 0 14px}
+#format,small,.foot,.reading,#ballState,#note,#events:empty:before{color:var(--muted);font-size:13px}
+#format{flex-shrink:0}
+#deck,.panel,.moments{border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+#deck{overflow:hidden;display:flex;flex-direction:column}
+#stage{position:relative;height:clamp(300px,min(39vw,64vh),1000px);background:#06090d;isolation:isolate;overflow:hidden}
+#deck:fullscreen{border:0;border-radius:0;background:#000}
+#deck:fullscreen #stage{height:auto;flex:1}
+#video,#overlay,#empty,#empty>svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#overlay{cursor:crosshair}
+#empty{display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 49%,#193137,#0e1b23 61%,#0b141e)}
+#empty>div{position:relative;text-shadow:0 1px 7px #0c181c;padding:10px}
+#empty h2{font-size:21px;margin:14px 0 5px}
+#empty p{color:#abc0c6}
+#choose{display:inline-flex;padding:19px;background:#153a39;border:1px solid #377669;border-radius:23px;color:var(--mint)}
+#choose:hover{background:#21524b}
+#hud,#badge{position:absolute;top:14px;pointer-events:none;background:#0b131bd9;border-radius:8px;font-size:13px;padding:5px 12px}
+#hud{right:14px;color:var(--gold)}
+#badge{left:14px;color:var(--mint)}
+#velocity{font-size:18px}
+.controls{padding:9px 18px 15px}
+#seek{display:block;width:100%;margin:0;height:18px}
+.transport{margin-top:7px;gap:8px}
+.transport button{padding:6px 9px;background:transparent}
+.transport button:hover:not(:disabled){background:#34424f}
+.transport #play{background:var(--mint);width:38px;height:38px;border-radius:50%}
+.clock,.reading,#metrics b,#hud,#fps,#events button{font-variant-numeric:tabular-nums}
+.clock{margin-left:6px}
+#rate{margin-left:auto}
+#full{display:flex}
+.foot{padding:11px 3px 18px;flex-wrap:wrap;gap:4px 14px}
+#poseState[data-state=ready]:before{content:"● ";color:var(--mint)}
+#poseState[data-state=failed]{color:var(--gold)}
+#fps{margin-left:auto}
+.panel,.moments{padding:19px 21px}
+.panel+.panel{margin-top:16px}
+.layers h2{margin-bottom:12px}
+.layers label,.headline{cursor:pointer}
+.layers label{min-height:48px;border-bottom:1px solid #23303a;gap:9px}
+.mark{width:21px;font:bold 19px/1 "Segoe UI Symbol",sans-serif;text-align:center}
+.gold,#speedValue{color:var(--gold)}
+.lime{color:var(--lime)}
+.reading{margin-left:auto;font-size:12px}
+#speedValue{font-size:15px}
+input[type=checkbox]{appearance:none;flex:none;margin:0 0 0 auto;width:38px;height:22px;background:#46535f;border-radius:22px;position:relative}
+input[type=checkbox]:before{content:"";width:16px;height:16px;position:absolute;top:3px;left:3px;border-radius:50%;background:#dae6ed}
+input[type=checkbox]:checked{background:var(--mint)}
+input[type=checkbox]:checked:before{transform:translateX(16px);background:#12332c}
+.reading+input{margin-left:4px}
+#ballState{margin-top:11px;line-height:1.7}
+#lock{color:#cad7df;margin:14px 0;min-height:23px}
+.selection{color:var(--muted);font-size:13px}
+.selection select{color:var(--fg)}
+#release{margin-left:auto;background:none;color:var(--mint);padding-right:0}
+#metrics{margin:16px 0;display:grid;grid-template-columns:repeat(3,1fr);padding:13px 0;border:solid var(--line);border-width:1px 0;text-align:center;font-size:12px;color:var(--muted)}
+#metrics div+div{border-left:1px solid var(--line)}
+#metrics b{font-size:17px;color:var(--fg);display:block;margin-top:4px}
+article{background:#101920;border-radius:10px;padding:14px;min-height:116px}
+#note{line-height:1.7;margin-top:6px}
+#events{display:flex;gap:8px;flex-wrap:wrap}
+#events:empty:before{content:"播放时会标出举拍、挥动和跨步线索。"}
+#events button{font-size:13px}
+#events button b{color:var(--mint);margin-right:6px}
+@media(max-width:1040px){main{gap:15px;padding:16px} .panel,.moments{padding:16px} .transport{gap:3px}}
+@media(max-width:875px){main{display:block} aside{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:12px;margin-top:14px}.panel+.panel{margin:0} #stage{height:54vw}}
+@media(max-width:650px){main{padding:12px}header{padding:12px}.brand{font-size:18px}.brand span{font-size:14px}.device{display:none}.primary{margin-left:auto;padding:7px 12px}aside{display:block}.panel+.panel{margin-top:12px}#stage{height:max(235px,57vw)}.transport button,.transport select{padding:5px 4px;font-size:12px}.clock,.clock small{margin:0;font-size:11px}.transport #play{width:31px;height:31px}.controls{padding:6px 8px 10px}#empty p{font-size:12px}#empty h2{font-size:17px}#choose{padding:12px}#fps{margin-left:0}}
+@media(max-width:370px){.clock small,.brand span{display:none}}
