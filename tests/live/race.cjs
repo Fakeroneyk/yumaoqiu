@@ -86,10 +86,12 @@ async function page(gpu=false) {
       const frame=this.frames.shift()
       assert.ok(frame,'worker needs a pending frame')
       const {ms,epoch,seq}=frame
-      this.emit({ms,epoch,seq,local:Boolean(frame.crop),...result})
+      this.emit({ms,epoch,seq,refine:frame.refine,local:Boolean(frame.crop),...result})
     }
   }
+  const animations=[]
   const world=vm.createContext({
+    requestAnimationFrame:fn=>animations.push(fn),
     Worker,Blob,atob,console:{warn:noop},devicePixelRatio:1,window:{},performance,
     crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
     document:{getElementById:$,createElement:element,querySelector:element},
@@ -123,6 +125,7 @@ async function page(gpu=false) {
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
   return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch,
+    paint:async()=>{for(const fn of animations.splice(0)) fn(0);await tick()},
     bitmapFactory:fn=>{world.createImageBitmap=fn}}
 }
 
@@ -1398,3 +1401,181 @@ test('BUG-482 pending image capture cannot enter the replacement worker',async()
     stopped(p)
   }
 })
+
+// TEST-327. Explicit animation frame control makes the paused-only window
+// reproducible without relying on timers or trying real media in this VM.
+async function stillCase(first=person) {
+  const p=await page()
+  p.pose.reply({poses:[first]})
+  p.shuttle.reply(flight)
+  p.click()
+  await p.paint()
+  return p
+}
+function detailRequest(p) {
+  const d=p.pose.frames[0]
+  assert.ok(d?.refine && d.crop && !d.search && !d.target)
+  assert.equal(d.ms,0)
+  return d
+}
+test('M3.25 a still image gets one local pass, measured in source pixels, without a bookmark',async()=>{
+  const p=await stillCase(), $=p.$
+  detailRequest(p)
+  assert.deepEqual(readings(p),['—','—','—'])
+  p.pose.reply({zoom:[arm(3,low)]})
+  await p.paint()
+  assert.equal($('overlay').dataset.refined,'true')
+  assert.match($('badge').textContent,/局部/)
+  assert.deepEqual(readings(p),['90°','—','—'])
+  assert.equal(p.pose.frames.length,0)
+  assert.equal($('events').childElementCount,0)
+  assert.equal($('playerCount').textContent,'1')
+  assert.equal($('measurementHint').hidden,false)
+  checkFlight(p)
+  await p.video.play()
+  assert.deepEqual(readings(p),['—','—','—'])
+  assert.equal($('overlay').dataset.refined,'false')
+  await observeArms(p,100,[arm(0,mid)])
+  await observeArms(p,200,[arm(0,high)])
+  assert.equal($('events').childElementCount,0,'a crop cannot start a new movement')
+})
+test('M3.25 keep any original reading and do not run a local pass during playback',async()=>{
+  const ready=await stillCase(arm(0,low))
+  assert.equal(readings(ready)[0],'90°')
+  assert.equal(ready.pose.frames.length,0)
+  assert.match(ready.$('measurementHint').textContent,/右膝/)
+  const p=await page()
+  p.pose.reply({poses:[person]})
+  p.click()
+  await p.video.play()
+  await p.paint()
+  assert.equal(p.pose.frames.length,0)
+  assert.equal(p.$('measurementHint').hidden,true)
+})
+for(const name of ['wrong','conflict','empty','error','cut','tiny','mismatch']) {
+  test('M3.25 refuse a local candidate and retain the original selection: '+name,async()=>{
+    const p=await stillCase()
+    const d=detailRequest(p)
+    const x=arm(0,low)
+    if(name==='tiny') x[16]={...x[14]}
+    const result={zoom:name==='wrong'?[arm(100,low)]:name==='conflict'?[x,arm(48,low)]:name==='empty'?[]:[x]}
+    if(name==='error') result.failed=true
+    if(name==='cut') result.cut=true
+    if(name==='mismatch') result.ms=d.ms+1
+    p.pose.reply(result)
+    await p.paint()
+    assert.equal(p.$('badge').hidden,false)
+    assert.equal(p.$('overlay').dataset.refined,'false')
+    assert.deepEqual(readings(p),['—','—','—'])
+    assert.equal(p.$('metrics').hasAttribute('aria-busy'),false)
+    assert.equal(p.pose.frames.length,0)
+    assert.equal(p.$('poseState').dataset.state,'ready')
+  })
+}
+for(const name of ['release','escape','hand','seek','replace','resume','disable','new choice']) {
+  test('M3.25 invalidate the pending local reading on '+name,async()=>{
+    const p=await stillCase(), $=p.$
+    detailRequest(p)
+    if(name==='release') $('release').onclick()
+    if(name==='escape') p.window.onkeydown({key:'Escape',preventDefault:noop})
+    if(name==='hand') { $('side').value='left';$('side').onchange() }
+    if(name==='seek') { p.video.currentTime=1;await seeked(p) }
+    if(name==='replace') await p.open()
+    if(name==='resume') await p.video.play()
+    if(name==='disable') { $('analysis').checked=false;$('analysis').onchange() }
+    if(name==='new choice') p.click(1550,510)
+    p.pose.reply({zoom:[arm(0,high)]})
+    await p.paint()
+    assert.equal($('overlay').dataset.refined,'false')
+    assert.deepEqual(readings(p),['—','—','—'])
+    assert.equal($('events').childElementCount,0)
+    assert.equal($('lossHud').hidden,true)
+    if(name==='hand') assert.match($('note').textContent,/左/)
+  })
+}
+
+test('M3.25 changing hands on a paused selection preserves the original box',async()=>{
+  for(const dx of [1,6]) {
+    const p=await page()
+    p.pose.reply({poses:[arm(0,low)]})
+    drawBox(p,[930,400],[989,760])
+    assert.equal(readings(p)[0],'90°')
+    p.$('side').value='left'
+    p.$('side').onchange()
+    await p.paint()
+    detailRequest(p)
+    const left=shifted(dx)
+    for(const [i,y] of [[13,-50],[15,0]]) {
+      left[i]={x:.5+(-75+dx)/1920,y:.5+y/1080,visibility:.99,presence:.99}
+    }
+    p.pose.reply({zoom:[left]})
+    assert.deepEqual(readings(p),[dx===1?'90°':'—','—','—'])
+    assert.equal(p.$('overlay').dataset.refined,String(dx===1))
+  }
+})
+
+test('BUG-485 the frame clock must still describe the source capture',async()=>{
+  for(const clock of [101,340,600]) {
+    const p=await page()
+    p.pose.reply({poses:[person]})
+    p.click()
+    await p.video.play()
+    await p.next(100)
+    p.pose.reply({poses:[person]})
+    p.video.currentTime=clock/1000
+    p.video.pause()
+    await tick()
+    await p.paint()
+    assert.equal(p.pose.frames.length,0)
+    assert.equal(p.$('metrics').hasAttribute('aria-busy'),false)
+  }
+})
+test('BUG-486 a repeated torso may be hiding a contradictory wrist in either view',async()=>{
+  for(const order of [false,true]) {
+    const wide=arm(0,low)
+    delete wide[14]
+    const p=await stillCase(wide)
+    const leg=shifted(0)
+    leg[26]={...leg[24],y:.5+110/1080}
+    leg[28]={...leg[24],y:.5+170/1080}
+    const wrist=arm(2,high)
+    p.pose.reply({zoom:order?[leg,wrist]:[wrist,leg]})
+    assert.deepEqual(readings(p),['—','—','—'])
+    const q=await page()
+    q.pose.reply({poses:order?[person,wrist]:[wrist,person]})
+    q.click()
+    await q.paint()
+    if(q.pose.frames.length) q.pose.reply({zoom:[arm(0,low)]})
+    assert.equal(q.$('overlay').dataset.refined,'false')
+    assert.deepEqual(readings(q),[order?'—':'68°','—','—'])
+  }
+})
+for(const mode of ['capture','worker','late']) {
+  test('BUG-487 a stalled local pass must not report loss during playback: '+mode,async()=>{
+    const p=await page()
+    p.pose.reply({poses:[person]})
+    let finish=()=>p.pose.reply({zoom:[arm(0,low)]})
+    if(mode==='capture') p.bitmapFactory(()=>new Promise(ok=>{finish=()=>ok({close:noop})}))
+    p.click()
+    await p.paint()
+    p.bitmapFactory(async()=>({close:noop}))
+    armPause(p)
+    await p.video.play()
+    await p.next(90)
+    if(mode==='late') {
+      await p.next(218)
+      finish()
+      await tick()
+    }
+    await p.next(mode==='late'?450:221)
+    assert.equal(p.video.paused,false)
+    assert.equal(p.$('lossHud').hidden,true)
+    unselected(p)
+    if(mode!=='late') finish()
+    await tick()
+    p.pose.reply({poses:[arm(0,high)]})
+    await tick()
+    unselected(p)
+    assert.equal(p.video.paused,false)
+  })
+}

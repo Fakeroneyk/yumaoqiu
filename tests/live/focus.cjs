@@ -244,3 +244,30 @@ test('M3.18 the 32% separation boundary is inclusive in both directions',()=>{
     }
   }
 })
+
+test('M3.24 localized results must describe one consistent complete body',()=>{
+  const {point,people,pose}=frame(),aspect=1920/1080
+  const source=pose()
+  source[16]={...point(55,10),visibility:.7}
+  const [a]=people(source), [b]=people(pose(6)),[other]=people(pose(55))
+  const check=(list,targets,request)=>RallyFocus.refinement(list,a,targets,aspect,request)
+  assert.equal(check([a],[b]),b)
+  assert.equal(check([a,other],[b]),null)
+  assert.equal(check([a],[b,other]),null)
+  assert.equal(check([a],[{...b,conflict:true}]),null)
+  assert.equal(check([a],[]),null)
+  assert.equal(check([a],people(pose(45))),null)
+  assert.equal(check([a],people(pose(0,0,138))),null)
+  const lean=pose(0,0,80,96)
+  assert.equal(check([a],people(lean)),null)
+  const wrong=pose(3)
+  wrong[16]={...point(-80,20),visibility:.9}
+  assert.equal(check([a],people(wrong)),null)
+  const box={...point(-30,-140),w:59/1920,h:360/1080}
+  assert.equal(check([a],[b],{box}),null,'a new shoulder falls outside the manual box')
+  assert.equal(check([a],people(pose(1)),{box}).pose[16],null,'no limb splicing')
+  for(const aspect of [.55,1.78]) {
+    const r=RallyFocus.detailRegion({...a,x:.98,y:.08},aspect)
+    assert(r.x>=0 && r.y>=0 && r.x+r.w<=1.00001 && r.y+r.h<=1.00001)
+  }
+})

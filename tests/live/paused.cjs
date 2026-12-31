@@ -18,6 +18,7 @@ function observe() {
       this.entry=url
       this.addEventListener('message',({data})=>{
         if(data.poses) window.latest=data
+        if(data.refine && window.detailReplies) window.detailReplies.push(data)
       })
     }
     postMessage(message,transfer) {
@@ -159,5 +160,6 @@ async function run() {
     if(process.argv[4]) assert(totals['box-small']?.matched>0)
   } finally {await browser.close()}
 }
-run().catch(e=>{console.error('paused test failed',e.name,e.code??'',
+module.exports={observe}
+if(require.main===module) run().catch(e=>{console.error('paused test failed',e.name,e.code??'',
   e.stack?.match(/paused\.cjs:(\d+)/)?.[1]);process.exitCode=1})

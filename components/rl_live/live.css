@@ -83,6 +83,7 @@ input[type=checkbox]:checked:before{transform:translateX(16px);background:#12332
 #metrics{margin:16px 0;display:grid;grid-template-columns:repeat(3,1fr);padding:13px 0;border:solid var(--line);border-width:1px 0;text-align:center;font-size:12px;color:var(--muted)}
 #metrics div+div{border-left:1px solid var(--line)}
 #metrics b{font-size:17px;color:var(--fg);display:block;margin-top:4px}
+#measurementHint{font-size:13px;color:var(--muted);margin:-6px 0 12px;overflow-wrap:anywhere}
 article{background:#101920;border-radius:10px;padding:14px;min-height:116px}
 #note{line-height:1.7;margin-top:6px}
 #events{display:flex;gap:8px;flex-wrap:wrap}

@@ -174,3 +174,31 @@ test('平移、缩放和单帧跳点不会凭空产生动作，实例之间互�
   form.reset()
   for(let i=0;i<60;i++) idle(push(form,10*i,pose({wrist:raised})))
 })
+
+test('暂停说明区分持拍肩髋、画面太小和局部缺失，不补角度',()=>{
+  const view=source=>push(create(),0,source)
+  const hidden=pose()
+  hidden[12].visibility=.6
+  assert.match(view(hidden).note,/右肩/)
+  const tiny=view(pose({zoom:.22}))
+  empty(tiny)
+  assert.match(tiny.note,/太小/)
+  assert(!view(pose()).hint)
+  for(const [joint,name] of [[16,'右腕'],[14,'右肘'],[26,'右膝'],[28,'右踝'],[27,'左踝']]) {
+    const points=pose()
+    points[joint].visibility=.64
+    const result=view(points)
+    assert.match(result.hint,new RegExp(name))
+    assert(result.metrics.length>0)
+  }
+  assert.match(view(pose({wrist:[551,180]})).hint,/太短/)
+  const incomplete=pose()
+  incomplete[16]=incomplete[28]=null
+  const none=view(incomplete)
+  empty(none)
+  assert.match(none.note,/右腕/)
+  assert.match(none.note,/右踝/)
+  const left=pose({left:true})
+  left[15]=null
+  assert.match(push(create(),0,left,'left').hint,/左腕/)
+})

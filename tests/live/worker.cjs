@@ -36,10 +36,10 @@ async function experiment(players=null,tiles=[]) {
     return event
   }
   await send({kind:'pose',device:'CPU'})
-  async function frame(tone,epoch=0,target=null,search=null) {
+  async function frame(tone,epoch=0,target=null,search=null,refine=false) {
     let closed=0
     const frame={width:1280,height:720,close(){closed++},tone}
-    const r=await send({frame,ms:150,epoch,target,search,crop:{x:.25,y:.25,w:.375,h:.5}})
+    const r=await send({frame,ms:150,epoch,target,search,refine,crop:{x:.25,y:.25,w:.375,h:.5}})
     assert.equal(closed,1)
     return r
   }
@@ -112,4 +112,17 @@ test('no observation can be borrowed from an unrelated area or from after a cut'
   assert.equal(views.length,4)
   assert.equal((await frame(200,0,null,probe)).zoom.length,0)
   assert.equal(views.length,5)
+})
+
+test('M3.25 paused refinement uses only the provided crop and cannot change cut history',async()=>{
+  const {frame,views}=await experiment()
+  await frame(20)
+  const before=views.length
+  const extra=await frame(200,0,null,null,true)
+  assert.equal(extra.refine,true)
+  assert.equal(extra.poses,undefined)
+  assert.equal(extra.zoom.length,1)
+  assert.equal(views.length,before+1)
+  assert.equal(views.at(-1).length,8)
+  assert.equal((await frame(20)).cut,false)
 })

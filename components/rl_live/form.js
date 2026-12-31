@@ -25,17 +25,28 @@
 
   function sample(pose,t,w,h,side) {
     const hand = side === 'left' ? 0 : 1
+    const name=hand?'右':'左'
     const at = i => point(pose,i+hand,w,h)
     const shoulder = at(11), hip = at(23)
-    if (!shoulder || !hip) return null
+    if (!shoulder || !hip) return {reason:name+(!shoulder?'肩':'髋')+'看不清，试试前后微调 0.1 秒再选。'}
     const scale = distance(shoulder,hip)
-    if (scale < 24) return null
+    if (scale < 24) return {reason:'肩到髋在画面里太小，换到球员离镜头更近的时刻再选。'}
     const wrist = at(15), ankle = at(27), other = point(pose,28-hand,w,h)
-    const elbow = angle(shoulder,at(13),wrist,scale)
-    const knee = angle(hip,at(25),ankle,scale)
+    const arm=at(13),leg=at(25)
+    const elbow = angle(shoulder,arm,wrist,scale)
+    const knee = angle(hip,leg,ankle,scale)
     const spread = ankle && other && Math.max(distance(ankle,hip),distance(other,hip)) <= 3*scale
       ? Math.abs(ankle.x-other.x) : null
-    return {t,w,h,side,hip,scale,elbow,knee,spread,
+    const gaps=[]
+    const explain=(a,b,c,joint,end,limb)=>{
+      if(!b || !c) return name+(!b?joint:end)+'看不清'
+      return name+limb+'投影'+(Math.min(distance(a,b),distance(b,c))<Math.max(6,.14*scale)?'太短':'长度异常')
+    }
+    if(elbow===null) gaps.push(explain(shoulder,arm,wrist,'肘','腕','臂'))
+    if(knee===null) gaps.push(explain(hip,leg,ankle,'膝','踝','腿'))
+    if(spread===null && ankle) gaps.push(!other?(hand?'左':'右')+'踝看不清':'双踝位置不稳定')
+    const hint=gaps.length?gaps.join('，')+'。':''
+    return {t,w,h,side,hip,scale,elbow,knee,spread,hint,
       x:wrist ? wrist.x-shoulder.x : null, up:wrist ? shoulder.y-wrist.y : null}
   }
 
@@ -100,13 +111,13 @@
         return unavailable('等待选中球员的清晰画面。')
       }
       const p = sample(pose,Math.round(ms),width,height,side)
-      if (!p) return unavailable('请确认持拍侧的肩和髋清晰入镜。')
+      if (p.reason) return unavailable(p.reason)
       const name = side === 'left' ? '左' : '右'
       const metrics = []
       if (p.elbow !== null) metrics.push({label:name+'肘投影角',value:p.elbow+'°'})
       if (p.knee !== null) metrics.push({label:name+'膝投影角',value:p.knee+'°'})
       if (p.spread !== null) metrics.push({label:'双踝横距',value:Math.round(p.spread)+' 像素'})
-      if (!metrics.length) return unavailable('请让持拍臂或双腿完整入镜。')
+      if (!metrics.length) return unavailable(p.hint+'试试前后微调 0.1 秒再选。')
 
       // Only the selected player's reliable body joints. Never retain an
       // image, face landmarks or references to mutable detector results.
@@ -131,12 +142,12 @@
         emitted.set(motion.title,p.t)
         event = {t:p.t,side,...motion,samples:history.filter(s=>s.t>=motion.from).map(s=>s.record)}
       }
-      if (motion) return {metrics,phase:motion.title,note:motion.note,event}
+      if (motion) return {metrics,phase:motion.title,note:motion.note,hint:p.hint,event}
       const high = p.elbow !== null && p.up >= .2*p.scale
       const note = p.elbow === null ? '持拍臂看不清，暂不判断挥动。'
         : high ? name+'腕在肩上方 '+Math.round(p.up)+' 像素。接着看前臂如何展开。'
         : '按原画面投影测量。对照相似动作，看抬手和迈步的先后。'
-      return {metrics,phase:high ? '手腕高于肩' : '动作观察',note,event}
+      return {metrics,phase:high ? '手腕高于肩' : '动作观察',note,hint:p.hint,event}
     }
     return {reset,push}
   }

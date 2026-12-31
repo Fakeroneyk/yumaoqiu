@@ -96,6 +96,12 @@
       }
       if (d.reset) shuttle?.reset()
       if (!frame) return
+      if (d.refine) {
+        // This still frame has already passed scene and selection checks.
+        // Neither advance the cut detector nor replace other players.
+        postMessage({refine:true,zoom:localPose(frame,d.crop),ms,epoch,seq})
+        return
+      }
       const w=frame.width, h=frame.height
       const scale=Math.min(1,(shuttle?960:1024)/Math.max(w,h))
       const tw=Math.max(1,Math.round(w*scale)),th=Math.max(1,Math.round(h*scale))
@@ -128,7 +134,7 @@
         postMessage({poses,zoom,cut,ms,epoch,seq,local:Boolean(d.crop)})
       }
     } catch (error) {
-      postMessage({failed:true,detail:String(error.message||error).slice(0,160),ms,epoch,seq})
+      postMessage({failed:true,refine:!!d.refine,detail:String(error.message||error).slice(0,160),ms,epoch,seq})
     } finally {frame?.close()}
   }
 })()

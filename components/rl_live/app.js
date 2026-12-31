@@ -7,6 +7,7 @@
   const poseState=el('poseState'), side=el('side'), form=RallyForm.create()
   const selectionBox=el('selectionBox')
   const pauseOnLoss=el('pauseOnLoss'), lossHud=el('lossHud')
+  const hint=el('measurementHint')
   let gesture=null,ignoreClick=false
   const active=()=>bones.checked || analysis.checked
   const aspect=()=>video.videoWidth/video.videoHeight || 1
@@ -29,7 +30,7 @@
   }
   let media='',epoch=0,seq=0,frameTime=0,poseTime=-1,ballTime=-1,ball=null
   let people=[],focus=null,probe=null,crop=null,lastEvent=null,frameRequest=null,frameVersion=0
-  let missing=null,review=null,others=[]
+  let missing=null,review=null,others=[],reading=null,selection=null,poseClock=-1
   let started=0,frames=0,ballFrames=0,poseFrames=0
   const pose={kind:'pose',revision:0}, shuttle={kind:'shuttle',revision:0}
   const enabled=lane=>lane===pose ? active() : trail.checked||speed.checked
@@ -45,6 +46,7 @@
     lane.worker?.terminate()
     lane.ready=false
     lane.busy=false
+    lane.extra=null
     lane.last=-1
     const worker=lane.worker=new Worker(urls[lane.kind])
     function failed(reason) {
@@ -70,6 +72,15 @@
     worker.onerror=e=>failed(e.message || 'worker failed')
     worker.onmessage=({data:d})=>{
       if(lane.worker!==worker) return
+      if(lane===pose && d.refine) {
+        if(!lane.extra || lane.extra.seq!==d.seq) return
+        const r=lane.extra
+        lane.extra=null
+        lane.busy=false
+        finishDetail(r,d)
+        send(lane)
+        return
+      }
       lane.busy=false
       // A change of selection invalidates the local observation, not the cut
       // that separates the old frame from the next one in this same video.
@@ -120,8 +131,13 @@
     worker.postMessage({kind:lane.kind,model,wasm,device},model?[model,wasm]:[])
   }
   async function send(lane) {
+    const extra=lane===pose && reading?.queued && currentStill(reading)?reading:null
     if(!media || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
-        video.seeking || frameTime===lane.last) return
+        video.seeking || (!extra && frameTime===lane.last)) return
+    if(extra) {
+      extra.queued=false
+      lane.extra=extra
+    } else if(lane===pose) lane.captured=video.currentTime
     lane.busy=true
     const ms=frameTime, gen=epoch,revision=lane.revision,worker=lane.worker
     lane.requested=ms
@@ -132,13 +148,24 @@
     try {
       const frame=await createImageBitmap(video)
       if(worker!==lane.worker) { frame.close();return }
-      if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane)) {
+      if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane) ||
+          (extra && !currentStill(extra))) {
         frame.close()
         lane.busy=false
+        if(extra) {
+          lane.extra=null
+          finishDetail(extra)
+        }
         send(lane)
         return
       }
       lane.sent=revision
+      if(extra) {
+        extra.seq=++seq
+        worker.postMessage({frame,ms,epoch:gen,seq,refine:true,
+          crop:RallyFocus.detailRegion(extra.person,aspect())},[frame])
+        return
+      }
       const anchor=lane===pose && (focus||missing?.player)
       const target=anchor?{x:anchor.x,y:anchor.y,size:anchor.size}:null
       const search=lane===pose && probe?.paused ? probe : null
@@ -146,6 +173,12 @@
     } catch {
       if(worker!==lane.worker) return
       lane.busy=false
+      if(extra) {
+        lane.extra=null
+        finishDetail(extra)
+        send(lane)
+        return
+      }
       if(gen!==epoch || revision!==lane.revision) send(lane)
       else if(lane===pose && probe) clearLock('无法读取画面，请重新点选。')
     }
@@ -162,9 +195,13 @@
   function showFrame(ms) {
     if(video.seeking || !media || video.readyState<2) return
     frameTime=ms
+    if(reading && reading.ms!==ms) forgetDetail()
     if(gesture && gesture.ms!==ms) cancelDrag()
     if(probe?.paused && (!video.paused || probe.ms!==ms)) cancelSearch()
     if(RallyFocus.expired(probe,ms)) clearLock('画面已变化，请暂停后重新点选。')
+    // A still-only job can occupy the lane after resuming. Expire the
+    // selection normally, but that delay alone is no evidence of player loss.
+    if(focus && pose.extra && ms>poseTime) pose.blockedByDetail=true
     const anchor=missing?.ms??poseTime
     if((focus || missing) && ms-anchor>220) {
       // The newest image may still be running. Blank the readings now but
@@ -172,7 +209,8 @@
       if(pose.busy && pose.requestEpoch===epoch && pose.requestRevision===pose.revision &&
           pose.requested>anchor && pose.requested-anchor<=220 && fresh(pose.requested)) {
         if(focus) suspend(anchor)
-      } else loseFocus()
+      } else if(pose.blockedByDetail) clearLock('实时分析未跟上，请重新点选。')
+      else loseFocus()
     }
     send(shuttle)
     send(pose)
@@ -212,6 +250,7 @@
     [23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]]
   function draw() {
     overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
+    hint.hidden=!video.paused || !focus || !hint.textContent
     const {x,y,w,h}=bounds()
     const X=p=>x+w*p.x, Y=p=>y+h*p.y
     const unit=Math.max(1,devicePixelRatio*.85,w/1250)
@@ -236,10 +275,13 @@
     ctx.rect(x,y,w,h)
     ctx.clip()
     const shown=active() && fresh(poseTime) ? people : []
+    const detail=reading?.replacement
+    overlay.dataset.refined=String(!!detail)
     el('playerCount').textContent=shown.length
     el('badge').hidden=!focus || !analysis.checked || !shown.includes(focus)
     overlay.dataset.selectedView=el('badge').hidden?'':focus.local?'zoom':'wide'
-    if(!el('badge').hidden) el('badge').textContent='已选球员 · '+(side.value==='left'?'左手':'右手')
+    if(!el('badge').hidden) el('badge').textContent='已选球员 · '+(side.value==='left'?'左手':'右手')+
+      (detail?' · 局部复查':'')
     function skeleton(joints,color) {
       for(const [a,b] of edges) {
         if(!RallyFocus.visible(joints[a]) || !RallyFocus.visible(joints[b])) continue
@@ -258,7 +300,7 @@
       showMetrics(sample?.metrics)
     }
     if(bones.checked) {
-      for(const p of shown) skeleton(p.pose,p===focus?'#ffe17c':'#41ffd9')
+      for(const p of shown) skeleton(p===focus && detail?detail.pose:p.pose,p===focus?'#ffe17c':'#41ffd9')
       if(sample) skeleton(sample.pose,'#ffe17c')
     }
     const current=fresh(ballTime) && ball?.point
@@ -284,7 +326,9 @@
     overlay.height=Math.round(overlay.clientHeight*devicePixelRatio)
     draw()
   }).observe(el('stage'))
-  function showMetrics(metrics=[]) {
+  function showMetrics(metrics=[],reason='') {
+    hint.textContent=reason
+    hint.hidden=!video.paused || !focus || !reason
     el('metrics').replaceChildren(...['肘投影角','膝投影角','双踝横距'].map(name=>{
       const m=metrics.find(m=>m.label.endsWith(name))
       const div=document.createElement('div'), b=document.createElement('b')
@@ -299,9 +343,11 @@
     clearLock('画面已变化，请重新点选。')
   }
   function clearLock(message='点球员胸腹位置，或暂停后拖框圈住全身。') {
+    forgetDetail()
     lossHud.hidden=true
     if(crop) pose.last=-1
-    probe=focus=crop=lastEvent=missing=null
+    pose.blockedByDetail=false
+    selection=probe=focus=crop=lastEvent=missing=null
     others=[]
     overlay.removeAttribute('aria-busy')
     form.reset()
@@ -432,13 +478,61 @@
     list.prepend(row)
     while(list.childElementCount>12) list.lastChild.remove()
   }
-  function inspect(ms) {
+  // Keep this still-only view out of the tracker, live action history,
+  // shuttle mask and recorded moments. A new observation replaces the ticket.
+  function currentStill(r) {
+    return r===reading && r.person===focus && r.side===side.value && r.epoch===epoch &&
+      !review && analysis.checked && video.paused && !video.seeking && !video.error &&
+      r.ms===frameTime && r.ms===poseTime && r.time===video.currentTime &&
+      poseClock===r.time && Math.abs(poseClock*1000-r.ms)<=50
+  }
+  function forgetDetail() {
+    if(reading?.replacement) {
+      showMetrics()
+      el('phase').textContent=reading.base.phase
+      el('note').textContent=reading.base.note
+    }
+    reading=null
+    el('metrics').removeAttribute('aria-busy')
+  }
+  function checkStill() {
+    const r=reading
+    if(!r || r.started || !video.paused) return
+    r.time=video.currentTime
+    if(!currentStill(r)) return
+    r.started=true
+    el('metrics').setAttribute('aria-busy','true')
+    requestAnimationFrame(()=>{
+      if(!currentStill(r)) return finishDetail(r)
+      r.queued=true
+      send(pose)
+    })
+  }
+  function finishDetail(r,d) {
+    if(r!==reading) return
+    el('metrics').removeAttribute('aria-busy')
+    if(!d || d.failed || d.cut || d.ms!==r.ms || d.epoch!==r.epoch ||
+        !currentStill(r) || !Array.isArray(d.zoom)) return
+    const players=RallyFocus.describe(d.zoom,aspect())
+    const best=RallyFocus.refinement(people,focus,players,aspect(),r.request)
+    if(!best) return
+    const a=RallyForm.create().push(best.pose,r.ms,video.videoWidth,video.videoHeight,r.side)
+    if(!a.metrics.length) return
+    r.replacement=best
+    showMetrics(a.metrics,a.hint)
+    el('phase').textContent='局部复查 · '+a.phase
+    el('note').textContent=a.note
+    draw()
+  }
+  function inspect(ms,request) {
+    forgetDetail()
     if(!focus || !analysis.checked) return
+    selection=request
     others=people.filter(p=>p!==focus).map(({x,y,size})=>({x,y,size}))
     el('lock').textContent='已选中球员，点击其他球员可切换。'
     el('release').disabled=false
     const a=form.push(focus.pose,ms,video.videoWidth,video.videoHeight,side.value)
-    showMetrics(a.metrics)
+    showMetrics(a.metrics,a.hint)
     if(a.event) {
       lastEvent=a.event
       bookmark(a.event)
@@ -446,6 +540,10 @@
     const latest=a.metrics.length && lastEvent && ms-lastEvent.t<1300
     el('phase').textContent=latest?lastEvent.title:a.phase
     el('note').textContent=latest?lastEvent.note:a.note
+    if(!a.metrics.length) {
+      reading={person:focus,ms,request,base:a,side:side.value,epoch}
+      checkStill()
+    }
   }
   function around({x,y,size}) {
     const h=size?Math.max(.32,Math.min(1,5.5*size)):Math.min(.66,aspect())
@@ -453,6 +551,8 @@
     return {x:Math.max(0,Math.min(1-w,x-w/2)),y:Math.max(0,Math.min(1-h,y-h/2)),w,h}
   }
   function suspend(ms) {
+    forgetDetail()
+    selection=null
     missing={player:focus,ms}
     crop=around(focus)
     focus=lastEvent=null
@@ -467,6 +567,8 @@
     if(probe?.paused && (!video.paused || probe.ms!==d.ms || probe.ms!==frameTime)) return cancelSearch()
     if(RallyFocus.expired(probe,d.ms)) return clearLock('画面已变化，请暂停后重新点选。')
     const last=poseTime
+    pose.blockedByDetail=false
+    poseClock=pose.captured
     poseTime=d.ms
     const wide=RallyFocus.describe(d.poses,aspect())
     const zoom=RallyFocus.describe(d.zoom||[],aspect())
@@ -499,11 +601,12 @@
       return clearLock('没有找到清晰的球员，请暂停后只框一人的全身。')
     }
     if(!next) return loseFocus()
+    const request=probe
     probe=missing=null
     overlay.removeAttribute('aria-busy')
     focus=next
     if(crop) crop=around(next)
-    inspect(d.ms)
+    inspect(d.ms,request)
   }
   function choose(point) {
     leaveReview()
@@ -514,7 +617,7 @@
     if(decision.player) {
       focus=decision.player
       crop=around(focus)
-      inspect(poseTime)
+      inspect(poseTime,point)
     } else if(decision.ambiguous) {
       clearLock('球员重叠，请等分开后重新选择。')
     } else if(pose.ready) {
@@ -623,7 +726,7 @@
     leaveReview()
     form.reset()
     lastEvent=null
-    inspect(poseTime)
+    inspect(poseTime,selection)
     draw()
   }
   analysis.onchange=()=>{
@@ -745,6 +848,8 @@
   video.ontimeupdate=video.onended=finishReview
   video.onplay=()=>{
     if(video.paused) return
+    if(reading) { forgetDetail();draw() }
+    hint.hidden=true
     lossHud.hidden=true
     if(review && review.mode!=='slow') leaveReview()
     cancelDrag()
@@ -759,10 +864,12 @@
     if(!video.paused) return
     if(review?.mode==='slow' && !finishReview()) leaveReview()
     overlay.dataset.drag=analysis.checked?'on':'off'
+    hint.hidden=!focus || !hint.textContent
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
     el('fps').textContent='已暂停'
     updateClock()
+    checkStill()
     send(pose)
   }
   el('play').onclick=()=>{
@@ -771,6 +878,7 @@
     if(video.paused) {
       // The play event is queued after the element leaves its paused state.
       lossHud.hidden=true
+      if(reading) { forgetDetail();draw() }
       video.play().catch(()=>{if(video.error)video.onerror()})
     } else video.pause()
   }
@@ -786,6 +894,7 @@
   window.onkeydown=e=>{
     if(e.target===el('noteText') || e.isComposing) return
     if(e.key==='Escape' && !lossHud.hidden) lossHud.hidden=true
+    if(e.key==='Escape' && reading && !gesture) { forgetDetail();draw();return }
     if(e.key==='Escape' && review && !gesture) {
       leaveReview(true)
       return

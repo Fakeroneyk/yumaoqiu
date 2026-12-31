@@ -32,6 +32,7 @@
           [11,12,23,24].every(i=>distance(q.pose[i],pose[i])<.24*scale)
       })
       if(duplicate) {
+        duplicate.multiple=true
         const group=groups.get(duplicate)
         if(group.some(q=>disagree(q,player,aspect))) duplicate.conflict=true
         group.push(player)
@@ -68,7 +69,10 @@
       else if(group.size===2) {
         const [a,b]=group
         const better=quality(b)>=quality(a)?b:a
-        people.push(a.conflict || b.conflict || disagree(a,b,aspect) ? {...better,conflict:true} : better)
+        // Do not refine this representative again. It may lack a joint
+        // seen only in the other source observation.
+        people.push(a.conflict || b.conflict || disagree(a,b,aspect)
+          ? {...better,conflict:true} : {...better,multiple:true})
       } else {
         // Never collapse several observations onto the same person. Keep the
         // view separating the most candidates, but do not infer a selection.
@@ -142,6 +146,27 @@
     }
     return result
   }
+  // One additional view on a still image. Leave space below the torso for
+  // the feet, and measure the returned joints in source coordinates only.
+  function detailRegion({x,y,size},aspect) {
+    const h=Math.min(1,Math.max(.12,size*5.5)), w=Math.min(1,h/aspect)
+    return {x:Math.max(0,Math.min(1-w,x-w/2)),y:Math.max(0,Math.min(1-h,y+size*.4-h/2)),w,h}
+  }
+  function refinement(people,anchor,zoom,aspect,request) {
+    if(!anchor || anchor.conflict || anchor.multiple || !people.includes(anchor)) return null
+    const options=nearby(zoom,anchor,aspect)
+    if(options.length!==1) return null
+    const p=options[0].player
+    if(p.conflict || p.multiple || nearby(people,anchor,aspect).length!==1 ||
+        nearby(people,p,aspect).length!==1 || pick(zoom,p,aspect).player!==p ||
+        pick(people,p,aspect).player!==anchor) return null
+    if(contested(p,people.filter(q=>q!==anchor),aspect)) return null
+    if(request && pick(zoom,request,aspect).player!==p) return null
+    // Reuse the same four-point fit and limb disagreement checks as the
+    // full-frame merger, but always take the candidate as one intact pose.
+    const pair=merge([anchor],[p],aspect)
+    return pair.length===1 && !pair[0].conflict?p:null
+  }
   // A single missing observation blanks the readings immediately. Only allow
   // a short recovery in the same small region, never interpolate an action.
   function recover(players,anchor,aspect,elapsed) {
@@ -153,5 +178,6 @@
     return player
   }
   const expired=(probe,t)=>Boolean(probe && (t<probe.ms || t-probe.ms>220))
-  globalThis.RallyFocus=Object.freeze({visible,describe,merge,match,pick,regions,nearby,contested,recover,expired})
+  globalThis.RallyFocus=Object.freeze({visible,describe,merge,match,pick,regions,nearby,contested,recover,expired,
+    detailRegion,refinement})
 })()
