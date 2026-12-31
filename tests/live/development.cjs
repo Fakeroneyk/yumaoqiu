@@ -11,7 +11,9 @@ async function run() {
   const file=path.resolve(process.argv[2])
   const lab=path.resolve(__dirname,'../../.local')
   assert.equal(require('node:fs').realpathSync.native(lab),lab)
-  assert(process.argv[3] && process.argv.length===4)
+  assert(process.argv[3] && (process.argv.length===4 ||
+    (process.argv.length===5 && process.argv[4]==='--middle')))
+  const offset=process.argv[4]==='--middle'?30:0
   const clips=inputs(lab,process.argv[3])
   const url=pathToFileURL(file).href
   const browser=await chromium.launch({channel:'msedge',headless:true,
@@ -36,7 +38,8 @@ async function run() {
           this.addEventListener('message',({data})=>{
             if(!data.poses || !window.RallyFocus) return
             const {videoWidth:w,videoHeight:h}=document.getElementById('video')
-            window.points=RallyFocus.describe(data.poses,w/h)
+            const wide=RallyFocus.describe(data.poses,w/h)
+            window.points=data.zoom ? RallyFocus.merge(wide,RallyFocus.describe(data.zoom,w/h),w/h) : wide
           })
         }
       }
@@ -44,26 +47,35 @@ async function run() {
     await page.goto(url)
     await page.waitForFunction(()=>document.querySelector('#poseState').dataset.state==='ready')
     const totals={seconds:0,presented:0,poses:0,balls:0,visible:0,multi:0,speeds:0,metrics:0,
-      locks:0,samples:0,events:0,losses:0}
+      locks:0,samples:0,events:0,losses:0,firstMs:0,firstClips:0,heldMs:0,
+      small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,cuts:0}
     const lag=[]
     for(const clip of clips) {
       await page.locator('#file').setInputFiles(clip.file)
       await page.waitForFunction(()=>document.querySelector('video').readyState>=2 &&
         Number(document.querySelector('#overlay').dataset.poseFrames)>0)
+      if(offset) {
+        await page.locator('#video').evaluate((v,s)=>{v.currentTime=s},offset)
+        await page.waitForFunction(s=>!document.querySelector('video').seeking &&
+          Math.abs(Number(document.querySelector('#overlay').dataset.poseMs)-1000*s)<100,offset)
+      }
+      const counts=await page.locator('#overlay').evaluate(c=>[+c.dataset.poseFrames,+c.dataset.ballFrames])
       await page.locator('#play').click()
-      const data=await page.evaluate(async()=>{
+      const data=await page.evaluate(async({offset,counts})=>{
         const $=id=>document.getElementById(id)
         const v=$('video'), canvas=$('overlay')
         let presented=0,visible=0,multi=0,speeds=0,metrics=0,samples=0,locks=0,losses=0
-        let last=-1,locked=false,attempt=-1
+        let last=-1,locked=false,attempt=-1,first=-1,end=-1,heldMs=0,finished=false
+        const visits={small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,cuts:0}
         const lag=[]
-        function count(){++presented;v.requestVideoFrameCallback(count)}
+        function count(){if(!finished){++presented;v.requestVideoFrameCallback(count)}}
         v.requestVideoFrameCallback(count)
         const start=performance.now()
-        while(v.currentTime<6 && performance.now()-start<13000) {
+        while(v.currentTime<offset+6 && performance.now()-start<13000) {
           await new Promise(requestAnimationFrame)
           const t=v.currentTime, n=Number($('playerCount').textContent)
           if(t-last<.05) continue
+          if(last>=0 && locked && !$('badge').hidden) heldMs+=Math.round(1000*(t-last))
           last=t
           samples++
           if(n) visible++
@@ -71,7 +83,26 @@ async function run() {
           if(!$('hud').hidden) speeds++
           if(!$('badge').hidden && /[0-9]/.test($('metrics').textContent)) metrics++
           if(canvas.dataset.lag && n) lag.push(Number(canvas.dataset.lag))
-          if(locked && $('release').disabled) {losses++;locked=false}
+          if(locked && $('release').disabled) {
+            losses++
+            if($('lock').textContent.includes('靠得太近')) visits.crowded++
+            if($('lock').textContent.includes('镜头')) visits.cuts++
+            if(end<0) end=t
+            locked=false
+          }
+          const local=canvas.dataset.selectedView===undefined?
+            $('lock').textContent.includes('局部'):canvas.dataset.selectedView==='zoom'
+          if(!$('badge').hidden && local) {
+            visits.local++
+            if(n>1) visits.localMulti++
+          }
+          if(n && window.points?.length===n) for(const p of window.points) {
+            const size=p.size<.085?'small':'large'
+            visits[size]++
+            for(const i of [13,14,15,16,25,26,27,28]) {
+              if(!RallyFocus.visible(p.pose[i])) visits[size+'Missing']++
+            }
+          }
           if(!locked && n && t-attempt>.55 && window.points?.length) {
             const p=window.points.reduce((a,b)=>a.size>b.size?a:b)
             const r=canvas.getBoundingClientRect(),s=Math.min(r.width/v.videoWidth,r.height/v.videoHeight)
@@ -80,14 +111,20 @@ async function run() {
             canvas.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))
             attempt=t
             locked=!$('badge').hidden
-            if(locked) locks++
+            if(locked) {
+              if(first<0) first=t
+              locks++
+            }
           }
         }
+        finished=true
         v.pause()
-        return {seconds:v.currentTime,presented,visible,multi,speeds,metrics,locks,losses,
+        const firstMs=first<0 ? 0 : Math.round(((end<0?v.currentTime:end)-first)*1000)
+        return {seconds:v.currentTime-offset,presented,visible,multi,speeds,metrics,locks,losses,
+          ...visits,firstMs,firstClips:Number(first>=0),heldMs,
           samples,events:$('events').childElementCount,lag,
-          poses:Number(canvas.dataset.poseFrames),balls:Number(canvas.dataset.ballFrames)}
-      })
+          poses:Number(canvas.dataset.poseFrames)-counts[0],balls:Number(canvas.dataset.ballFrames)-counts[1]}
+      },{offset,counts})
       assert(data.seconds>=6)
       lag.push(...data.lag)
       for(const k of Object.keys(totals)) totals[k]+=data[k]

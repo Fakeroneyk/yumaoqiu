@@ -67,8 +67,8 @@ def text(name):
 
 def pack(fetch=False):
     data = assets(fetch)
-    for part in ["worker", "shuttle"]:
-        data[part] = b64(text(part + ".js").encode())
+    data["worker"] = b64((text("focus.js") + "\n;" + text("worker.js")).encode())
+    data["shuttle"] = b64(text("shuttle.js").encode())
     script = "'use strict';\nconst offline=" + json.dumps(data, separators=(",", ":")) + ";\n"
     script += "\n;\n".join(text(name + ".js") for name in ["form", "focus", "app"])
     if "</script" in script.lower():

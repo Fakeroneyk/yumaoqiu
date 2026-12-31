@@ -15,7 +15,13 @@ for(const [i,x,y] of [[11,-25,-50],[12,25,-50],[23,-25,50],[24,25,50]]) {
 }
 
 async function page() {
-  const ctx=new Proxy({},{get:(_,name)=>name==='getExtension'?()=>null:noop})
+  const segments=[]
+  let start
+  const ctx=new Proxy({
+    clearRect(){ segments.length=0 },
+    moveTo(x,y){ start=[x,y] },
+    lineTo(x,y){ segments.push([...start,x,y].map(Math.round)) }
+  },{get:(obj,name)=>name==='getExtension'?()=>null:obj[name]??noop})
   const nodes={},workers={}
   const element=()=>({dataset:{},append:noop,prepend:noop,replaceChildren:noop,
     set textContent(value) { this.text=String(value) },
@@ -66,12 +72,12 @@ async function page() {
     watch(0,{mediaTime:ms/1000})
     await tick()
   }
-  const click=()=>overlay.onclick({offsetX:960,offsetY:540})
+  const click=(offsetX=960,offsetY=540)=>overlay.onclick({offsetX,offsetY})
   const {pose,shuttle}=workers
   pose.emit({ready:true,mode:'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,open,next,click}
+  return {$,video,pose,shuttle,open,next,click,segments}
 }
 
 test('a paused hand change updates the badge without waiting for another frame',async()=>{
@@ -162,3 +168,163 @@ test('disabling both ball layers invalidates an outstanding speed on re-enable',
   assert.equal($('hud').hidden,false)
   assert.equal($('speedValue').textContent,'555')
 })
+
+// M3.12. Full and local detections share one timestamp and source coordinates.
+const shifted=dx=>person.map(p=>({...p,x:p.x+dx/1920}))
+
+test('a click cannot discard an in-flight cut or keep a pre-cut skeleton clickable',async()=>{
+  const {$,click,video,pose,next}=await page()
+  pose.reply({poses:[person]})
+  video.paused=false
+  await next(80)
+  click()
+  assert.equal($('badge').hidden,false)
+  pose.reply({poses:[shifted(6)],cut:true})
+  assert.equal($('badge').hidden,true)
+  assert.equal($('playerCount').textContent,'0')
+  await next(120)
+  pose.reply({poses:[shifted(7)]})
+  assert.equal($('badge').hidden,true)
+  assert.equal($('playerCount').textContent,'1')
+  assert.equal($('release').disabled,true)
+})
+for(const sign of [-1,1]) {
+  test('a wide detection cannot absorb both local candidates, order '+sign,async()=>{
+    const {$,click,pose}=await page()
+    pose.reply({poses:[]})
+    click()
+    await tick()
+    pose.reply({poses:[person],zoom:[shifted(20*sign),shifted(-20*sign)]})
+    assert.equal($('badge').hidden,true)
+    assert.equal($('playerCount').textContent,'2')
+    assert.equal($('release').disabled,true)
+  })
+}
+const hasLine=(segments,...coords)=>segments.some(s=>s.every((v,i)=>v===coords[i]))
+function checkCrop(frame,x) {
+  assert.ok(frame?.crop,'expected a local pose check')
+  const {x:left,y:top,w,h}=frame.crop
+  assert.ok(Math.abs((left+w/2)*1920-x)<1,'crop follows the selected player')
+  assert.ok(Math.abs((top+h/2)*1080-540)<1)
+}
+async function shortMiss() {
+  const p=await page()
+  const {pose,click,video,next,$}=p
+  pose.reply({poses:[person,shifted(360)]})
+  click()
+  assert.equal($('badge').hidden,false)
+  video.paused=false
+  await next(40)
+  pose.reply({poses:[shifted(360)]})
+  assert.equal($('badge').hidden,true)
+  assert.equal($('playerCount').textContent,'1')
+  await next(80)
+  checkCrop(pose.frames[0],960)
+  return p
+}
+
+test('M3.12 a short miss recovers from zoom while the other full-frame skeleton keeps moving',async()=>{
+  const {$,pose,next,segments}=await shortMiss()
+  pose.reply({poses:[shifted(360)],zoom:[shifted(10)]})
+  assert.equal($('badge').hidden,false)
+  assert.equal($('overlay').dataset.selectedView,'zoom')
+  assert.equal($('playerCount').textContent,'2')
+  assert.ok(hasLine(segments,945,490,995,490))
+  assert.ok(hasLine(segments,1295,490,1345,490))
+  await next(120)
+  checkCrop(pose.frames[0],970)
+  pose.reply({poses:[shifted(400)],zoom:[shifted(20)]})
+  assert.equal($('playerCount').textContent,'2')
+  assert.ok(hasLine(segments,1335,490,1385,490))
+  assert.ok(!hasLine(segments,1295,490,1345,490))
+})
+
+test('M3.12 tapping a second full-frame player moves the local check off the old target',async()=>{
+  const {$,pose,next,click}=await shortMiss()
+  pose.reply({poses:[person,shifted(360)],zoom:[person]})
+  assert.equal($('badge').hidden,false)
+  click(1320,540)
+  assert.equal($('badge').hidden,false)
+  await next(120)
+  checkCrop(pose.frames[0],1320)
+  pose.reply({poses:[person],zoom:[shifted(365)]})
+  assert.equal($('badge').hidden,false)
+  assert.equal($('playerCount').textContent,'2')
+})
+
+test('M3.12 the same shoulders and hips in both views count once',async()=>{
+  const {$,pose}=await shortMiss()
+  pose.reply({poses:[shifted(360),person],zoom:[shifted(6)]})
+  assert.equal($('playerCount').textContent,'2')
+  assert.equal($('badge').hidden,false)
+})
+
+test('M3.12 two nearby people split across the views cannot revive a lost lock',async()=>{
+  const {$,pose}=await shortMiss()
+  pose.reply({poses:[shifted(-25)],zoom:[shifted(25)]})
+  assert.equal($('badge').hidden,true)
+  assert.equal($('release').disabled,true)
+  assert.equal($('playerCount').textContent,'2')
+})
+
+const flight={ball:{point:{x:.25,y:.25},trail:[{x:.2,y:.25},{x:.25,y:.25}],speed:612}}
+function checkFlight({$,segments}) {
+  assert.equal($('hud').hidden,false)
+  assert.equal($('speedValue').textContent,'612')
+  assert.ok(hasLine(segments,384,270,480,270),'ball trail still drawn')
+}
+test('M3.12 an empty tap and its failed local check preserve the current trail and speed',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[person]})
+  p.shuttle.reply(flight)
+  checkFlight(p)
+  p.click(520,540)
+  await tick()
+  checkFlight(p)
+  checkCrop(p.pose.frames[0],520)
+  p.pose.reply({poses:[person],zoom:[]})
+  assert.equal(p.$('badge').hidden,true)
+  checkFlight(p)
+})
+
+test('M3.12 releasing a localized player preserves the ball layer',async()=>{
+  const p=await shortMiss()
+  p.pose.reply({poses:[person],zoom:[person]})
+  p.shuttle.reply(flight)
+  checkFlight(p)
+  assert.equal(p.$('release').disabled,false)
+  p.$('release').onclick()
+  await tick()
+  assert.equal(p.$('badge').hidden,true)
+  checkFlight(p)
+})
+
+for(const delay of [120,221]) {
+  test('M3.12 a delayed reply can restore a unique target for '+delay+' ms only when fresh',async()=>{
+    const {$,click,video,pose,next}=await page()
+    pose.reply({poses:[person]})
+    click()
+    video.paused=false
+    await next(120)
+    await next(120+delay)
+    assert.equal($('badge').hidden,true)
+    assert.equal($('playerCount').textContent,'0')
+    pose.reply({poses:[person]})
+    assert.equal($('badge').hidden,delay>220)
+    assert.equal($('release').disabled,delay>220)
+  })
+}
+
+for(const cut of [false,true]) {
+  test('M3.12 drop selection across '+(cut?'a scene cut':'two incoming people'),async()=>{
+    const {$,click,video,pose,next}=await page()
+    pose.reply({poses:[person]})
+    click()
+    video.paused=false
+    await next(70)
+    pose.reply({poses:cut?[person]:[shifted(4),shifted(72)],cut})
+    assert.equal($('badge').hidden,true)
+    assert.equal($('release').disabled,true)
+    assert.equal($('playerCount').textContent,cut?'1':'2')
+  })
+}

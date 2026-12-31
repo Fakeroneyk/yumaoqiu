@@ -66,6 +66,14 @@
     worker.onmessage=({data:d})=>{
       if(lane.worker!==worker) return
       lane.busy=false
+      // A change of selection invalidates the local observation, not the cut
+      // that separates the old frame from the next one in this same video.
+      if(lane===pose && d.cut && d.epoch===epoch && !video.seeking) {
+        people=[]
+        poseTime=-1
+        if(probe || focus || missing) clearLock('镜头已变化，请重新点选球员。')
+        draw()
+      }
       if(d.epoch!==undefined && (d.epoch!==epoch || lane.sent!==lane.revision)) {
         send(lane)
         return
@@ -101,6 +109,9 @@
         video.seeking || frameTime===lane.last) return
     lane.busy=true
     const ms=frameTime, gen=epoch,revision=lane.revision
+    lane.requested=ms
+    lane.requestRevision=revision
+    lane.requestEpoch=gen
     lane.last=ms
     const poses=lane===shuttle && fresh(poseTime) ? people.map(p=>p.pose) : []
     try {
@@ -112,7 +123,9 @@
         return
       }
       lane.sent=revision
-      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null},[frame])
+      const anchor=lane===pose && (focus||missing?.player)
+      const target=anchor?{x:anchor.x,y:anchor.y,size:anchor.size}:null
+      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target},[frame])
     } catch {
       lane.busy=false
       if(gen!==epoch || revision!==lane.revision) send(lane)
@@ -130,8 +143,15 @@
     if(video.seeking || !media || video.readyState<2) return
     frameTime=ms
     if(RallyFocus.expired(probe,ms)) clearLock('画面已变化，请暂停后重新点选。')
-    if((!fresh(poseTime) && focus) || (missing && ms-missing.ms>220))
-      clearLock('已失去目标，请重新点选。')
+    const anchor=missing?.ms??poseTime
+    if((focus || missing) && ms-anchor>220) {
+      // The newest image may still be running. Blank the readings now but
+      // let a timely, unambiguous reply bridge the gap by source timestamp.
+      if(pose.busy && pose.requestEpoch===epoch && pose.requestRevision===pose.revision &&
+          pose.requested>anchor && pose.requested-anchor<=220 && fresh(pose.requested)) {
+        if(focus) suspend(anchor)
+      } else clearLock('已失去目标，请重新点选。')
+    }
     send(shuttle)
     send(pose)
     draw()
@@ -186,6 +206,7 @@
     const shown=active() && fresh(poseTime) ? people : []
     el('playerCount').textContent=shown.length
     el('badge').hidden=!focus || !analysis.checked || !shown.includes(focus)
+    overlay.dataset.selectedView=el('badge').hidden?'':focus.local?'zoom':'wide'
     if(!el('badge').hidden) el('badge').textContent='已选球员 · '+(side.value==='left'?'左手':'右手')
     if(bones.checked) for(const p of shown) {
       const color=p===focus?'#ffe17c':'#41ffd9'
@@ -264,7 +285,7 @@
   }
   function inspect(ms) {
     if(!focus || !analysis.checked) return
-    el('lock').textContent=crop?'局部观察中，点击其他位置可重选。':'已选中球员，点击其他球员可切换。'
+    el('lock').textContent='已选中球员，点击其他球员可切换。'
     el('release').disabled=false
     const a=form.push(focus.pose,ms,video.videoWidth,video.videoHeight,side.value)
     showMetrics(a.metrics)
@@ -281,25 +302,33 @@
     const w=Math.min(1,h/aspect())
     return {x:Math.max(0,Math.min(1-w,x-w/2)),y:Math.max(0,Math.min(1-h,y-h/2)),w,h}
   }
+  function suspend(ms) {
+    missing={player:focus,ms}
+    crop=around(focus)
+    focus=lastEvent=null
+    form.reset()
+    showMetrics()
+    el('lock').textContent='暂时看不清，已暂停分析。'
+    el('phase').textContent='等待清晰画面'
+    el('note').textContent='遮挡期间不计算动作。'
+  }
   function accept(d) {
-    if(Boolean(d.local)!==Boolean(crop)) return
+    if(!d.cut && Boolean(d.local)!==Boolean(crop)) return
     if(RallyFocus.expired(probe,d.ms)) return clearLock('画面已变化，请暂停后重新点选。')
     const last=poseTime
     poseTime=d.ms
-    people=RallyFocus.describe(d.poses,aspect())
+    const wide=RallyFocus.describe(d.poses,aspect())
+    const zoom=RallyFocus.describe(d.zoom||[],aspect())
+    for(const p of zoom) p.local=true
+    people=RallyFocus.merge(wide,zoom,aspect())
     if(!analysis.checked || (!focus && !probe && !missing)) return
+    if(focus && RallyFocus.nearby(people,focus,aspect()).length>1)
+      return clearLock('球员靠得太近，请分开后重新点选。')
     const next=missing ? RallyFocus.recover(people,missing.player,aspect(),d.ms-missing.ms)
       : RallyFocus.match(people,focus||probe,aspect())
     if(!next && !probe && !RallyFocus.nearby(people,focus||missing.player,aspect()).length &&
         d.ms-(missing?.ms??last)<=220) {
-      missing??={player:focus,ms:last}
-      crop=around(missing.player)
-      focus=lastEvent=null
-      form.reset()
-      showMetrics()
-      el('lock').textContent='暂时看不清，已暂停分析。'
-      el('phase').textContent='等待清晰画面'
-      el('note').textContent='遮挡期间不计算动作。'
+      if(!missing) suspend(last)
       return
     }
     if(!next) return clearLock(probe?'此处未找到清晰球员，请暂停后点胸腹位置。':'已失去目标，请重新点选。')
@@ -315,12 +344,12 @@
     const y=(e.offsetY*overlay.height/overlay.clientHeight-box.y)/box.h
     if(x<0 || x>1 || y<0 || y>1) return
     review=null
-    const local=crop
+    ++pose.revision
     clearLock()
     const selected=fresh(poseTime) && RallyFocus.match(people,{x,y},aspect())
     if(selected) {
       focus=selected
-      crop=local
+      crop=around(selected)
       inspect(poseTime)
     } else if(fresh(poseTime) && RallyFocus.nearby(people,{x,y},aspect()).length>1) {
       clearLock('球员重叠，请等分开后重新选择。')
@@ -329,7 +358,7 @@
       probe={x,y,ms:frameTime}
       crop=around(probe)
       el('lock').textContent='正在检查点击位置…'
-      resetFrames()
+      pose.last=-1
       send(pose)
     }
     draw()
@@ -339,7 +368,7 @@
     const local=crop
     clearLock()
     if(local) {
-      resetFrames()
+      ++pose.revision
       send(pose)
     }
     draw()

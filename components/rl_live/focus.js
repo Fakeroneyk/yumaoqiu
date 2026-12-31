@@ -22,6 +22,41 @@
     }
     return found
   }
+  // Merge observations from the same frame only. Keep one coherent skeleton,
+  // never splice joints from two people or count a zoomed player twice.
+  function merge(wide,zoom,aspect) {
+    if(!zoom.length) return wide
+    const links=new Map([...wide,...zoom].map(p=>[p,[]]))
+    const distance=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y)
+    const quality=p=>[13,14,15,16,25,26,27,28].reduce((n,i)=>n+Number(visible(p.pose[i])),0)
+    for(const p of zoom) for(const q of wide) {
+      const size=Math.min(p.size,q.size)
+      if(distance(p,q)>.28*size || Math.abs(p.size-q.size)>.3*size) continue
+      if([11,12,23,24].every(i=>distance(p.pose[i],q.pose[i])<.42*size)) {
+        links.get(p).push(q)
+        links.get(q).push(p)
+      }
+    }
+    const people=[]
+    for(const start of links.keys()) {
+      const group=new Set([start])
+      for(const node of group) {
+        for(const other of links.get(node)) group.add(other)
+        links.delete(node)
+      }
+      if(group.size===1) people.push(start)
+      else if(group.size===2) {
+        const [a,b]=group
+        people.push(quality(b)>=quality(a)?b:a)
+      } else {
+        // Never collapse several observations onto the same person. Keep the
+        // view separating the most candidates, but do not infer a selection.
+        const a=wide.filter(p=>group.has(p)),b=zoom.filter(p=>group.has(p))
+        for(const p of b.length>a.length?b:a) people.push({...p,conflict:true})
+      }
+    }
+    return people
+  }
   function nearby(players,point,aspect) {
     const options=[]
     for(const player of players) {
@@ -39,7 +74,7 @@
   }
   function match(players,point,aspect) {
     const options=nearby(players,point,aspect)
-    if(!options.length || (options.length>1 &&
+    if(!options.length || options[0].player.conflict || (options.length>1 &&
        options[1].distance-options[0].distance<options[0].player.size*.32)) return null
     return options[0].player
   }
@@ -48,11 +83,11 @@
   function recover(players,anchor,aspect,elapsed) {
     if(elapsed<=0 || elapsed>220) return null
     const options=nearby(players,anchor,aspect)
-    if(options.length!==1) return null
+    if(options.length!==1 || options[0].player.conflict) return null
     const {player,distance}=options[0]
     if(distance>.6*anchor.size || Math.abs(player.size-anchor.size)>.23*anchor.size) return null
     return player
   }
   const expired=(probe,t)=>Boolean(probe && (t<probe.ms || t-probe.ms>220))
-  globalThis.RallyFocus=Object.freeze({visible,describe,match,nearby,recover,expired})
+  globalThis.RallyFocus=Object.freeze({visible,describe,merge,match,nearby,recover,expired})
 })()
