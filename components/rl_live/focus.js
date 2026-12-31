@@ -33,6 +33,9 @@
       })
       if(duplicate) {
         duplicate.multiple=true
+        // Duplicate candidates within one detector pass cannot be
+        // disambiguated by taking whichever skeleton arrived first.
+        duplicate.duplicate=true
         const group=groups.get(duplicate)
         if(group.some(q=>disagree(q,player,aspect))) duplicate.conflict=true
         group.push(player)
@@ -72,7 +75,7 @@
         // Do not refine this representative again. It may lack a joint
         // seen only in the other source observation.
         people.push(a.conflict || b.conflict || disagree(a,b,aspect)
-          ? {...better,conflict:true} : {...better,multiple:true})
+          ? {...better,conflict:true} : {...better,multiple:true,duplicate:!!(a.duplicate || b.duplicate)})
       } else {
         // Never collapse several observations onto the same person. Keep the
         // view separating the most candidates, but do not infer a selection.

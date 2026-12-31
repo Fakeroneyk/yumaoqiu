@@ -218,7 +218,7 @@
       const note = p.elbow === null ? '持拍臂看不清，暂不判断挥动。'
         : high ? name+'腕在肩上方 '+rounded(p.up)+' 像素。接着看前臂如何展开。'
         : '按原画面投影测量。对照相似动作，看抬手和迈步的先后。'
-      return {metrics,phase:high ? '手腕高于肩' : '动作观察',note,hint:p.hint,event}
+      return {metrics,record:p.record,phase:high ? '手腕高于肩' : '动作观察',note,hint:p.hint,event}
     }
     return {reset,push}
   }

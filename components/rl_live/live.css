@@ -86,6 +86,15 @@ input[type=checkbox]:checked:before{transform:translateX(16px);background:#12332
 #measurementHint{font-size:13px;color:var(--muted);margin:-6px 0 12px;overflow-wrap:anywhere}
 article{background:#101920;border-radius:10px;padding:14px;min-height:116px}
 #note{line-height:1.7;margin-top:6px}
+.moments .title{justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;margin-bottom:10px}
+.moments .title small{margin-left:auto}
+#markFrame{padding:7px 11px;color:var(--mint);background:#153b37;font-size:14px}
+#markFrame:enabled:hover{background:#205149}
+#markStatus{font-size:13px;line-height:1.5;margin:0 0 10px;color:var(--muted)}
+#events>div[data-manual]{background:#153632}
+#events [data-manual] button:first-child{white-space:normal}
+#events [data-manual] button+button{white-space:nowrap;color:#c9d6df}
+@media(max-width:550px){.moments .title small{width:100%}#markFrame{margin-left:auto}}
 #events{display:flex;gap:8px;flex-wrap:wrap}
 #events:empty:before{content:"播放时会标出举拍、挥动和跨步线索。"}
 #events>div{display:flex;max-width:100%;border-radius:9px;background:#202d39}

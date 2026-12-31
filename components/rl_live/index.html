@@ -109,7 +109,7 @@
         </div>
         <div id="pairPick">
           <p id="pairSource"></p>
-          <h3>选择动作 B</h3>
+          <h3 id="pairPickTitle">选择动作 B</h3>
           <div id="pairChoices"></div>
         </div>
         <div id="pairView" hidden>
@@ -149,7 +149,12 @@
       <span id="fps"></span>
     </div>
     <div class="moments">
-      <div class="title"><h2>关键动作</h2><small>点时间定位，点动作慢放</small></div>
+      <div class="title">
+        <h2>关键动作</h2>
+        <button id="markFrame" disabled>＋ 标记这一帧</button>
+        <small>点时间定位，点动作慢放</small>
+      </div>
+      <p id="markStatus" role="status">暂停后可以手动标记画面。</p>
       <div id="events"></div>
     </div>
     <section id="notebook" class="panel" hidden aria-label="动作笔记">

@@ -96,7 +96,11 @@ async function page(gpu=false) {
     requestAnimationFrame:fn=>animations.push(fn),
     Worker,Blob,atob,AbortController,setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout,
     VideoFrame:class {
-      constructor(v) { this.timestamp=sourceTime(v) }
+      constructor(v) {
+        this.timestamp=sourceTime(v)
+        this.displayWidth=v.decodedWidth??v.videoWidth
+        this.displayHeight=v.decodedHeight??v.videoHeight
+      }
       close() {}
     },console:{warn:noop},devicePixelRatio:1,window:{},performance,
     crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
@@ -1996,3 +2000,197 @@ test('same labels never identify the B record, including undo to the identical o
     if(where!=='file') assert.equal($('noteText').value,'保留草稿')
   }
 })
+
+// TEST-339. A paused image is evidence for one frame only.
+function mark(p) {
+  p.$('markFrame').onclick()
+  return p.$('events').children[0]
+}
+test('M5.26 save one verified frame, not a face, detector object or movement',async()=>{
+  const p=await page(),sample=arm(0,low)
+  sample[0]=sample[12]
+  p.pose.reply({poses:[sample]})
+  p.click()
+  const row=mark(p),e=row.current,s=e.samples[0]
+  assert.equal(e.manual,true)
+  assert.equal(e.samples.length,1)
+  assert.equal(e.side,'right')
+  assert.equal(s.pts,0)
+  assert.equal(s.pose[0],null)
+  assert.equal(s.metrics[0].value,'90°')
+  sample[16].x=0
+  assert.notEqual(s.pose[16].x,0)
+  assert.equal(p.$('noteList').childElementCount,0)
+})
+test('M5.26 selecting another player on the same frame is different from clicking twice',async()=>{
+  const p=await page()
+  p.pose.reply({poses:[arm(0,low),arm(400,high)]})
+  p.click()
+  const a=mark(p)
+  assert.equal(mark(p),a)
+  p.click(1360)
+  const b=mark(p)
+  assert.notEqual(a,b)
+  assert.equal(mark(p),b)
+  assert.equal(p.$('events').childElementCount,2)
+  b.children[1].onclick()
+  assert.equal(p.$('events').childElementCount,1)
+  assert.equal(p.$('events').children[0],a)
+})
+for(const pts of [1,10000,null,-1,NaN,1.1,80000001]) {
+  test('M5.26 never reuse pose against a different decoder time '+pts,async()=>{
+    const p=await page()
+    p.pose.reply({poses:[arm(0,low)]})
+    p.click()
+    p.sourceTime(()=>pts)
+    const row=mark(p)
+    if(pts===1) {
+      assert.equal(row.current.samples[0].pts,1)
+      assert.equal(row.current.side,null)
+      assert.equal(row.current.samples[0].pose,null)
+      assert.equal(row.current.samples[0].metrics.length,0)
+    } else assert.equal(row,undefined)
+  })
+}
+test('M5.26 no writes while playing, seeking, loading, disabled or failed',async()=>{
+  const p=await page()
+  for(const patch of [{paused:false},{seeking:true},{readyState:1},{error:{}}]) {
+    Object.assign(p.video,patch)
+    assert.equal(mark(p),undefined)
+    Object.assign(p.video,{paused:true,seeking:false,readyState:2,error:null})
+  }
+  p.$('analysis').checked=false
+  assert.equal(mark(p),undefined)
+})
+test('M5.27 manual record survives 13 new actions, removal preserves the actions',async()=>{
+  const p=await startArms([arm(0,low)])
+  p.video.paused=true
+  const row=mark(p)
+  p.video.paused=false
+  for(let i=0;i<13;i++) {
+    if(i){await observeArms(p,i*1000,[arm(0,low)]);p.click()}
+    await observeArms(p,i*1000+100,[arm(0,mid)])
+    await observeArms(p,i*1000+200,[arm(0,high)])
+  }
+  const list=p.$('events')
+  assert.equal(list.childElementCount,13)
+  assert.equal(list.lastChild,row)
+  row.children[1].onclick()
+  assert.equal(list.childElementCount,12)
+  assert(list.children.every(r=>!r.current.manual))
+})
+test('M5.27 location-only still, original milliseconds, removal and file protection',async()=>{
+  const p=await page(),$=p.$
+  p.video.currentTime=.117
+  p.sourceTime(()=>100333)
+  const row=mark(p)
+  assert.equal(row.current.t,100)
+  row.children[0].onclick()
+  await seeked(p)
+  assert.match($('replayHud').textContent,/手动定格/)
+  for(const name of ['compare','correct','fixUndo','pairOpen']) assert($(name).hidden)
+  assert(!readings(p).some(x=>x!=='—'))
+  $('addNote').onclick()
+  assert.match($('noteAt').textContent,/00:00\.100/)
+  assert.match($('noteAt').textContent,/手动标记/)
+  $('noteText').value='保留'
+  p.window.confirm=()=>false
+  await p.open()
+  assert.equal($('events').children[0],row)
+  row.children[1].onclick()
+  assert.equal($('events').childElementCount,0)
+  assert($('replayHud').hidden)
+  assert.equal($('noteText').value,'保留')
+  p.window.confirm=()=>true
+  await p.open()
+  row.children[0].onclick()
+  assert($('replayHud').hidden)
+})
+
+for(const prop of ['videoWidth','videoHeight','decodedWidth','decodedHeight']) {
+  test('BUG-509 do not draw or attach a note when the size changes: '+prop,async()=>{
+    const p=await page(),$=p.$
+    p.pose.reply({poses:[arm(0,low)]})
+    p.click()
+    const row=mark(p)
+    row.children[0].onclick()
+    await seeked(p)
+    assert.equal(readings(p)[0],'90°')
+    p.video[prop]=720
+    p.video.ontimeupdate()
+    assert.deepEqual(readings(p),['—','—','—'])
+    $('addNote').onclick()
+    assert($('noteEditor').hidden)
+    assert.match($('replayHud').textContent,/未核对/)
+  })
+}
+for(const variant of ['primary','extra']) {
+  test('BUG-509 verify the dimensions of the pose source at capture: '+variant,async()=>{
+    const p=await page()
+    p.pose.reply({poses:variant==='primary'?[]:[person]})
+    p.video.decodedWidth=1280
+    if(variant==='primary') {
+      await p.next(100)
+      p.pose.reply({poses:[arm(0,low)]})
+      p.click()
+    } else {
+      p.click()
+      await p.paint()
+      p.pose.reply({zoom:[arm(3,low)]})
+    }
+    p.video.decodedWidth=1920
+    assert.equal(mark(p).current.side,null)
+  })
+}
+test('BUG-510 a file error or closing the player cannot silently erase a mark',async()=>{
+  const p=await page(),$=p.$
+  const row=mark(p)
+  let count=0
+  const ask=()=>p.window.onbeforeunload({preventDefault(){count++}})
+  ask()
+  assert.equal(count,1)
+  p.video.error={}
+  p.video.onerror()
+  assert.equal($('events').children[0],row)
+  assert(row.children[0].disabled)
+  ask()
+  assert.equal(count,2)
+  p.window.confirm=()=>false
+  await p.open()
+  assert.equal($('events').children[0],row)
+  row.children[1].onclick()
+  ask()
+  assert.equal(count,2)
+})
+for(const flip of [true,false]) {
+  test('BUG-511 no saved pose from two superimposed candidates: '+flip,async()=>{
+    const p=await page(),partial=arm(0,low)
+    delete partial[16]
+    const poses=[arm(0,low),partial]
+    p.pose.reply({poses:flip?poses.reverse():poses})
+    p.click()
+    const e=mark(p).current
+    assert.equal(e.side,null)
+    assert.equal(e.samples[0].metrics.length,0)
+  })
+}
+
+for(const key of ['videoWidth','videoHeight']) for(const phase of ['capture','reply']) {
+  test('BUG-509 transient resize at detail '+phase+' of '+key,async()=>{
+    const p=await page(),v=p.video,original=v[key]
+    p.pose.reply({poses:[person]})
+    p.click()
+    const resize=()=>{v[key]=key==='videoWidth'?1280:720}
+    if(phase==='capture') resize()
+    await p.paint()
+    v[key]=original
+    if(phase==='reply') resize()
+    if(p.pose.frames[0]?.refine) p.pose.reply({zoom:[arm(2,low)]})
+    v[key]=original
+    const e=mark(p).current
+    assert.equal(e.side,null)
+    assert.equal(e.samples[0].pose,null)
+    assert.equal(e.samples[0].metrics.length,0)
+    assert(!p.$('metrics').hasAttribute('aria-busy'))
+  })
+}

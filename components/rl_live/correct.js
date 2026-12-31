@@ -172,11 +172,11 @@
     function show(r) {
       const active=r?.mode==='still' && !draft
       bar.hidden=!active && !draft
-      change.hidden=!active
-      undo.hidden=!active || !r.row.history.length
+      change.hidden=!active || !!r.event.manual
+      undo.hidden=!active || !!r.event.manual || !r.row.history.length
     }
     function valid(r) {
-      return r && source()===r.media && r.row.parentNode===el('events') &&
+      return r && !r.event.manual && source()===r.media && r.row.parentNode===el('events') &&
         r.row.current===r.event && el('analysis').checked && video.paused && !video.error
     }
     function reset() {

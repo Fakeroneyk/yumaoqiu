@@ -6,6 +6,7 @@
     Object.keys(o).length===names.length && names.every(k=>Object.hasOwn(o,k))
   function capture(ms,event) {
     const id=crypto.randomUUID()
+    if(event?.manual) return {id,from:event.t,t:event.t,action:null,text:''}
     if(!event) return {id,from:ms,t:ms,action:null,text:''}
     const {from,t,title,side,summary}=event
     return {id,from,t,action:{title,side,summary},text:''}
@@ -71,7 +72,7 @@
     finally { setTimeout(()=>URL.revokeObjectURL(link.href),60000) }
   }
 
-  function create(el,digestCode,pauseAtAction,locate) {
+  function create(el,digestCode,pauseAtAction,locate,hasMarks=()=>false) {
     const video=el('video'), input=el('noteText'), status=el('notesStatus')
     const message=s=>{status.textContent=s}
     const hint='回看时记录该动作，平时记录当前时刻。'
@@ -138,6 +139,7 @@
       if(el('addNote').disabled || video.error) return
       if(video.seeking) return message('正在定位，请稍后记笔记。')
       const event=pauseAtAction()
+      if(event===false) return message('定格画面尚未核对，请点时间重新定位。')
       begin(capture(Math.round(video.currentTime*1000),event))
     }
     el('saveNote').onclick=()=>{
@@ -159,12 +161,15 @@
       finish(notes.length?reminder:hint)
     }
     window.onbeforeunload=e=>{
-      if(!notes.length && !draft && !job) return
+      if(!notes.length && !draft && !job && !hasMarks()) return
       e.preventDefault()
       e.returnValue=true
     }
     function replace(file) {
-      if((notes.length || draft || job) && !window.confirm('换片将清空本窗口的笔记和草稿，并取消正在进行的核验。请先确认所需笔记已下载。仍要换片吗？')) return false
+      const marked=hasMarks()
+      if((marked || notes.length || draft || job) && !window.confirm(
+        (marked?'手动定格仅在本次视频中有效。':'')+
+        '换片将清空本窗口的定格、笔记和草稿，并取消正在进行的核验。请先确认所需笔记已下载。仍要换片吗？')) return false
       stop()
       currentHash=null
       source=file

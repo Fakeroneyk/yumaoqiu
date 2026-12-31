@@ -3,14 +3,38 @@
   'use strict'
   // Capture the timestamp and the bitmap from one immutable decoded image.
   // Keep live measurement available on players without VideoFrame support.
+  function dimensions(video,frame,width,height) {
+    return width===video.videoWidth && height===video.videoHeight &&
+      width===frame.displayWidth && height===frame.displayHeight
+  }
   function bitmap(video,lane) {
     let frame
     try {frame=new VideoFrame(video)} catch {}
     try {
       const pts=frame?.timestamp
-      lane.pts=Number.isSafeInteger(pts) && pts>=0?pts:null
+      // Preserve the geometry of this particular request. A local pass
+      // may use a different resolution even if the size later reverts.
+      lane.frameWidth=video.videoWidth
+      lane.frameHeight=video.videoHeight
+      lane.pts=Number.isSafeInteger(pts) && pts>=0 &&
+        dimensions(video,frame,lane.frameWidth,lane.frameHeight)?pts:null
       return createImageBitmap(frame||video)
     } finally {frame?.close()}
+  }
+  // A manual mark refers to the decoded image, not to the seek slider.
+  function still(video) {
+    let frame
+    try {
+      frame=new VideoFrame(video)
+      const pts=frame.timestamp,clock=video.currentTime*1e6
+      const width=video.videoWidth,height=video.videoHeight
+      if(!Number.isSafeInteger(pts) || pts<0 || !(pts<video.duration*1e6) ||
+          !Number.isFinite(clock) || pts>clock+2000 || pts<clock-220000 ||
+          !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width<1 || height<1 ||
+          !dimensions(video,frame,width,height)) return null
+      return {pts,t:Math.round(pts/1000),width,height,metrics:[],pose:null}
+    } catch {return null}
+    finally {frame?.close()}
   }
   function time(sample) {
     if(!Number.isSafeInteger(sample?.pts) || sample.pts<0 ||
@@ -28,7 +52,7 @@
     let frame
     try {
       frame=new VideoFrame(video)
-      return frame.timestamp===pts
+      return frame.timestamp===pts && dimensions(video,frame,sample.width,sample.height)
     } catch {return false}
     finally {frame?.close()}
   }
@@ -67,5 +91,5 @@
     hide()
     return {show,hide,highlight}
   }
-  globalThis.RallyCompare=Object.freeze({create,bitmap,target,matches,time})
+  globalThis.RallyCompare=Object.freeze({create,bitmap,target,matches,time,still,dimensions})
 })()

@@ -146,7 +146,7 @@
     lane.last=ms
     const poses=lane===shuttle && fresh(poseTime) ? people.map(p=>p.pose) : []
     try {
-      const frame=await (lane===pose && !extra ? RallyCompare.bitmap(video,lane) : createImageBitmap(video))
+      const frame=await (lane===pose ? RallyCompare.bitmap(video,extra||lane) : createImageBitmap(video))
       if(worker!==lane.worker) { frame.close();return }
       if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane) ||
           (extra && !currentStill(extra))) {
@@ -297,6 +297,7 @@
     return {line,dot,skeleton}
   }
   function draw() {
+    updateMark()
     overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
     hint.hidden=!video.paused || !focus || !hint.textContent
     const {x,y,w,h}=bounds()
@@ -322,7 +323,7 @@
     }
     if(bones.checked) {
       for(const p of shown) skeleton(p===focus && detail?detail.pose:p.pose,p===focus?'#ffe17c':'#41ffd9')
-      if(sample) skeleton(sample.pose,'#ffe17c')
+      if(sample?.pose) skeleton(sample.pose,'#ffe17c')
     }
     const current=fresh(ballTime) && ball?.point
     if(trail.checked && current) {
@@ -450,7 +451,12 @@
       r.previous=null
     }
     correction.show(null)
-    if(slow) compare.hide()
+    if(r.event.manual) {
+      compare.hide()
+      r.deadline=setTimeout(()=>{
+        if(review===r && r.mode==='locate') replayHud.textContent='无法核对手动定格，点时间重试。'
+      },5000)
+    } else if(slow) compare.hide()
     else {
       compare.show(r.event)
       compare.highlight('','正在定位'+(point==='start'?'起点':'提示时刻')+'…')
@@ -463,13 +469,14 @@
     }
     clearLock()
     resetFrames()
-    replayHud.hidden=true
+    replayHud.hidden=!r.event.manual
+    if(r.event.manual) replayHud.textContent='正在定位手动定格…'
     video.currentTime=r.target
     watch()
   }
   function chooseEndpoint(point) {
     const r=review
-    if(!r || (r.mode!=='still' && r.mode!=='locate') || r.media!==media ||
+    if(!r || r.event.manual || (r.mode!=='still' && r.mode!=='locate') || r.media!==media ||
         r.event!==r.row.current || !analysis.checked || !video.paused || video.error) return
     seekReview(r,false,point)
     el('deck').scrollIntoView?.({block:'nearest'})
@@ -498,6 +505,17 @@
     correction.show(r)
     pair.offer()
     const {event}=r
+    if(event.manual) {
+      const hand=event.side==='left'?'左手':'右手'
+      const label=event.side?hand:'仅画面'
+      replayHud.textContent='手动定格 · '+(r.confirmed?label:'画面未核对，点时间重试')
+      replayHud.hidden=false
+      el('sideLabel').textContent='下次持拍手'
+      el('lock').textContent=event.side?'定格记录 · '+hand+'。点球员可重新分析。':'此定格只保留画面位置。'
+      el('phase').textContent='手动定格'
+      el('note').textContent=r.confirmed?'单帧只供观察。点选球员可重新查看读数。':'没有核对到原画面，请点时间重试。'
+      return
+    }
     const slow=r.mode==='slow'
     const title=(slow?'慢放':'回看')+' · '+event.title
     replayHud.textContent=title+' · '+event.summary+' · '+(event.t-event.from)+' 毫秒'
@@ -509,6 +527,7 @@
     el('note').textContent=event.note
   }
   function markEndpoint(r) {
+    if(r.event.manual) return
     compare.highlight(r.confirmed?r.point:'',r.confirmed?'':'无法核对画面。仅显示原记录，点时刻可重试。')
   }
   function recheckStill() {
@@ -591,13 +610,86 @@
     row.update(event)
     row.append(time,play)
     list.prepend(row)
-    while(list.childElementCount>12) list.lastChild.remove()
+    const automatic=Array.from(list.children).filter(item=>!item.current.manual)
+    if(automatic.length>12) automatic.at(-1).remove()
   }
+  const marks=()=>Array.from(el('events').children).filter(row=>row.current.manual)
+  function canMark() {
+    return media && analysis.checked && !review && !correction?.active() && !gesture &&
+      !video.error && !video.seeking && video.paused && video.readyState>=2 &&
+      el('empty').hidden
+  }
+  function updateMark() {
+    const button=el('markFrame')
+    button.disabled=!canMark()
+    const status=el('markStatus')
+    if(video.error && marks().length) status.textContent='视频中断，已保留手动定格时刻，暂时无法回看。'
+    else if(button.disabled) status.textContent=review?'退出回看后可标记画面。':
+      correction?.active()?'请先结束改选。':'暂停后可以手动标记画面。'
+    else if(!status.available) status.textContent='可先点选球员，再标记这一帧。手动定格仅保留在本次视频中。'
+    status.available=!button.disabled
+  }
+  function markFrame() {
+    if(!canMark()) return
+    const status=el('markStatus'),source=media
+    const image=RallyCompare.still(video)
+    if(!image) {
+      status.textContent='无法核对画面时间，请稍后再试。'
+      return
+    }
+    // Accept a still-only refinement only for the exact original image.
+    // A new form keeps the tracking history and event cooldown untouched.
+    const {pts,t,width,height}=image
+    let sample=image
+    if(focus && !focus.duplicate && !focus.conflict && !probe && poseTime>=0 &&
+        posePts===pts && pose.width===width && pose.height===height) {
+      const detail=reading?.replacement && reading.pts===pts && currentStill(reading)
+      const player=detail?reading.replacement:focus
+      sample=RallyForm.create().push(player.pose,t,width,height,side.value,pts).record||image
+    }
+    const hand=sample.pose?side.value:null
+    const existing=marks().find(({current:e})=>{
+      const saved=e.samples[0]
+      return saved.pts===pts && e.side===hand && JSON.stringify(saved.pose)===JSON.stringify(sample.pose)
+    })
+    if(existing) {
+      status.textContent='这一帧已标记。可以选择另一名球员或换个时刻。'
+      return
+    }
+    const label=hand?(hand==='left'?'左手':'右手'):'仅画面'
+    const event={manual:true,title:'手动定格',t,side:hand,samples:[sample]}
+    const list=el('events'),row=document.createElement('div')
+    const time=document.createElement('button'),remove=document.createElement('button')
+    const at=stamp(t/1000).split('.')[0]+'.'+String(t%1000).padStart(3,'0')
+    row.setAttribute('data-manual','')
+    row.current=event
+    row.version=0
+    time.textContent=at+' · 定格 · '+label
+    time.setAttribute('aria-label','查看手动定格 '+at+' '+label)
+    remove.textContent='移除'
+    remove.setAttribute('aria-label','移除手动定格 '+at+' '+label)
+    const attached=()=>source===media && Array.from(list.children).includes(row)
+    time.onclick=()=>{if(attached()) startReview(event,row,false)}
+    remove.onclick=()=>{
+      if(!attached()) return
+      pair.hide()
+      if(review?.row===row) leaveReview()
+      row.remove()
+      pair.offer()
+      status.textContent='已移除 '+at+' 的定格。原笔记保留。'
+    }
+    row.append(time,remove)
+    list.prepend(row)
+    status.textContent='已标记 '+at+(hand?'，已保留选中球员的骨架和读数。':'，未核对到同帧球员读数，仅保留画面位置。')
+  }
+  el('markFrame').onclick=markFrame
   // Keep this still-only view out of the tracker, live action history,
   // shuttle mask and recorded moments. A new observation replaces the ticket.
   function currentStill(r) {
     return r===reading && r.person===focus && r.side===side.value && r.epoch===epoch &&
       !review && analysis.checked && video.paused && !video.seeking && !video.error &&
+      pose.width===video.videoWidth && pose.height===video.videoHeight &&
+      (r.frameWidth===undefined || (r.frameWidth===pose.width && r.frameHeight===pose.height)) &&
       r.ms===frameTime && r.ms===poseTime && r.time===video.currentTime &&
       poseClock===r.time && Math.abs(poseClock*1000-r.ms)<=50
   }
@@ -627,7 +719,7 @@
     if(r!==reading) return
     el('metrics').removeAttribute('aria-busy')
     if(!d || d.failed || d.cut || d.ms!==r.ms || d.epoch!==r.epoch ||
-        !currentStill(r) || !Array.isArray(d.zoom)) return
+        !currentStill(r) || r.pts!==posePts || !Array.isArray(d.zoom)) return
     const players=RallyFocus.describe(d.zoom,aspect())
     const best=RallyFocus.refinement(people,focus,players,aspect(),r.request)
     if(!best) return
@@ -687,6 +779,8 @@
     pose.blockedByDetail=false
     poseClock=pose.captured
     posePts=pose.pts
+    pose.width=pose.frameWidth
+    pose.height=pose.frameHeight
     poseTime=d.ms
     const wide=RallyFocus.describe(d.poses,aspect())
     const zoom=RallyFocus.describe(d.zoom||[],aspect())
@@ -902,6 +996,10 @@
   const notes=RallyNotes.create(el,()=>bytes('digest'),()=>{
     if(review) {
       const {event,row}=review
+      if(event.manual) {
+        recheckStill()
+        return review?.mode==='still' && review.confirmed?event:false
+      }
       if(review.mode!=='still') startReview(event,row,false)
       return event
     }
@@ -910,7 +1008,7 @@
   },t=>{
     jump(t/1000)
     el('deck').scrollIntoView?.({block:'nearest'})
-  })
+  },()=>marks().length>0)
   function openFile(file) {
     if(!file || !notes.replace(file)) return
     correction.exit()
@@ -925,6 +1023,7 @@
     allow(false)
     el('events').replaceChildren()
     el('empty').hidden=false
+    updateMark()
     el('welcome').textContent='读取视频中…'
     el('hint').textContent='视频仅在本机打开'
     el('name').textContent=file.name
@@ -947,7 +1046,10 @@
     correction.exit()
     notes.fail()
     leaveReview()
-    el('events').replaceChildren()
+    for(const row of Array.from(el('events').children)) {
+      if(row.current.manual) row.children[0].disabled=true
+      else row.remove()
+    }
     allow(false)
     clearLock()
     resetFrames()
@@ -1004,6 +1106,7 @@
     cancelDrag()
     overlay.dataset.drag='off'
     if(probe?.paused) cancelSearch()
+    updateMark()
     el('play').textContent='Ⅱ'
     el('play').ariaLabel='暂停'
     frames=0
@@ -1016,6 +1119,7 @@
     hint.hidden=!focus || !hint.textContent
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
+    updateMark()
     el('fps').textContent='已暂停'
     updateClock()
     checkStill()

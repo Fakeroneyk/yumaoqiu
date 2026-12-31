@@ -3,7 +3,7 @@
 ;(() => {
   'use strict'
   const names=['A','B']
-  const hand=e=>e.side==='left'?'左手':'右手'
+  const hand=e=>e.side==='left'?'左手':e.side==='right'?'右手':'仅画面'
   function stamp(t) {
     const pad=n=>String(n).padStart(2,'0')
     return pad(Math.floor(t/60000))+':'+pad(Math.floor(t/1000)%60)+'.'+String(t%1000).padStart(3,'0')
@@ -38,7 +38,7 @@
             try {frame=new VideoFrame(decoder)} catch {}
             if(frame && frame.timestamp===sample.pts) {
               const {width,height}=sample
-              if(decoder.videoWidth!==width || decoder.videoHeight!==height) return finish()
+              if(!RallyCompare.dimensions(decoder,frame,width,height)) return finish()
               const canvas=document.createElement('canvas')
               const scale=Math.min(1,1600/Math.max(width,height))
               canvas.width=Math.round(width*scale)
@@ -100,12 +100,15 @@
     let session=null
     const rows=()=>Array.from(list.children)
     function live(r) {
-      return r && r===cue() && r.mode==='still' && r.media===source() && el('analysis').checked &&
+      return r && r===cue() && r.mode==='still' && (!r.event.manual || r.confirmed) && r.media===source() && el('analysis').checked &&
         video.paused && !video.seeking && !video.error && Math.abs(video.currentTime-r.target)<=.002 &&
         r.row.current===r.event && r.row.version===r.version && rows().includes(r.row)
     }
     function offer() {
-      open.hidden=!(live(cue()) && list.childElementCount>1)
+      const r=cue()
+      open.hidden=!(live(r) && list.childElementCount>1)
+      if(r?.event.manual) el('fixBar').hidden=open.hidden
+      open.textContent=r?.event.manual?'对照另一画面':'对照另一动作'
     }
     function current(s) {
       if(!s || s!==session || !panel.open) return false
@@ -151,6 +154,11 @@
       const records=rows().map((row,i)=>({row,event:row.current,version:row.version,number:i+1}))
       const a=records.find(r=>r.row===origin.row)
       const s=session={origin,records,a}
+      const manual=records.some(r=>r.event.manual)
+      el('pairHeading').textContent=manual?'画面对照':'动作对照'
+      el('pairPickTitle').textContent=manual?'选择画面 B':'选择动作 B'
+      el('pairClose').textContent=a.event.manual?'返回原定格':'返回原动作'
+      change.textContent=manual?'换一项':'换一个动作'
       pick.hidden=false
       el('pairSource').textContent='A　'+label(a)
       const buttons=records.filter(r=>r!==a).map(b=>{
@@ -185,6 +193,9 @@
     function begin(s) {
       const records=[s.a,s.b]
       s.sides=records.map(r=>r.event.samples)
+      s.manual=records.some(r=>r.event.manual)
+      el('pairLimit').textContent=s.manual?'单帧只表示所选时刻。机位和身体朝向会影响投影。':
+        '差值按显示读数计算，机位和身体朝向会影响投影。提示时刻不一定是击球瞬间。'
       if(!s.sides.every(ordered)) {
         status.textContent='有观察缺少连续的原画面时间，请换一个动作。'
         return
@@ -192,8 +203,9 @@
       for(const [index,samples] of s.sides.entries()) {
         const k=names[index]
         el('pair'+k+'Title').textContent=k+'　#'+records[index].number+' · '+records[index].event.title
+        selects[index].disabled=!!records[index].event.manual
         selects[index].replaceChildren(...samples.map((sample,i)=>{
-          const title=i===0?'起点':i===samples.length-1?'提示':'观察 '+(i+1)
+          const title=records[index].event.manual?'定格':i===0?'起点':i===samples.length-1?'提示':'观察 '+(i+1)
           return new Option(title+' · '+stamp(sample.t),String(i))
         }))
       }
@@ -209,7 +221,7 @@
       canvas.setAttribute('aria-labelledby',canvas.id+'Title')
       const ctx=canvas.getContext('2d')
       ctx.drawImage(image,0,0)
-      if(draw) {
+      if(draw && sample.pose) {
         ctx.lineCap='round'
         const pen=painter(ctx,{x:0,y:0,w,h},Math.max(1,w/960))
         pen.skeleton(sample.pose,'#ffe17c')
@@ -232,7 +244,10 @@
     function present(s,p) {
       // Only describe the exact two images about to be shown. A pending
       // selection or failed seek still belongs to the previous pair.
-      const note=RallyForm.contrast(s.a.event,s.b.event,...p.samples)
+      const note=s.manual?{
+        difference:'手动定格只记录一个时刻，不判定动作类型。',
+        guide:p.samples.some(o=>!o.pose)?'仅画面的一侧没有骨架或读数。':'可分别查看两侧关节位置和读数。'
+      }:RallyForm.contrast(s.a.event,s.b.event,...p.samples)
       const display=p.images.map((image,i)=>({
         canvas:paint(image,p.samples[i],bones.checked,names[i]),
         info:readings(p.samples[i],i?s.b:s.a)
@@ -247,7 +262,7 @@
       prev.disabled=p.index===p.first
       next.disabled=p.index===p.last
       zero.disabled=p.index===p.anchors[0]
-      p.caption='距基准 '+signed(p.relative)+' 毫秒　·　B − A '+signed(p.skew)+' 毫秒'
+      p.caption=s.manual?(s.a.event.manual && s.b.event.manual?'两张定格画面。':'可切换动作一侧的对齐基准。'):'距基准 '+signed(p.relative)+' 毫秒　·　B − A '+signed(p.skew)+' 毫秒'
       el('pairOffset').textContent=p.caption
       s.shown=p
       s.pending=null
@@ -292,7 +307,7 @@
         p.images=await Promise.all(p.samples.map((sample,i)=>capture(s.decoders[i],sample,job.signal)))
         if(!current(s) || s.job!==job) return
         present(s,p)
-        status.textContent=p.first===p.last?'只有这一组共同观察，可调整两侧基准。':''
+        status.textContent=!s.manual && p.first===p.last?'只有这一组共同观察，可调整两侧基准。':''
       } catch {
         if(!current(s) || s.job!==job) return
         job.abort()
