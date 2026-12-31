@@ -5,14 +5,14 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ffmpeg = path.resolve(__dirname, '../../out/app/ddadca0cf491/core/media/ffmpeg.exe')
 
-// Render the six 160 x 64 tiles once per test process, entirely in memory.
+// Render the 160 x 64 tiles once per test process, entirely in memory.
 let strip
 function scoreboard() {
   if (strip) return strip
   const draw = `
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Drawing
-    $bitmap = [Drawing.Bitmap]::new(160, 384)
+    $bitmap = [Drawing.Bitmap]::new(160, 448)
     $g = [Drawing.Graphics]::FromImage($bitmap)
     $font = [Drawing.Font]::new('Segoe UI', 36, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
     if ($font.Name -ne 'Segoe UI') { throw 'Segoe UI not available' }
@@ -21,7 +21,7 @@ function scoreboard() {
     $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
     $g.Clear([Drawing.Color]::Black)
     $y = 0
-    foreach ($label in '0 : 0','1 : 0','1 : 1','2 : 0','','0 : 1') {
+    foreach ($label in '0 : 0','1 : 0','1 : 1','2 : 0','','0 : 1','21 : 18') {
       $g.DrawString($label, $font, [Drawing.Brushes]::White, [Drawing.RectangleF]::new(0,$y,160,64), $format)
       $y += 64
     }
@@ -36,7 +36,7 @@ function scoreboard() {
 }
 
 module.exports = function makeScore(dir, kind) {
-  // A single 24 s movement interval. Tile indices are 0:0, 1:0, 1:1, 2:0, blank, 0:1.
+  // A single 24 s movement interval. Tiles are 0:0, 1:0, 1:1, 2:0, blank, 0:1, 21:18.
   const pair = 'gte(n,168)+gte(n,432)'
   const extended = {
     swap: 'gte(n,240)+4*gte(n,384)', confirmed: 'gte(n,240)',
@@ -48,7 +48,7 @@ module.exports = function makeScore(dir, kind) {
   const continuous = Object.hasOwn(extended, kind)
   // Zero-based frame numbers at 24 fps. Scoring changes at 3.5 and 8.5 s.
   const tiles = {
-    game: 'gte(n,84)+gte(n,204)', jump: '3*gte(n,84)', blank: '4',
+    game: 'gte(n,84)+gte(n,204)', jump: '3*gte(n,84)', blank: '4', final: '6',
     lateFlash: 'between(n,96,115)', conflict: '5*between(n,51,68)+gte(n,84)',
     nearEnd: 'gte(n,144)', obscured: '4*between(n,51,68)+gte(n,84)',
     flash: 'between(n,84,101)', cut: 'gte(n,84)+gte(n,204)', ...extended

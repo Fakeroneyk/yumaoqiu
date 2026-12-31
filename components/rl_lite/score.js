@@ -201,13 +201,31 @@
     el.title = '查看 ' + when + ' 的画面'
     el.append(frame.crop,when)
     el.onclick = () => {
-      if (context !== current || request !== job) return
+      if (context !== current || request !== job || !hint.contains(el)) return
       context.seek(frame.ms)
     }
     return el
   }
 
   const pair = ([a,b]) => a + '∶' + b
+  function showDifference(frames,expected,context,request) {
+    const {start,end}=context.rows[context.index]
+    const difference=RallyDigits.scoreDifference(frames,expected,region.left,start,end)
+    if (!difference) return message('开头牌面不够稳定')
+    const {shown,delta}=difference
+    const amount=n=>(n>0?'多 ':'少 ')+Math.abs(n)+' 分'
+    const summary=delta[0]===delta[1] ? '双方各'+amount(delta[0])+'，合计'+amount(delta[0]*2)
+      : delta.map((n,i)=>n?(i?'对方':'我方')+amount(n):'').filter(Boolean).join('，')
+    const swapped=shown[0]===expected[1] && shown[1]===expected[0]
+    const strip=document.createElement('div')
+    strip.className='boardProof'
+    strip.append(evidence(frames[0],'Before',context,request))
+    hint.textContent='本球开头（我方在前）牌面 '+pair(shown)+'，已记比分 '+pair(expected)+
+      '。与已记相比，'+summary+'。'+(swapped?'请先核对左右位置或是否换边。':'')+'退出核分可修正前面的记录。'
+    hint.append(strip)
+    hint.dataset.state='ready'
+  }
+
   function showBreak(frames,result,context,request) {
     const [start,first,second]=result.runs.map(i=>frames[i])
     const at=frames[result.index].ms
@@ -261,7 +279,8 @@
         inside=await sample(item,region,sweep,request.signal,true)
         if (job!==request) return
         if (!inside) return message('牌面不清或画面变化较大')
-        if (pair(inside[0].score)!==pair(order)) return message('牌面与已记比分不符')
+        if (!times.length && pair(inside[0].score)!==pair(order))
+          return showDifference(inside,expected,context,request)
         const result=RallyDigits.sequence(inside,order)
         if (result?.runs.length>=3) return showBreak(inside,result,context,request)
         if (!result && !times.length) return message('牌面读数不稳定')
@@ -271,8 +290,8 @@
       if (job !== request) return
       if (!frames) return message('牌面不清或画面变化较大')
       const before = frames[0], after = frames.at(-1)
-      if (pair(before.score)!==pair(order)) return message('牌面与已记比分不符')
       const readings=inside.concat(frames).sort((x,y)=>x.ms-y.ms)
+      if (pair(before.score)!==pair(order)) return showDifference(readings,expected,context,request)
       const change=RallyDigits.pointSide(readings,order)
       if (change<0) return message('牌面读数不稳定或未见明确的单方加一分')
       const side = change===(region.left?0:1) ? '我方' : '对方'

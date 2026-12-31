@@ -86,7 +86,7 @@ internal sealed partial class LiteWindow
         throw new TimeoutException("native event");
     }
 
-    async Task CheckBoardUpdate(string file, int startMs, int endMs, int? updateMs, string saved)
+    async Task CheckBoardUpdate(string file, int startMs, int endMs, int? updateMs, string saved, bool expectDifference = false)
     {
         const string pending = @"el('home').textContent==='0' && el('away').textContent==='0'
           && Array.from(el('rows').querySelectorAll('.game select'), s=>s.value).join(',')==='pending'";
@@ -111,6 +111,15 @@ internal sealed partial class LiteWindow
             await WaitFor("single point advice", "el('boardHint').textContent.includes('建议我方') && el('boardAfter')");
             await Js("el('boardAfter').click()");
             await WaitFor("view evidence", pending + " && v().paused && !v().seeking && v().readyState>=2 && v().currentTime*1000>=" + updateMs.Value);
+        }
+        else if (expectDifference)
+        {
+            await WaitFor("score difference", @"['已记比分','1∶0','0∶0','我方','多 1 分'].every(s=>el('boardHint').textContent.includes(s))
+              && el('boardHint').querySelector('#boardBefore canvas') && el('boardHint').querySelectorAll('canvas').length===1
+              && !el('boardAfter') && !el('boardMiddle') && !el('boardBreak')");
+            await Js("el('boardBefore').click()");
+            await WaitFor("view opening score", pending + @" && v().paused && !v().seeking && v().readyState>=2
+              && Math.abs(v().currentTime-5.58)<0.002");
         }
         else
         {
@@ -906,6 +915,8 @@ internal sealed partial class LiteWindow
         await CheckBoardUpdate("flash.mp4", 500, 2470, null, "saved29.json");
         await CheckBoardUpdate("single.mp4", 0, 16000, 7000, "saved30.json");
         Console.WriteLine("PASS late and early scoreboard evidence, flash refused, pending at 0:0");
+        await CheckBoardUpdate("score.mp4", 5500, 8000, null, "saved31.json", expectDifference:true);
+        Console.WriteLine("PASS score difference, opening evidence at 5.58 s, pending at 0:0");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

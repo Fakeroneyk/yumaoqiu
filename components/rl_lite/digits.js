@@ -208,6 +208,42 @@
     return [...times].sort((a,b)=>a-b)
   }
 
+  function continuous(frame,prior) {
+    const {ms,stamp,score}=frame
+    return valid(score) && Number.isSafeInteger(ms) && Number.isSafeInteger(stamp) &&
+      (!prior || (ms>=prior.ms && ms-prior.ms<=500 && stamp>=prior.stamp &&
+        (ms!==prior.ms || stamp===prior.stamp)))
+  }
+
+  // Compare only the first stable score with the ledger, in team order.
+  // Later samples can disprove that reading but cannot extend its hold.
+  function scoreDifference(frames,expected,left,start,end) {
+    if (!valid(expected) || terminal(expected) || typeof left!=='boolean' ||
+        !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        start<0 || end<=start || frames[0]?.ms!==start+80) return null
+    const first=frames[0]
+    let prior=null, count=0, stable=false
+    for (const frame of frames) {
+      if (!continuous(frame,prior) || frame.stamp<start*1000-1 || frame.stamp>frame.ms*1000+1) return null
+      const [a,b]=frame.score
+      if (Math.max(a,b)>21 && Math.abs(a-b)>2) return null
+      if (prior && !same(frame.score,prior.score)) {
+        const [x,y]=prior.score
+        if (!stable || frame.stamp===prior.stamp || terminal(prior.score) ||
+            !((a===x+1 && b===y) || (a===x && b===y+1))) return null
+      }
+      if (!stable && frame.ms<end && frame.stamp!==prior?.stamp) {
+        count++
+        stable=count>=3 && frame.ms-first.ms>=1000 && frame.stamp-first.stamp>=1000000
+      }
+      prior=frame
+    }
+    if (!stable) return null
+    const shown=left?first.score.slice():first.score.slice().reverse()
+    if (same(shown,expected)) return null
+    return {shown,delta:shown.map((n,i)=>n-expected[i])}
+  }
+
   // A score may change before the midpoint or during the delayed probes.
   // A repeated video frame is only one observation, even across two decoders.
   function pointSide(frames,expected) {
@@ -215,9 +251,7 @@
     let first=null, prior=null, changed=null, side=-1, count=0
     for (const frame of frames) {
       const {ms,stamp,score}=frame
-      if (!valid(score) || !Number.isSafeInteger(stamp) || !Number.isSafeInteger(ms)) return -1
-      if (prior && (ms<prior.ms || ms-prior.ms>500 || stamp<prior.stamp ||
-          (ms===prior.ms && stamp!==prior.stamp))) return -1
+      if (!continuous(frame,prior)) return -1
       if (!same(score,changed?.score ?? expected)) {
         if (changed || count<3 || prior.ms-first.ms<500 || stamp===prior.stamp) return -1
         const a=score[0]-expected[0], b=score[1]-expected[1]
@@ -274,5 +308,5 @@
     return {runs,index}
   }
 
-  globalThis.RallyDigits = Object.freeze({read,sequence,pointTimes,pointSide})
+  globalThis.RallyDigits = Object.freeze({read,sequence,pointTimes,pointSide,scoreDifference})
 })()
