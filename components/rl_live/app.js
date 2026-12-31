@@ -49,6 +49,13 @@
   const pose={kind:'pose',revision:0}, shuttle={kind:'shuttle',revision:0}
   const enabled=lane=>lane===pose ? active() : trail.checked||speed.checked
   const fresh=t=>t>=0 && frameTime-t>=-2 && frameTime-t<=220
+  // Frame callbacks and worker replies can both stop before the media clock.
+  // Check the actual image age even when the latest callback itself is recent.
+  function expiredPose(ms,pts) {
+    if(video.paused || review || ms<0) return false
+    const age=video.currentTime*1000-(Number.isSafeInteger(pts)?pts/1000:ms)
+    return age>220 || age < -50
+  }
   function hardware() {
     const gl=document.createElement('canvas').getContext('webgl2')
     const ext=gl?.getExtension('WEBGL_debug_renderer_info')
@@ -96,6 +103,14 @@
         return
       }
       lane.busy=false
+      if(d.retryBitmap) {
+        if(d.epoch===epoch && lane.sent===lane.revision) {
+          lane.useBitmap=true
+          lane.last=-1
+        }
+        send(lane)
+        return
+      }
       // A change of selection invalidates the local observation, not the cut
       // that separates the old frame from the next one in this same video.
       if(lane===pose && d.cut && d.epoch===epoch && !video.seeking) {
@@ -127,10 +142,11 @@
         }
       } else if(d.epoch===epoch && enabled(lane) && !video.seeking) {
         if(lane===pose) {
+          if(video.paused && lane.pts!==null && reconcileImage(true)) return
           overlay.dataset.poseFrames=String(++poseFrames)
           overlay.dataset.poseMs=d.ms
           overlay.dataset.lag=frameTime-d.ms
-          if(fresh(d.ms)) accept(d)
+          if(fresh(d.ms) && !expiredPose(d.ms,pose.pts)) accept(d)
         } else {
           overlay.dataset.ballFrames=String(++ballFrames)
           ballTime=d.ms
@@ -146,7 +162,7 @@
   }
   async function send(lane) {
     const extra=lane===pose && reading?.queued && currentStill(reading)?reading:null
-    if(!media || steps.blocked() || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
+    if(!media || frameTime<0 || steps.blocked() || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
         video.seeking || (!extra && frameTime===lane.last)) return
     if(extra) {
       extra.queued=false
@@ -159,9 +175,14 @@
     lane.requestEpoch=gen
     lane.last=ms
     const poses=lane===shuttle && fresh(poseTime) ? people.map(p=>p.pose) : []
+    let direct=null
     try {
       const lock=steps.locked(),capture=extra||lane
-      const frame=await (lane===pose || lock ? RallyCompare.bitmap(video,capture) : createImageBitmap(video))
+      if(!review && !lock && !extra && !correction?.active())
+        direct=RallyCompare.playback(video,lane,ms)
+      const large=Math.max(video.videoWidth,video.videoHeight)>=2560
+      const frame=direct || await (lane===pose || lock || large ?
+        RallyCompare.bitmap(video,capture) : createImageBitmap(video))
       if(worker!==lane.worker) { frame.close();return }
       if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane) ||
           (extra && !currentStill(extra))) {
@@ -224,10 +245,18 @@
       const anchor=lane===pose && (focus||missing?.player)
       const target=anchor?{x:anchor.x,y:anchor.y,size:anchor.size}:null
       const search=lane===pose && probe?.paused ? probe : null
-      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target,search},[frame])
+      lane.worker.postMessage({frame,ms,epoch:gen,seq:++seq,poses,crop:lane===pose?crop:null,target,search,
+        direct:!!direct,sourceUs:large?capture.pts:null},[frame])
     } catch {
+      direct?.close()
       if(worker!==lane.worker) return
       lane.busy=false
+      if(direct) {
+        lane.useBitmap=true
+        lane.last=-1
+        send(lane)
+        return
+      }
       if(extra) {
         lane.extra=null
         finishDetail(extra)
@@ -241,6 +270,7 @@
   function resetFrames() {
     cancelDrag()
     ++epoch
+    if(frameTime<0) frameTime=0
     pose.landing=null
     pose.last=shuttle.last=poseTime=ballTime=-1
     ball=null
@@ -248,8 +278,17 @@
     form.reset()
     draw()
   }
-  function showFrame(ms) {
+  function showFrame(ms,fromCallback=false) {
     if(video.seeking || !media || steps.blocked() || video.readyState<2) return
+    if(frameTime<0) {
+      const fallback=fromCallback && !video.paused && !review && !correction.active() &&
+        Number.isFinite(ms) && ms>=0 && Math.abs(video.currentTime*1000-ms)<=50 ? {ms} : null
+      const image=RallyCompare.still(video,fallback)
+      if(image) {
+        if(Math.abs(image.t-ms)>50) return
+        ms=image.t
+      } else if(!fallback?.bitmap) return
+    }
     frameTime=ms
     if(reading && reading.ms!==ms) forgetDetail()
     if(gesture && gesture.ms!==ms) cancelDrag()
@@ -287,7 +326,7 @@
       const ms=Math.round(meta.mediaTime*1000)
       if(Math.abs(meta.mediaTime-video.currentTime)>(review ? .05 : .25)) return
       if(review?.mode==='slow' && ms<frameTime) return
-      showFrame(ms)
+      showFrame(ms,true)
       updateClock()
       if(video.paused) return
       const now=performance.now()
@@ -337,6 +376,10 @@
     return {line,dot,skeleton}
   }
   function draw() {
+    if(people.length && expiredPose(poseTime,posePts)) {
+      people=[]
+      if(focus) suspend(poseTime)
+    }
     steps.update()
     updateMark()
     overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
@@ -362,6 +405,7 @@
       review.sample=sample
       showMetrics(sample?.metrics)
     }
+    syncFull()
     if(bones.checked) {
       for(const p of shown) skeleton(p===focus && detail?detail.pose:p.pose,p===focus?'#ffe17c':'#41ffd9')
       if(sample?.pose) skeleton(sample.pose,'#ffe17c')
@@ -389,11 +433,102 @@
     overlay.height=Math.round(overlay.clientHeight*devicePixelRatio)
     draw()
   }).observe(el('stage'))
+  const fullBar=el('fullBar'),fullSide=el('fullSide'),fullRelease=el('fullRelease')
+  const fullReadings=el('fullReadings'),fullToggle=el('fullToggle'),fullSource=el('fullSource')
+  const fields=['肘投影角','膝投影角','双踝横距']
+  const values=['fullElbow','fullKnee','fullSpread'].map(el)
+  const layers=[[el('fullBones'),bones],[el('fullTrail'),trail],
+    [el('fullSpeed'),speed],[el('fullAnalysis'),analysis]]
+  let measurement=null
+  const inFull=()=>document.fullscreenElement===el('deck')
+  const text=(node,value)=>{if(node.textContent!==value) node.textContent=value}
+  function syncLayers() {
+    for(const [button,source] of layers) {
+      button.setAttribute('aria-pressed',String(source.checked))
+      button.disabled=source.disabled || (source===analysis && !!correction?.active())
+    }
+  }
+  for(const [button,source] of layers) button.onclick=()=>{
+    if(!inFull() || button.disabled || source.disabled || (source===analysis && correction.active())) return
+    source.checked=!source.checked
+    source.onchange()
+  }
+  fullToggle.onclick=()=>{
+    fullReadings.hidden=!fullReadings.hidden
+    fullToggle.setAttribute('aria-expanded',String(!fullReadings.hidden))
+    text(fullToggle,fullReadings.hidden?'展开读数':'收起读数')
+    syncFull()
+  }
+  fullSide.onchange=()=>{
+    if(inFull() && !review && !fullSide.disabled && ['left','right'].includes(fullSide.value)) {
+      side.value=fullSide.value
+      side.onchange()
+    } else syncFull()
+  }
+  fullRelease.onclick=()=>{
+    if(!inFull() || fullRelease.disabled) return
+    if(review) leaveReview(true)
+    else release()
+  }
+  document.onfullscreenchange=()=>{
+    fullBar.hidden=!inFull()
+    if(!fullBar.hidden) {
+      syncLayers()
+      recheckStill()
+      syncFull()
+    }
+  }
+  function syncFull() {
+    if(fullBar.hidden || !inFull()) return
+    const ready=analysis.checked && media && !video.error && !video.seeking &&
+      !steps.blocked() && video.readyState>=2 && el('empty').hidden
+    const live=ready && !review && focus && !probe && !missing && people.includes(focus) &&
+      measurement?.player===focus && measurement.side===side.value && measurement.epoch===epoch &&
+      measurement.ms===poseTime && fresh(poseTime) && pose.width===video.videoWidth &&
+      pose.height===video.videoHeight && Number.isSafeInteger(posePts)
+    let metrics=null,label=analysis.checked?'点选球员':'分析已关'
+    if(review) {
+      label=review.mode==='slow'?'慢放回看':'回看'
+      const sample=ready && review.media===media && review.row.current===review.event &&
+        review.row.version===review.version && recordedSample()
+      if(sample && sample.width===video.videoWidth && sample.height===video.videoHeight &&
+          RallyCompare.time(sample)!==null && (review.mode==='still'?
+            RallyCompare.matches(video,sample):Math.abs(video.currentTime*1000-sample.t)<=50))
+        metrics=sample.metrics
+    } else if(live) {
+      // A paused image must match exactly, including local rechecks.
+      // During playback retain the existing 220 ms maximum observation age.
+      const still=video.paused && RallyCompare.still(video)
+      const lag=video.currentTime*1000-posePts/1000
+      const valid=video.paused?still?.pts===posePts:lag>=-50 && lag<=220
+      const detail=reading?.replacement
+      if(valid && (!detail || (currentStill(reading) && reading.pts===posePts))) {
+        metrics=measurement.metrics
+        label=detail?'局部复查':video.paused?'暂停':'实时'
+      } else label='等候画面'
+    } else if(analysis.checked) {
+      if(!ready) label='等待画面'
+      else if(probe) label='正在选人'
+      else if(missing || focus) label='暂无读数'
+    }
+    text(fullSource,label)
+    if(fullSource.dataset.review!==String(!!review)) fullSource.dataset.review=String(!!review)
+    fullSide.disabled=!!review || !analysis.checked || !!correction?.active()
+    const hand=review?review.event.side||'':side.value
+    if(fullSide.value!==hand) fullSide.value=hand
+    fullRelease.disabled=(!review && !focus && !probe && !missing) || !!correction?.active()
+    text(fullRelease,review?'退出回看':'取消选择')
+    fields.forEach((name,i)=>text(values[i],metricFor(metrics,name)?.value || '—'))
+  }
+  function metricFor(metrics,name) {
+    return metrics?.find(m=>m.label.endsWith(name))
+  }
   function showMetrics(metrics=[],reason='') {
+    measurement=focus && !review?{metrics,player:focus,side:side.value,epoch,ms:poseTime}:null
     hint.textContent=reason
     hint.hidden=!video.paused || !focus || !reason
-    el('metrics').replaceChildren(...['肘投影角','膝投影角','双踝横距'].map(name=>{
-      const m=metrics.find(m=>m.label.endsWith(name))
+    el('metrics').replaceChildren(...fields.map(name=>{
+      const m=metricFor(metrics,name)
       const div=document.createElement('div'), b=document.createElement('b')
       div.textContent=m?.label || name
       b.textContent=m?.value || '—'
@@ -420,6 +555,7 @@
     showMetrics()
     el('phase').textContent='等待选择'
     el('note').textContent='选中后可看肘膝角度和双脚间距。建议用 0.5× 慢放观察快速动作。'
+    syncFull()
   }
   // Only a confirmed tracking loss can interrupt playback. Manual release,
   // initial searches, review and ordinary player resets use clearLock alone.
@@ -466,6 +602,7 @@
     leaveReview()
     video.pause()
     video.currentTime=Math.min(video.duration,Math.max(0,t))
+    syncFull()
     watch()
   }
   function frozen() {
@@ -889,7 +1026,7 @@
     }
     draw()
   }
-  const canPick=()=>media && !steps.blocked() && correction.canPick() && analysis.checked && !video.seeking && video.readyState>=2
+  const canPick=()=>media && frameTime>=0 && !steps.blocked() && correction.canPick() && analysis.checked && !video.seeking && video.readyState>=2
   function videoPoint(e,clamp=false) {
     const box=bounds()
     if(!box.w || !box.h || !overlay.clientWidth || !overlay.clientHeight) return null
@@ -987,6 +1124,7 @@
     draw()
   }
   analysis.onchange=()=>{
+    syncLayers()
     correction.exit()
     el('detail').hidden=!analysis.checked
     document.querySelector('.moments').hidden=!analysis.checked
@@ -996,11 +1134,13 @@
     draw()
   }
   bones.onchange=()=>{
+    syncLayers()
     if(!active()) { ++pose.revision; people=[];pose.last=poseTime=-1 }
     send(pose)
     draw()
   }
   speed.onchange=trail.onchange=()=>{
+    syncLayers()
     if(!enabled(shuttle)) {
       ++shuttle.revision
       ball=null
@@ -1020,6 +1160,7 @@
   correction=RallyCorrect.controls(el,{
     source:()=>media,cue:()=>review,
     clear:()=>{
+      syncLayers()
       cancelDrag()
       ++pose.revision
       clearLock()
@@ -1028,6 +1169,7 @@
     scan:options=>RallyCorrect.analyse({...options,createWorker:()=>new Worker(urls.pose),bytes,around,
       device:poseState.textContent.startsWith('GPU')?'GPU':'CPU'}),
     locate:ms=>{
+      syncLayers()
       steps.cancel()
       leaveReview()
       clearLock()
@@ -1063,6 +1205,7 @@
     video.pause()
     if(media) URL.revokeObjectURL(media)
     media=URL.createObjectURL(file)
+    pose.useBitmap=shuttle.useBitmap=false
     frameTime=poseFrames=ballFrames=0
     overlay.dataset.poseFrames=overlay.dataset.ballFrames='0'
     clearLock()
@@ -1146,9 +1289,38 @@
     pose.landing=video.paused && !review && !correction.active()?ms:null
     showFrame(ms)
   }
+  // The media clock can advance before a queued video frame callback.
+  // Never attach the previous pose to a newly paused image. Without
+  // VideoFrame support only a new presentation callback can restart playback.
+  function reconcileImage(received=false) {
+    if(!media || video.error || video.seeking || video.readyState<2 || review ||
+        correction.active() || steps.blocked() || steps.locked() || !el('empty').hidden) return
+    const gap=video.currentTime*1000-frameTime
+    const stalled=frameTime<0 || gap>220 || gap < -50
+    if(!received && !stalled && (!video.paused || posePts===null || !people.length)) return
+    if(!received && !stalled && !focus && pose.busy && pose.requested===frameTime) return
+    const reviewingDetail=!!reading
+    const image=RallyCompare.still(video)
+    if(!stalled && image && image.pts===(received?pose.pts:posePts) &&
+        image.width===(received?pose.frameWidth:pose.width) &&
+        image.height===(received?pose.frameHeight:pose.height)) return
+    if(!stalled && !image && typeof VideoFrame==='undefined') return
+    if(!reviewingDetail && !stalled && image && focus && image.t>=poseTime && image.t-poseTime<=220)
+      suspend(poseTime)
+    else clearLock('画面已变化，请重新点选。')
+    posePts=null
+    if(!image && frameTime>=0) watch() // retire already queued notifications
+    resetFrames()
+    if(image && !reviewingDetail) showFrame(image.t)
+    else frameTime=image?image.t:-1
+    return received || reviewingDetail
+  }
   video.ontimeupdate=video.onended=()=>{
+    reconcileImage()
+    if(people.length && expiredPose(poseTime,posePts)) draw()
     if(video.paused) steps.update()
     recheckStill()
+    syncFull()
     finishReview()
   }
   video.onplay=()=>{
@@ -1165,6 +1337,7 @@
     if(probe?.paused) cancelSearch()
     steps.update()
     updateMark()
+    syncFull()
     el('play').textContent='Ⅱ'
     el('play').ariaLabel='暂停'
     frames=0
@@ -1173,16 +1346,18 @@
   video.onpause=()=>{
     if(!video.paused) return
     if(review?.mode==='slow' && !finishReview()) leaveReview()
+    const expiredDetail=reconcileImage()
     overlay.dataset.drag=analysis.checked?'on':'off'
     hint.hidden=!focus || !hint.textContent
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
     steps.update()
     updateMark()
+    syncFull()
     el('fps').textContent='已暂停'
     updateClock()
     checkStill()
-    send(pose)
+    if(!expiredDetail) send(pose)
   }
   el('play').onclick=()=>{
     correction.exit()

@@ -99,6 +99,7 @@ async function page(gpu=false) {
     VideoFrame:class {
       constructor(v) {
         this.timestamp=sourceTime(v)
+        this.rotation=v.rotation||0
         this.displayWidth=v.decodedWidth??v.videoWidth
         this.displayHeight=v.decodedHeight??v.videoHeight
       }
@@ -135,7 +136,7 @@ async function page(gpu=false) {
   pose.emit({ready:true,mode:gpu?'GPU':'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch,
+  return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,document:world.document,window:world.window,listener:()=>watch,
     paint:async()=>{for(const fn of animations.splice(0)) fn(0);await tick()},
     sourceTime:fn=>{sourceTime=fn},
     scanner:analyse=>{world.RallyCorrect={...world.RallyCorrect,analyse}},
@@ -2360,6 +2361,310 @@ for(const mode of ['callback','quiet','changed','stale']) {
       assert.deepEqual(p.pose.frames.map(f=>f.ms),[mode==='changed'?1600:800])
       p.pose.reply({poses:[person]})
       assert.equal(p.$('playerCount').textContent,'1')
+    }
+  })
+}
+
+// TEST-343. Controlled fullscreen transitions invoke the actual UI handlers.
+function fullscreen(p,active=true) {
+  const doc=p.document
+  doc.fullscreenElement=active?p.$('deck'):null
+  doc.onfullscreenchange()
+  assert.equal(p.$('fullBar').hidden,!active)
+}
+const fullValues=p=>column(p,'full')
+const blank=['—','—','—']
+test('M5.32 fullscreen follows hand, selection, release and collapsed view',async()=>{
+  const p=await page(),$=p.$
+  p.pose.reply({poses:[arm(0,low),arm(400,high)]})
+  p.click()
+  fullscreen(p)
+  assert.deepEqual(fullValues(p),['90°','—','—'])
+  assert.match($('fullSource').textContent,/暂停/)
+  $('fullSide').value='left'
+  $('fullSide').onchange()
+  assert.equal($('side').value,'left')
+  assert.deepEqual(fullValues(p),blank)
+  $('fullSide').value='right'
+  $('fullSide').onchange()
+  $('fullToggle').onclick()
+  assert($('fullReadings').hidden)
+  p.click(1360)
+  $('fullToggle').onclick()
+  assert(!$('fullReadings').hidden)
+  assert.deepEqual(fullValues(p),['68°','—','—'])
+  $('fullRelease').onclick()
+  assert.deepEqual(fullValues(p),blank)
+  assert($('badge').hidden)
+  fullscreen(p,false)
+})
+for(const id of ['Bones','Trail','Speed','Analysis']) {
+  test('M5.32 independent fullscreen switch '+id,async()=>{
+    const p=await startArms([arm(0,low)]),$=p.$
+    fullscreen(p)
+    const toggle=$('full'+id),source=$(id.toLowerCase())
+    toggle.onclick()
+    assert.equal(toggle.attributes.get('aria-pressed'),'false')
+    assert(!source.checked)
+    for(const other of ['bones','trail','speed','analysis'])
+      if($(other)!==source) assert($(other).checked)
+    assert.equal(fullValues(p)[0],id==='Analysis'?'—':'90°')
+    fullscreen(p,false)
+    source.checked=true
+    source.onchange()
+    fullscreen(p)
+    assert.equal(toggle.attributes.get('aria-pressed'),'true')
+    assert.equal(fullValues(p)[0],id==='Analysis'?'—':'90°')
+  })
+}
+test('M5.33 only the current local refinement may be shown',async()=>{
+  const p=await page()
+  fullscreen(p)
+  p.pose.reply({poses:[person]})
+  p.click()
+  await p.paint()
+  p.pose.reply({zoom:[arm(2,low)]})
+  assert.match(p.$('fullSource').textContent,/局部复查/)
+  assert.equal(fullValues(p)[0],'90°')
+  p.sourceTime(()=>1234)
+  p.video.ontimeupdate()
+  assert.deepEqual(fullValues(p),blank)
+  assert.doesNotMatch(p.$('fullSource').textContent,/局部复查/)
+})
+test('M5.33 fullscreen replay honours recorded hand, empty intervals and exact still',async()=>{
+  const p=await lifts(2),$=p.$
+  $('side').value='left'
+  $('side').onchange()
+  fullscreen(p)
+  await slow(p)
+  assert.equal($('fullSide').value,'right')
+  assert($('fullSide').disabled)
+  for(const [ms,angle] of [[700,'—'],[1000,'90°'],[1041,'—'],[1100,'117°'],[1200,'68°']]) {
+    await p.next(ms)
+    assert.equal(fullValues(p)[0],angle)
+    assert.match($('fullSource').textContent,/回看/)
+  }
+  await p.next(1650)
+  assert.deepEqual(fullValues(p),blank)
+  await atCue(p,1.2)
+  assert.equal(fullValues(p)[0],'68°')
+  p.sourceTime(()=>1200001)
+  fullscreen(p,false)
+  fullscreen(p)
+  assert.deepEqual(fullValues(p),blank)
+  assert.equal($('side').value,'left')
+})
+for(const mode of ['seek','expired','crossing','missing','replace','failure']) {
+  test('M5.33 blank fullscreen on '+mode,async()=>{
+    const p=await startArms([arm(0,low)])
+    fullscreen(p)
+    assert.equal(fullValues(p)[0],'90°')
+    if(mode==='seek') {
+      p.video.seeking=true
+      p.video.onseeking()
+    } else if(mode==='replace') await p.open()
+    else if(mode==='failure') {
+      p.video.error={}
+      p.video.onerror()
+    } else {
+      await p.next(mode==='expired'?221:40)
+      if(mode!=='expired') p.pose.reply({poses:mode==='crossing'?[arm(-20,low),arm(20,high)]:[]})
+    }
+    assert.deepEqual(fullValues(p),blank)
+    fullscreen(p,false)
+    fullscreen(p)
+    assert.deepEqual(fullValues(p),blank)
+  })
+}
+
+for(const before of [true,false]) {
+  test('BUG-521 correction transitions update the fullscreen analysis switch '+before,async()=>{
+    const p=await lifts(),$=p.$
+    p.items[0].children[0].onclick()
+    await atCue(p,.2)
+    if(before) fullscreen(p)
+    $('correct').onclick()
+    if(!before) fullscreen(p)
+    assert($('fullAnalysis').disabled)
+    $('fullAnalysis').onclick()
+    assert.equal($('fixEditor').hidden,false)
+    $('fixCancel').onclick()
+    await atCue(p,.2)
+    assert.equal($('fullAnalysis').disabled,false)
+    $('fullAnalysis').onclick()
+    assert.equal($('analysis').checked,false)
+  })
+}
+for(const mode of ['paused','clock']) {
+  test('BUG-522 stalled frame notification cannot retain a skeleton on '+mode,async()=>{
+    const p=await startArms([arm(0,low)]),v=p.video
+    fullscreen(p)
+    assert.equal(fullValues(p)[0],'90°')
+    v.currentTime=mode==='paused'?.04:.35
+    p.sourceTime(()=>mode==='paused'?33333:333333)
+    if(mode==='paused') v.pause()
+    else v.ontimeupdate()
+    await tick()
+    assert.deepEqual(fullValues(p),blank)
+    assert.deepEqual(readings(p),blank)
+    assert.equal(p.segments.length,0)
+    assert(p.$('badge').hidden)
+    assert.equal(p.pose.frames[0]?.ms,mode==='paused'?33:333)
+  })
+}
+
+for(const paused of [true,false]) {
+  test('BUG-522 stale 4K detector reply cannot repopulate a stalled picture '+paused,async()=>{
+    const p=await page(),v=p.video
+    p.pose.reply({poses:[]})
+    p.shuttle.reply(flight)
+    v.videoWidth=3840
+    v.videoHeight=2160
+    v.paused=false
+    await p.next(40)
+    p.sourceTime(()=>40000)
+    v.currentTime=.39
+    if(paused) v.pause()
+    else v.ontimeupdate()
+    await tick()
+    p.pose.reply({poses:[arm(0,low)]})
+    await tick()
+    assert.equal(p.pose.frames.length,0)
+    assert.equal(p.$('playerCount').textContent,'0')
+    p.sourceTime(()=>400000)
+    await p.next(400)
+    assert.equal(p.pose.frames[0].ms,400)
+    p.pose.reply({poses:[arm(0,low)]})
+    assert.equal(p.$('playerCount').textContent,'1')
+  })
+}
+test('BUG-522 discard in-flight first image after the decoder advances on pause',async()=>{
+  const p=await page()
+  p.video.paused=false
+  p.video.currentTime=.033
+  p.video.pause()
+  await tick()
+  p.pose.reply({poses:[arm(0,low)]})
+  await tick()
+  assert.equal(p.$('playerCount').textContent,'0')
+  assert.equal(p.pose.frames[0].ms,33)
+  p.pose.reply({poses:[arm(0,low)]})
+  assert.equal(p.$('playerCount').textContent,'1')
+})
+
+for(const mode of ['normal','rotation','geometry','failed','stale']) {
+  test('M3.35 4K direct capture, orientation and fallback '+mode,async()=>{
+    const p=await page(),v=p.video
+    p.pose.reply({poses:[]})
+    p.shuttle.reply(flight)
+    v.videoWidth=3840
+    v.videoHeight=2160
+    v.paused=false
+    p.sourceTime(v=>{
+      v.decodedWidth=mode==='geometry'?3838:3840
+      v.rotation=mode==='rotation'?90:0
+      return Math.round(v.currentTime*1e6)
+    })
+    await p.next(100)
+    const direct=!['rotation','geometry'].includes(mode)
+    for(const lane of [p.pose,p.shuttle]) assert.equal(lane.frames[0].direct,direct)
+    if(mode==='failed' || mode==='stale') {
+      if(mode==='stale') {
+        v.currentTime=.5
+        await seeked(p)
+      }
+      p.pose.reply({retryBitmap:true})
+      await tick()
+      assert.equal(p.pose.frames[0].direct,mode==='stale')
+    }
+  })
+}
+
+for(const mode of ['missing','geometry','invalid','stale']) {
+  test('BUG-525 only fresh playing frames can recover the bitmap fallback '+mode,async()=>{
+    const p=await page(),v=p.video
+    p.pose.reply({poses:[]})
+    p.shuttle.reply(flight)
+    v.videoWidth=3840
+    v.videoHeight=2160
+    v.paused=false
+    p.sourceTime(v=>{
+      if(mode==='missing') throw Error('VideoFrame unavailable')
+      if(mode==='geometry') v.decodedWidth=3838
+      if(mode==='invalid') return null
+      return mode==='stale'?40000:Math.round(v.currentTime*1e6)
+    })
+    await p.next(40)
+    const old=p.listener()
+    v.currentTime=.39
+    v.ontimeupdate()
+    p.pose.reply({poses:[arm(0,low)]})
+    p.shuttle.reply(flight)
+    await tick()
+    assert.equal(p.$('playerCount').textContent,'0')
+    old(0,{mediaTime:.39})
+    await tick()
+    assert.equal(p.pose.frames.length,0)
+    p.listener()(0,{mediaTime:.25})
+    await tick()
+    assert.equal(p.pose.frames.length,0)
+    v.pause()
+    await p.next(400)
+    assert.equal(p.pose.frames.length,0)
+    await v.play()
+    await p.next(440)
+    for(const lane of [p.pose,p.shuttle]) {
+      if(mode==='stale') assert.equal(lane.frames.length,0)
+      else {
+        assert.equal(lane.frames[0]?.ms,440)
+        assert.equal(lane.frames[0].direct,false)
+        assert.equal(lane.frames[0].sourceUs,null)
+      }
+    }
+    if(mode!=='stale') {
+      p.pose.reply({poses:[arm(0,low)]})
+      p.shuttle.reply(flight)
+      assert.equal(p.$('playerCount').textContent,'1')
+      await p.next(480)
+      for(const lane of [p.pose,p.shuttle]) assert.equal(lane.frames[0]?.ms,480)
+    }
+  })
+}
+
+for(const mode of ['clock','reply','behind']) {
+  test('BUG-522 age displayed and arriving poses against the playback clock '+mode,async()=>{
+    const p=await page(),v=p.video
+    p.pose.reply({poses:[]})
+    p.shuttle.reply(flight)
+    v.videoWidth=3840
+    v.videoHeight=2160
+    v.paused=false
+    await p.next(40)
+    p.pose.reply({poses:[arm(0,low)]})
+    p.shuttle.reply(flight)
+    p.click()
+    fullscreen(p)
+    await p.next(mode==='clock'?200:100)
+    v.currentTime=.26
+    v.ontimeupdate()
+    assert.equal(fullValues(p)[0],'90°')
+    if(mode==='clock') {
+      v.currentTime=.261
+      v.ontimeupdate()
+    } else {
+      if(mode==='behind') await p.next(275)
+      v.currentTime=.36
+      p.pose.reply({poses:[arm(0,high)]})
+    }
+    await tick()
+    assert.deepEqual(fullValues(p),blank)
+    assert.deepEqual(readings(p),blank)
+    assert.equal(p.$('playerCount').textContent,'0')
+    assert(p.$('badge').hidden)
+    if(mode==='clock') {
+      p.pose.reply({poses:[arm(0,high)]})
+      assert.equal(p.$('playerCount').textContent,'1')
+      assert.equal(fullValues(p)[0],'68°')
     }
   })
 }

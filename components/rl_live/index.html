@@ -49,6 +49,30 @@
         <div id="lossHud" role="status" hidden></div>
         <div id="replayHud" role="status" hidden></div>
       </div>
+      <section id="fullBar" aria-label="全屏动作分析" hidden>
+        <div id="fullReadings">
+          <div class="fullPick">
+            <span id="fullSource">点选球员</span>
+            <select id="fullSide" aria-label="全屏持拍手">
+              <option value="right">右手</option><option value="left">左手</option>
+              <option value="" hidden>—</option>
+            </select>
+            <button id="fullRelease" disabled>取消选择</button>
+          </div>
+          <div class="fullNumbers">
+            <span>肘投影角 <b id="fullElbow">—</b></span>
+            <span>膝投影角 <b id="fullKnee">—</b></span>
+            <span>双踝横距 <b id="fullSpread">—</b></span>
+          </div>
+        </div>
+        <div id="fullSwitches">
+          <button id="fullBones" aria-label="人物骨架" aria-pressed="true">骨架</button>
+          <button id="fullTrail" aria-label="羽球轨迹" aria-pressed="true">球迹</button>
+          <button id="fullSpeed" aria-label="画面球速" aria-pressed="true">球速</button>
+          <button id="fullAnalysis" aria-label="重点球员分析" aria-pressed="true">动作</button>
+          <button id="fullToggle" aria-controls="fullReadings" aria-expanded="true">收起读数</button>
+        </div>
+      </section>
       <div class="controls">
         <input type="range" id="seek" min="0" max="1" step=".001" value="0" aria-label="视频位置" disabled>
         <div id="frameTools" hidden>

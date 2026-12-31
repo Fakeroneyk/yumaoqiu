@@ -7,6 +7,26 @@
     return width===video.videoWidth && height===video.videoHeight &&
       width===frame.displayWidth && height===frame.displayHeight
   }
+  // For high-resolution playback, transfer an independent decoder
+  // reference to each worker. Stills retain the bitmap verification path.
+  function playback(video,lane,ms) {
+    if(video.paused || Math.max(video.videoWidth,video.videoHeight)<2560 || lane.useBitmap)
+      return null
+    let frame
+    try {
+      frame=new VideoFrame(video)
+      const pts=frame.timestamp,width=video.videoWidth,height=video.videoHeight
+      if(!frame.rotation && !frame.flip && dimensions(video,frame,width,height) &&
+          Number.isSafeInteger(pts) && pts>=0 && Math.abs(pts-ms*1000)<=50000) {
+        lane.pts=pts
+        lane.frameWidth=width
+        lane.frameHeight=height
+        return frame
+      }
+    } catch {}
+    frame?.close()
+    return null
+  }
   function bitmap(video,lane) {
     let frame
     try {frame=new VideoFrame(video)} catch {}
@@ -22,19 +42,27 @@
     } finally {frame?.close()}
   }
   // A manual mark refers to the decoded image, not to the seek slider.
-  function still(video) {
+  function still(video,recovery=null) {
     let frame
     try {
       frame=new VideoFrame(video)
       const pts=frame.timestamp,clock=video.currentTime*1e6
       const width=video.videoWidth,height=video.videoHeight
-      if(!Number.isSafeInteger(pts) || pts<0 || !(pts<video.duration*1e6) ||
-          !Number.isFinite(clock) || pts>clock+2000 || pts<clock-220000 ||
-          !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width<1 || height<1 ||
-          !dimensions(video,frame,width,height)) return null
+      const timed=Number.isSafeInteger(pts) && pts>=0
+      if(!Number.isFinite(clock) || (timed && (!(pts<video.duration*1e6) ||
+          pts>clock+2000 || pts<clock-220000)) ||
+          !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width<1 || height<1)
+        return null
+      if(!timed || !dimensions(video,frame,width,height)) {
+        // A usable but stale timestamp must still veto playback recovery.
+        if(recovery && (!timed || Math.abs(pts-recovery.ms*1000)<=50000)) recovery.bitmap=true
+        return null
+      }
       return {pts,t:Math.round(pts/1000),width,height,metrics:[],pose:null}
-    } catch {return null}
-    finally {frame?.close()}
+    } catch {
+      if(recovery && !frame) recovery.bitmap=true
+      return null
+    } finally {frame?.close()}
   }
   function time(sample) {
     if(!Number.isSafeInteger(sample?.pts) || sample.pts<0 ||
@@ -91,5 +119,5 @@
     hide()
     return {show,hide,highlight}
   }
-  globalThis.RallyCompare=Object.freeze({create,bitmap,target,matches,time,still,dimensions})
+  globalThis.RallyCompare=Object.freeze({create,bitmap,playback,target,matches,time,still,dimensions})
 })()

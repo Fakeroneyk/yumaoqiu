@@ -126,3 +126,61 @@ test('M3.25 paused refinement uses only the provided crop and cannot change cut 
   assert.equal(views.at(-1).length,8)
   assert.equal((await frame(20)).cut,false)
 })
+
+// TEST-345. Exercise the real cut and shuttle state across an input change.
+async function uhd(kind) {
+  let scans=0,reply
+  class Canvas {
+    constructor(width,height){this.width=width;this.height=height}
+    getContext() {
+      return {
+        drawImage:image=>{this.tone=image.tone;this.x=image.x},
+        getImageData:()=>{
+          const {width,height,x}=this
+          const data=new Uint8ClampedArray(4*width*height).fill(this.tone)
+          if(x) for(let i=50;i<55;i++) data.fill(235,4*(i*width+x),4*(i*width+x+5))
+          return {width,height,data}
+        }
+      }
+    }
+  }
+  const detector={detect(){
+    if(++scans===2) throw Error('simulated transfer path failure')
+    return {landmarks:[]}
+  }}
+  const self={exports:{PoseLandmarker:{createFromOptions:async()=>detector}}}
+  const ctx=vm.createContext({self,OffscreenCanvas:Canvas,RallyFocus,postMessage:d=>{reply=d}})
+  for(const name of ['shuttle','worker'])
+    vm.runInContext(readFileSync(join(__dirname,'../../components/rl_live',name+'.js'),'utf8'),ctx)
+  await self.onmessage({data:{kind,device:'CPU'}})
+  return async function send(tone,ms,sourceUs,direct,x) {
+    let closed=0
+    const frame={tone,x,close(){closed++},...(direct?
+      {displayWidth:3840,displayHeight:2160,timestamp:sourceUs}:{width:3840,height:2160})}
+    reply=null
+    await self.onmessage({data:{frame,epoch:1,seq:ms,ms,direct,sourceUs}})
+    assert.equal(closed,1)
+    return reply
+  }
+}
+test('BUG-523 fallback preserves a scene cut after a failed direct observation',async()=>{
+  const frame=await uhd('pose')
+  assert.equal((await frame(10,0,0,true)).cut,false)
+  assert.equal((await frame(200,33,33000,true)).retryBitmap,true)
+  assert.equal((await frame(200,33,33000,false)).cut,true)
+})
+for(const mode of ['direct','fallback','missing']) {
+  test('BUG-524 4K speed uses original dimensions and one consistent clock: '+mode,async()=>{
+    const frame=await uhd('shuttle')
+    await frame(35,960,1000000,true)
+    await frame(35,1000,1040000,true,50)
+    const {ball}=await frame(35,1041,mode==='missing'?null:1080000,mode==='direct',60)
+    if(mode==='missing') {
+      assert.equal(ball.speed,null)
+      assert.equal(ball.trail.length,0)
+    } else {
+      assert.equal(ball.trail.length,2)
+      assert(Math.abs(ball.speed-1000)<.001)
+    }
+  })
+}

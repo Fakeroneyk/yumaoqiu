@@ -1,11 +1,14 @@
 // This code runs in two separate workers. Ball motion need not wait for pose inference.
 ;(() => {
   'use strict'
-  let pose, shuttle, mode, previous, generation
+  let pose, shuttle, mode, previous, generation, lastClock
   const surface=new OffscreenCanvas(1,1)
   const ctx=surface.getContext('2d',{willReadFrequently:true,alpha:false})
   const zoomSurface=new OffscreenCanvas(1,1)
   const zoomCtx=zoomSurface.getContext('2d',{alpha:false})
+  let scaled,accelerated
+  const width=frame=>frame.displayWidth??frame.width
+  const height=frame=>frame.displayHeight??frame.height
   const thumbnail=new OffscreenCanvas(24,16)
   const preview=thumbnail.getContext('2d',{willReadFrequently:true,alpha:false})
   let prior
@@ -36,10 +39,10 @@
     }))
   }
   function localPose(frame,box) {
-    const x=Math.max(0,Math.round(box.x*frame.width))
-    const y=Math.max(0,Math.round(box.y*frame.height))
-    const w=Math.min(frame.width-x,Math.round(box.w*frame.width))
-    const h=Math.min(frame.height-y,Math.round(box.h*frame.height))
+    const x=Math.max(0,Math.round(box.x*width(frame)))
+    const y=Math.max(0,Math.round(box.y*height(frame)))
+    const w=Math.min(width(frame)-x,Math.round(box.w*width(frame)))
+    const h=Math.min(height(frame)-y,Math.round(box.h*height(frame)))
     if(w<1 || h<1) return []
     const scale=384/Math.max(w,h)
     const tw=Math.max(1,Math.round(w*scale)),th=Math.max(1,Math.round(h*scale))
@@ -48,13 +51,13 @@
       zoomSurface.height=th
     }
     zoomCtx.drawImage(frame,x,y,w,h,0,0,tw,th)
-    return landmarks(zoomSurface,{x:x/frame.width,y:y/frame.height,w:w/frame.width,h:h/frame.height})
+    return landmarks(zoomSurface,{x:x/width(frame),y:y/height(frame),w:w/width(frame),h:h/height(frame)})
   }
 
   // All extra passes use the same paused image. Stop at the first defensible
   // answer, including an ambiguity. Never pool several crops as extra people.
   function searchFrame(frame,poses,request) {
-    const aspect=frame.width/frame.height
+    const aspect=width(frame)/height(frame)
     const wide=RallyFocus.describe(poses,aspect)
     const existing=RallyFocus.pick(wide,request,aspect)
     if(existing.player || existing.ambiguous) return []
@@ -88,6 +91,7 @@
 
   self.onmessage=async ({data:d})=>{
     const {frame,ms,epoch,seq}=d
+    const before=prior,oldGeneration=generation
     try {
       if (d.kind) {
         mode=await start(d)
@@ -102,19 +106,31 @@
         postMessage({refine:true,zoom:localPose(frame,d.crop),ms,epoch,seq})
         return
       }
-      const w=frame.width, h=frame.height
+      const w=width(frame), h=height(frame)
       const scale=Math.min(1,(shuttle?960:1024)/Math.max(w,h))
       const tw=Math.max(1,Math.round(w*scale)),th=Math.max(1,Math.round(h*scale))
-      if (tw!==surface.width || th!==surface.height) {
-        surface.width=tw
-        surface.height=th
+      // Resize before CPU access. Never request a 4K pixel buffer for
+      // the small scene thumbnail or the shuttle's reduced search area.
+      if(d.direct && !scaled) {
+        scaled=new OffscreenCanvas(tw,th)
+        accelerated=scaled.getContext('2d',{alpha:false})
       }
-      ctx.drawImage(frame,0,0,tw,th)
+      const view=d.direct?scaled:surface,context=d.direct?accelerated:ctx
+      if (tw!==view.width || th!==view.height) {
+        view.width=tw
+        view.height=th
+      }
+      context.drawImage(frame,0,0,tw,th)
       if (shuttle) {
-        if (epoch!==generation || ms<=previous) shuttle.reset()
-        previous=ms
+        // A different clock or resolution cannot extend the old track.
+        const us=d.direct?frame.timestamp:d.sourceUs
+        const decoded=Number.isSafeInteger(us) && us>=0
+        const sample=decoded?us/1000:ms,clock=[w,h,decoded].join('/')
+        if (epoch!==generation || sample<=previous || clock!==lastClock) shuttle.reset()
+        lastClock=clock
+        previous=sample
         generation=epoch
-        const ball=shuttle.push(ctx.getImageData(0,0,tw,th),ms,d.poses)
+        const ball=shuttle.push(context.getImageData(0,0,tw,th),sample,d.poses)
         const path=ball.trail
         if (path.length>=2) {
           const a=path.at(-2), b=path.at(-1)
@@ -122,8 +138,8 @@
         }
         postMessage({ball,ms,epoch,seq})
       } else {
-        const cut=changed(frame,epoch)
-        const poses=landmarks(surface,{x:0,y:0,w:1,h:1})
+        const cut=changed(d.direct?view:frame,epoch)
+        const poses=landmarks(view,{x:0,y:0,w:1,h:1})
         // A clear full-frame observation is already in source coordinates.
         // A redundant crop can return a slightly different duplicate pose.
         const observed=d.target && RallyFocus.nearby(RallyFocus.describe(poses,w/h),d.target,w/h).length>0
@@ -134,6 +150,15 @@
         postMessage({poses,zoom,cut,ms,epoch,seq,local:Boolean(d.crop)})
       }
     } catch (error) {
+      if(d.direct) {
+        // An unsuccessful inference is not an observation. Replay the
+        // scene transition against the last successfully processed image.
+        prior=before
+        generation=oldGeneration
+        if(shuttle) shuttle.reset()
+        postMessage({retryBitmap:true,ms,epoch,seq})
+        return
+      }
       postMessage({failed:true,refine:!!d.refine,detail:String(error.message||error).slice(0,160),ms,epoch,seq})
     } finally {frame?.close()}
   }
