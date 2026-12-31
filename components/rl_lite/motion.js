@@ -743,5 +743,24 @@
       !row.walk && !next.walk && row.end<=next.start && row.joinEnd===next.end)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps, breakBefore, atFrame})
+  // Use raw scan results, before walks and replays are filtered out. Never
+  // jump over an uncertain earlier activity to propose a more regular group.
+  function openingAfter(found,end) {
+    if (!Number.isSafeInteger(end) || end<=0) return null
+    const first = found.findIndex(row=>row.end>end)
+    if (first<0 || first+3>found.length || found[first].start-end<60000) return null
+    for (let i=first;i<first+3;i++) {
+      const row=found[i], duration=row.end-row.start
+      if (row.id || row.walk || row.repeatOf || row.splitAt || row.joinEnd || gaps.has(row) ||
+          duration<1000 || duration>30000) return null
+      if (i>first) {
+        const pause=row.start-found[i-1].end
+        if (pause<1000 || pause>=60000) return null
+      }
+    }
+    const {start,end:stop}=found[first]
+    return {start,end:stop}
+  }
+
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps, breakBefore, openingAfter, atFrame})
 })()

@@ -8,12 +8,17 @@
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
   let savedScan = null, saving = null
+  let hasProgressFile = false
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
   let walks = [], repeats = [], candidates = []
+  let openingScan = null
   const project = () => draft ? book.project(draft) : {rows: [], points: [0, 0], begin:0}
-  const dirty = () => draft !== saved
+  // Selecting a video creates a clean, temporary book. Only an opened or
+  // confirmed progress file gives a prior scan that must survive leaving.
+  const scanChanged = () => hasProgressFile && candidates !== savedScan
+  const dirty = () => draft !== saved || scanChanged()
   const now = () => Math.min(media.end, Math.floor(media.player.currentTime * 1000))
   const stamp = t => book.clock(t).split('.')[0].replace(/^0:/, '')
   const boundary = t => book.clock(t).replace(/^0:/, '').replace(/\.?0+$/, '')
@@ -115,6 +120,7 @@
     const checking = requested && requested.copy === draft && requested.scan === candidates && needsSave()
     const advance = checking && requested.advance === media && start !== null
     $('nextTools').hidden = start === null || locked
+    $('openingHint').hidden = !$('openingHint').childElementCount || !canSwitch()
     $('nextGame').disabled = start === null || !canSwitch() || saving?.copy === draft
     if (start !== null) {
       $('nextGame').textContent = advance ? '重新下载进度' : needsSave() ? '保存本局并继续' : '接着核下一局'
@@ -125,7 +131,8 @@
     $('confirmSave').disabled = !!advance && !canSwitch()
     $('state').hidden = !$('confirmSave').hidden
     $('reset').hidden = !draft
-    $('state').textContent = busy ? '正在处理…' : dirty() ? '进度未保存' : draft ? '本机复盘' : '仅在本机处理'
+    $('state').textContent = busy ? '正在处理…' : draft !== saved ? '进度未保存'
+      : scanChanged() ? '查找结果未保存' : draft ? '本机复盘' : '仅在本机处理'
     $('state').classList.toggle('dirty', dirty())
     $('mark').textContent = review ? '不计分' : mark === null ? '标记起点' : '取消起点'
     $('spanTime').textContent = review?.full && !review.queue[review.index]?.id ? '跳过不记分，退出后可重新查找'
@@ -350,6 +357,7 @@
       }
       if (gameEnd(after) !== end || after.begin !== before.begin) stopScan()
       if (after.begin !== before.begin || after.limit !== before.limit) repeats = []
+      $('openingHint').replaceChildren()
       draft = next
       setResult('')
       requested = null
@@ -807,8 +815,13 @@
     $('fullResult').hidden = !message
   }
 
+  function forgetOpening() {
+    openingScan = null
+    $('openingHint').replaceChildren()
+  }
   function clearSearch() {
     stopScan()
+    forgetOpening()
     setResult('')
     walks = []
     repeats = []
@@ -992,6 +1005,7 @@
     }
     if (scanning) return
     stopScan()
+    forgetOpening()
     // Leave earlier gaps available if a rescan is interrupted. Rebuild
     // controls so an old click cannot act on the next scan.
     showGaps(missing(project()))
@@ -1017,6 +1031,9 @@
     try {
       const found = await RallyMotion.scanAll(item.url, {signal:job.signal, startMs, endMs:limit, onProgress, area})
       if (scanning !== job || media !== item) return
+      // Stored scanRanges contain times only. Keep the live motion evidence
+      // separately, and only if this scan reached the end of this recording.
+      if (limit === item.end) openingScan = {found,startMs}
       const available = RallyMotion.reviewQueue(found, project().rows).filter(row=>inGame(row,end))
       repeats = found.filter(part=>part.repeatOf)
       const queue = available.filter(part=>!part.walk).map(withReference)
@@ -1072,6 +1089,7 @@
     const endMs = Math.min(limit, startMs + 600000)
     const span = stamp(startMs) + ' – ' + stamp(endMs)
     stopScan()
+    forgetOpening()
     const job = new AbortController()
     scanning = job
     // "Continue" stays with the previous results even when tools are closed.
@@ -1385,7 +1403,8 @@
       : '点「整段找球并核分」依次看球，也可以直接播放，看到一球结束就点得分方。')
   }
   function leave() {
-    return !dirty() || confirm('当前记录尚未保存。放弃这些改动吗？')
+    if (!dirty()) return true
+    return confirm(draft === saved ? '查找结果尚未保存。放弃这次查找的时间吗？' : '当前记录尚未保存。放弃这些改动吗？')
   }
   async function restore(file) {
     if (!file.size || file.size > 2097152) throw new Error('请选择简版下载的进度文件。')
@@ -1415,6 +1434,7 @@
     candidates = scanRanges.map(([start,end])=>({start,end}))
     savedScan = candidates
     saved = draft = Object.freeze(loaded)
+    hasProgressFile = true
     resume()
   }
 
@@ -1473,6 +1493,34 @@
     }
   }
   $('save').onclick = () => saveProgress()
+  function offerOpening(row) {
+    const box = $('openingHint')
+    const owner = draft
+    const preview = element('button','回看首球')
+    const accept = element('button','用此起点')
+    const dismiss = element('button','忽略')
+    preview.id = 'previewOpening'
+    accept.id = 'acceptOpening'
+    accept.className = 'green'
+    dismiss.id = 'dismissOpening'
+    const active = () => draft === owner && media && canSwitch() && !box.hidden && box.contains(accept)
+    preview.onclick = () => { if (active()) replay(row) }
+    accept.onclick = () => {
+      if (!active()) return
+      media.player.pause()
+      if (!change({type:'begin',start:row.start})) return
+      media.player.currentTime = row.start/1000
+      say('已设置本局起点，尚未判分。可以撤销，或在「更多」中调整。')
+      $('fullScan').focus()
+    }
+    dismiss.onclick = () => {
+      if (!active()) return
+      box.replaceChildren()
+      progress()
+      $('fullScan').focus()
+    }
+    box.replaceChildren(element('strong','首球可能在 ' + boundary(row.start)),preview,accept,dismiss)
+  }
   function nextGame() {
     const start = nextStart(project())
     if (start === null || !canSwitch() || saving?.copy === draft) return
@@ -1487,13 +1535,17 @@
       return
     }
     const court = area
+    const opening = openingScan && openingScan.startMs <= start
+      ? RallyMotion.openingAfter(openingScan.found,start) : null
     clearSearch()
     area = court
     RallyScore.reset()
     until = null
     candidates = []
     savedScan = saved = requested = null
+    hasProgressFile = false
     draft = next
+    if (opening) offerOpening(opening)
     $('gapList').open = $('walkList').open = false
     render()
     say('上一局已单独保存。新一局从 ' + boundary(start) + ' 开始，可直接找球或在「更多」中调整起点。')
@@ -1506,6 +1558,7 @@
     const advance = requested.advance && requested.advance === media
     saved = draft
     savedScan = candidates
+    hasProgressFile = true
     requested = null
     progress()
     if (advance) return nextGame()
@@ -1549,6 +1602,7 @@
     detach()
     candidates = []
     draft = saved = requested = savedScan = null
+    hasProgressFile = false
     $('help').open = false
     render()
     say('请选择下一局录像，或打开一份已保存的进度。')

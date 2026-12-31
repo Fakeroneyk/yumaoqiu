@@ -62,6 +62,15 @@ async function run() {
     }
     const ops=file=>JSON.parse(fs.readFileSync(file,'utf8')).book.ops
     const full=async()=>click('fullScan')
+    // A short scan can finish while Playwright waits for the button to stop
+    // moving. Activate the visible, enabled cancellation control on its first frame.
+    const cancelScan=()=>p.waitForFunction(()=>{
+      const b=document.getElementById('fullScan')
+      if (!b.checkVisibility({visibilityProperty:true}) || b.matches(':disabled') ||
+          !b.textContent.startsWith('取消查找')) return false
+      b.click()
+      return true
+    })
     const report=async name=>fs.readFileSync(await save('export',name+'.txt'),'utf8')
     const body=f=>JSON.parse(fs.readFileSync(f,'utf8')).book
     const closed=()=>p.waitForFunction(()=>document.querySelector('#reviewBox').hidden &&
@@ -121,7 +130,14 @@ async function run() {
     assert.equal(body(first).scanRanges.length,42)
     await $('confirmSave').evaluate(b=>{b.click();b.onclick()})
     await fresh(initial,124.6)
+    await has('openingHint',/03:37\.1/)
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const oldChoice=await $('acceptOpening').elementHandle()
+    await click('dismissOpening')
+    await oldChoice.evaluate(b=>b.onclick())
+    await fresh(initial,124.6)
+    assert(await $('openingHint').isHidden())
+    console.log('PASS two-game opening at 03:37.1, narrow, dismiss and stale click leave 0:0 and no edits')
     await p.setViewportSize({width:1366,height:900})
     await has('fullScan',/02:04\.6/)
     await seek(123);await click('B')
@@ -170,19 +186,47 @@ async function run() {
     await has('fullScan',/02:04\.6/)
     await open(first);await score(21,0);await rows(...Array(21).fill('A'))
     console.log('PASS two games one video, 21:0 then 0:21, restore midgame 0:20, both final reports on source timeline')
-    // Re-scanning the saved first game changes the candidate list only.
+    // TEST-307. Re-scanning the saved first game changes only the candidate
+    // times. Protect those changes until the new file is confirmed.
+    const leaving=()=>p.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
+    const prompts=[]
+    const refuse=async d=>{prompts.push([d.type(),d.message()]);await d.dismiss()}
+    p.on('dialog',refuse)
+    assert(!await leaving())
+    await full();await cancelScan();await has('status',/查找已取消，手录不变/)
+    assert(!await leaving())
     await full()
     await p.waitForFunction(()=>document.querySelector('#fullResult').textContent.includes('没有新的'))
     await switchable();await has('nextGame',/保存/)
+    await has('state',/查找结果未保存/)
+    assert(await leaving())
+    await full();await cancelScan();await has('status',/查找已取消，手录不变/)
+    assert(await leaving())
+    await click('reset');await score(21,0)
+    await restore(second);await score(21,0)
+    assert.equal(prompts.length,2)
+    for(const [type,msg] of prompts) {
+      assert.equal(type,'confirm')
+      assert.match(msg,/查找结果/)
+    }
+    assert(await leaving())
     const rescanned=await advance('rescanned')
     assert.equal(body(rescanned).scanRanges.length,21)
     assert.deepEqual(ops(rescanned),ops(first))
+    assert(await leaving())
     await score(21,0)
     await click('confirmSave');await score(0,0)
+    assert(await $('openingHint').isHidden())
     await save('save','empty.json')
     await restore(rescanned);await full()
     await p.waitForFunction(()=>document.querySelector('#fullResult').textContent.includes('没有新的'))
     await switchable();await has('nextGame',/接着核/)
+    assert(!await leaving())
+    await click('reset')
+    assert.equal(prompts.length,2)
+    assert.equal(await p.locator('video').count(),0)
+    p.off('dialog',refuse)
+    console.log('PASS changed times protected on reset, restore and leave. Canceled and identical scans preserve state')
     console.log('PASS changed scan evidence requires a fresh confirmation')
     // Player, playback rate and court persist. Marking, editing or scanning
     // in progress must not allow a transition.
@@ -210,7 +254,7 @@ async function run() {
     await click('applyCourt')
     await full();assert(await $('nextGame').isHidden())
     await $('nextGame').evaluate(b=>b.onclick())
-    await full();await score(1,0);await has('status',/取消/)
+    await cancelScan();await score(1,0);await has('status',/查找已取消，手录不变/)
     const manual=await save('save','manual.json')
     await has('nextGame',/接着核/)
     await $('nextGame').evaluate(b=>{b.click();b.onclick()})
@@ -249,7 +293,9 @@ async function run() {
     await has('nextNotice',/1 段未核/)
     const interrupted=await advance('interrupted')
     await click('confirmSave');await score(0,0)
+    await has('openingHint',/03:37\.1/)
     await seek(220.6);await click('B');await score(0,1)
+    assert(await $('openingHint').isHidden())
     const later=await save('save','later.json')
     await restore(interrupted);await score(20,0)
     await has('gapRows',/02:01\.1.*02:04\.6/)

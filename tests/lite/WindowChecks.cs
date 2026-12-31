@@ -531,10 +531,17 @@ internal sealed partial class LiteWindow
         await SelectFile("saved16.json", "bookFile");
         await WaitFor("restore first point", scoredOnce);
         await SelectFile("break.mp4");
-        await WaitFor("reopen manual end", breakReady + " && " + manualEnd);
+        await WaitFor("reopen manual end", breakReady + " && " + manualEnd + " && !rallyDirty()");
         await Js("el('fullScan').click()");
-        await WaitFor("scan only first game", manualEnd + @" && !el('fullResult').hidden && el('fullResult').textContent.includes('局末')
-          && !el('rows').inert && !el('fullScan').textContent.includes('取消') && !rallyDirty()");
+        const string changedScan = manualEnd + @" && !el('fullResult').hidden && el('fullResult').textContent.includes('局末')
+          && !el('rows').inert && !el('fullScan').textContent.includes('取消') && rallyDirty()
+          && el('state').textContent.includes('查找结果未保存')";
+        await WaitFor("scan only first game", changedScan);
+        int beforeScanClose = prompts;
+        Close();
+        await WaitForPrompt(() => prompts == beforeScanClose + 1 && view.Enabled);
+        await WaitFor("retain changed scan after refused close", breakReady + " && " + changedScan);
+        Console.WriteLine("PASS changed scan requires save, refused close retains original point and end");
         await Js("el('clearEnd').click()");
         await WaitFor("remove manual end", scoredOnce + " && !el('clearEnd')?.offsetWidth && !el('fullScan').disabled && rallyDirty()");
         await Js("el('fullScan').click()");
@@ -801,6 +808,57 @@ internal sealed partial class LiteWindow
         await Js("delete window.previousPlayer;delete window.previousUrl;el('confirmSave').click();el('reset').click()");
         await WaitFor("aligned continuation closed", "!v() && !rallyDirty()");
         Console.WriteLine("PASS continued aligned preview, no new conversion, original binding preserved");
+        await SelectFile("opening.mp4");
+        await WaitFor("opening source", "v()?.duration===90 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("before opening break", untouched + @" && el('reviewTitle').textContent.includes('1 / 4')
+          && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=1 && v().currentTime<5");
+        await Js("el('A').click()");
+        await WaitFor("opening break", firstPoint + @" && el('reviewTitle').textContent.includes('2 / 4')
+          && el('A').disabled && el('B').disabled && !el('repeatHint').inert && el('endGame')?.offsetWidth>0
+          && !el('endGame').disabled && !v().seeking && v().currentTime>=73 && v().currentTime<77");
+        await Js("el('endGame').click()");
+        await WaitFor("opening game finished", manualEnd + " && !el('nextGame').disabled && el('state').textContent.includes('进度未保存')");
+        await Js("window.previousPlayer=v();window.previousUrl=v().currentSrc;el('nextGame').click()");
+        await WaitForPrompt(() => File.Exists("saved26.json"));
+        await WaitFor("save before opening", manualEnd + " && !el('confirmSave').hidden && !el('confirmSave').disabled");
+        await Js("el('confirmSave').click()");
+        const string openingEmpty = sameSource + @" && !el('rows').querySelector('.game') && el('count').textContent==='已记 0 球'
+          && el('home').textContent==='0' && el('away').textContent==='0'";
+        const string initialOpening = openingEmpty + " && el('undo').disabled && el('fullScan').textContent.includes('00:04.6')";
+        await WaitFor("opening hint", initialOpening + @" && !v().seeking && !el('openingHint').hidden
+          && ['previewOpening','acceptOpening','dismissOpening'].every(id=>el('openingHint').contains(el(id)) && el(id).offsetWidth>0 && !el(id).disabled)");
+        await Js("el('previewOpening').click()");
+        await WaitFor("preview without edit", initialOpening + @" && !v().paused && !v().seeking && v().readyState>=2
+          && v().currentTime>=73.1 && v().currentTime<76.6 && !el('acceptOpening').disabled");
+        await Js("v().pause();el('acceptOpening').click()");
+        const string acceptedOpening = "el('openingHint').hidden && el('fullScan').textContent.includes('01:13.1')";
+        await WaitFor("accept opening only", openingEmpty + " && " + acceptedOpening + " && !el('undo').disabled");
+        await Js("el('undo').click()");
+        await WaitFor("undo opening", initialOpening + " && !el('redo').disabled");
+        await Js("el('redo').click()");
+        await WaitFor("redo opening", openingEmpty + " && " + acceptedOpening + " && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("opening rally", openingEmpty + @" && el('reviewTitle').textContent.includes('1 / 3')
+          && !el('B').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=73.1 && v().currentTime<76.6");
+        await Js("el('B').click()");
+        const string openingPoint = choices + "==='B' && el('home').textContent==='0' && el('away').textContent==='1'";
+        await WaitFor("one opening point", openingPoint + " && el('reviewTitle').textContent.includes('2 / 3')");
+        await Js("delete window.previousPlayer;delete window.previousUrl;el('exitReview').click();el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved27.json"));
+        await WaitFor("saved opening point", "!el('confirmSave').hidden");
+        string openingBook = File.ReadAllText("saved27.json");
+        if (!openingBook.Contains("\"previousEnd\":4600") ||
+            !openingBook.Contains("\"type\":\"begin\",\"start\":73100")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("opening game cleared", "!v() && !rallyDirty()");
+        await SelectFile("saved27.json", "bookFile");
+        await WaitFor("restore opening point", openingPoint);
+        await SelectFile("opening.mp4");
+        await WaitFor("restore opening time", openingPoint + " && " + acceptedOpening + " && v()?.duration===90 && !v().seeking && !rallyDirty()");
+        await Js("el('reset').click()");
+        await WaitFor("opening closed", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS opening hint, preview, accept, undo, redo and reopen at 0:1");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();
