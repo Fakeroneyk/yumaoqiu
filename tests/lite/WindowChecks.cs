@@ -703,6 +703,49 @@ internal sealed partial class LiteWindow
         await Js("el('reset').click()");
         await WaitFor("limited game closed", "!el('rows').querySelector('.game') && !rallyDirty()");
         Console.WriteLine("PASS limit protects recorded point, undo, rescan middle only, reopen at 1:0");
+        // Keep the two skipped clips before the break, even after saving and reopening.
+        await SelectFile("saved16.json", "bookFile");
+        await WaitFor("restore point before skips", scoredOnce);
+        await SelectFile("break.mp4");
+        await WaitFor("reopen before skips", breakReady + " && " + manualEnd);
+        await Js("el('clearEnd').click()");
+        await WaitFor("clear earlier end", scoredOnce + " && !el('clearEnd')?.offsetWidth && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("resume before skips", longBreak + " && el('reviewTitle').textContent.includes('1 / 3')");
+        await Js("el('sameGame').click()");
+        await WaitFor("skip first", "!el('pending').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=113 && v().currentTime<127");
+        await Js("el('pending').click()");
+        await WaitFor("skip second", @"el('reviewTitle').textContent.includes('2 / 3') && !el('pending').disabled
+          && !v().seeking && v().readyState>=2 && v().currentTime>=137 && v().currentTime<141");
+        await Js("el('pending').click()");
+        await WaitFor("end after skips", firstPoint + @" && el('reviewTitle').textContent.includes('3 / 3')
+          && !el('repeatHint').inert && el('endGame')?.offsetWidth>0 && !el('endGame').disabled
+          && el('A').disabled && el('B').disabled && !v().seeking && v().currentTime>=241 && v().currentTime<245
+          && ['status','repeatHint'].some(id=>el(id).textContent.includes('02:20.6'))");
+        await Js("el('endGame').click()");
+        const string skippedEnd = scoredOnce + @" && el('insight').textContent.includes('本局终点 02:20.6')
+          && el('insight').textContent.includes('2 段未核') && !el('gapList').hidden && !el('gapList').inert";
+        const string keptGaps = skippedEnd + @" && el('gapList').open && el('gapRows').querySelectorAll('button').length===2
+          && el('gapRows').querySelectorAll('button')[0].textContent.includes('01:53.1 – 02:06.6')
+          && el('gapRows').querySelectorAll('button')[1].textContent.includes('02:17.1 – 02:20.6')";
+        await WaitFor("two unreviewed before limit", skippedEnd);
+        await Js("el('gapList').querySelector('summary').click()");
+        await WaitFor("keep both skips", keptGaps);
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved22.json"));
+        await WaitFor("saved skipped end", "!el('confirmSave').hidden");
+        if (!File.ReadAllText("saved22.json").Contains("\"type\":\"limit\",\"end\":140600")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("skipped game cleared", "!v() && !rallyDirty()");
+        await SelectFile("saved22.json", "bookFile");
+        await WaitFor("restore skipped point", scoredOnce);
+        await SelectFile("break.mp4");
+        await WaitFor("restore end after skips", breakReady + " && " + skippedEnd);
+        await Js("el('gapList').querySelector('summary').click()");
+        await WaitFor("restore both skips without rescan", keptGaps + " && !rallyDirty()");
+        await Js("el('reset').click()");
+        await WaitFor("skipped game closed", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS end after two skips, reopen both gaps at 1:0 without rescan");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

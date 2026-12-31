@@ -58,12 +58,13 @@ function player(image, x, y, stride, far) {
 }
 
 function sample(kind) {
-  if (!['exact','offset','light','near','reverse','other','triple','chain','seam','still','short'].includes(kind)) {
+  if (!['exact','offset','light','near','reverse','other','triple','chain','seam','still','short','interval'].includes(kind)) {
     throw new Error('Unknown replay fixture')
   }
   const seam = kind === 'seam'
-  const fps = seam ? 4 : 8
-  const count = fps * (kind === 'triple' || kind === 'chain' ? 24 : 16)
+  const interval = kind === 'interval'
+  const fps = seam || interval ? 4 : 8
+  const count = fps * (kind === 'triple' || kind === 'chain' || interval ? 24 : 16)
   const field = court()
   const frames = Buffer.allocUnsafe(field.length * count)
   for (let n = 0; n < count; n++) {
@@ -73,7 +74,7 @@ function sample(kind) {
     const second = t >= 8 && t < 16
     const start = Math.floor(t / 8)*8 + 2 + (second && kind === 'offset' ? 0.25 : 0)
     const route = second && kind === 'near' ? near :
-      second && (kind === 'other' || kind === 'triple') ? other : original
+      ((second && (kind === 'other' || kind === 'triple')) || (interval && t>=16)) ? other : original
     // Repeat the same interpolated poses, including the phase of the arms and legs.
     const phase = kind === 'still' ? 0 : Math.min(8, Math.max(0,(t-start)*(kind === 'short' ? 8 : 2)))
     const pos = second && kind === 'reverse' ? 8-phase : phase
@@ -87,7 +88,9 @@ function sample(kind) {
     }
   }
   // A cloned opening holds the original poses until 118 s without a long raw buffer.
-  const pad = seam ? ['-vf','tpad=start_mode=clone:start=' + 116*fps] : []
+  // Hold the court for 64 seconds before the third rally.
+  const pad = interval ? ['-vf','setpts=PTS+64/TB*floor(T/16)','-fps_mode','cfr'] :
+    seam ? ['-vf','tpad=start_mode=clone:start=' + 116*fps] : []
   return execFileSync(ffmpeg, ['-v','error','-nostdin','-f','rawvideo','-pixel_format','rgb24',
     '-video_size',width+'x'+height,'-framerate',String(fps),'-i','pipe:0',...pad,'-pix_fmt','yuv420p',
     '-c:v','libx264','-g','8','-bf','0','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'],

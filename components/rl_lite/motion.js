@@ -702,10 +702,22 @@
     return gaps
   }
 
+  // Use one instant both for testing the interval and for the user's
+  // proposed cut. A skipped rally is still activity. A walk or replay
+  // alone is not a reason to start offering game boundaries.
+  function breakBefore(row,skipped,rows,gaps,walks,skippedPlay=false) {
+    const played = skippedPlay || (skipped && !skipped.repeatOf && !skipped.walk)
+    if (row.id || (!played && !rows.some(r=>r.choice!=='replay'))) return null
+    const end = Math.max(rows.at(-1)?.end ?? 0, skipped?.end ?? 0,
+      gaps.findLast(g=>g.end<=row.start)?.end ?? 0,
+      walks.findLast(g=>g.end<=row.start)?.end ?? 0)
+    return end > 0 && row.start - end >= 60000 ? end : null
+  }
+
   function canJoin(row,next) {
     return !!(row && next && !row.id && !next.id && !row.repeatOf && !next.repeatOf &&
       !row.walk && !next.walk && row.end<=next.start && row.joinEnd===next.end)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps, atFrame})
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps, breakBefore, atFrame})
 })()

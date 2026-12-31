@@ -570,26 +570,27 @@
     $('playTools').append(button)
   }
 
-  // A long quiet period is not proof of a new game. Ask only at a
-  // new candidate beyond all saved rows. A skipped clip is still activity.
+  // Only offer a cut before a new candidate, never inside a saved game.
   function longGap(row,v) {
-    if (!review.full || row.id || review.continued === row || gameEnd(v) !== null ||
-        !v.points.some(Boolean)) return false
-    const prior = review.queue[review.index-1]
-    const last = v.rows.at(-1)
-    return row.start - Math.max(prior?.end ?? 0,last.end) >= 60000
+    if (!review.full || row.id || review.continued === row || gameEnd(v) !== null) return null
+    // Most adjacent clips are close together. Avoid rebuilding the gap list.
+    if (row.start - Math.max(review.skipped?.end ?? 0,v.rows.at(-1)?.end ?? 0) < 60000) return null
+    return RallyMotion.breakBefore(row,review.skipped,v.rows,missing(v),
+      unreviewedWalks(v.rows,v),review.skippedPlay)
   }
 
   function offerBreak(row,v) {
     RallyScore.pause()
     const session = review
     const box = $('repeatHint')
+    const end = session.checkGap
+    const labelled = v.points.some(Boolean)
+    const action = {type:labelled && end===v.rows.at(-1)?.end ? 'finish' : 'limit',end}
     const resume = element('button','仍是本局')
-    const finish = element('button','本局到这里')
+    const finish = element('button','核到 ' + boundary(end))
     resume.id = 'sameGame'
     finish.id = 'endGame'
-    const end = v.rows.at(-1).end
-    const active = () => review === session && session.checkGap && session.queue[session.index] === row &&
+    const active = () => review === session && session.checkGap === end && session.queue[session.index] === row &&
       !box.inert && box.contains(finish) && !busy && pointGuard === null && draft.ops.length === v.rev
     resume.onclick = () => {
       if (!active()) return
@@ -598,10 +599,11 @@
     }
     finish.onclick = () => {
       if (!active()) return
-      if (change({type:'finish',end},session)) endReview()
+      if (change(action,session)) endReview()
     }
-    box.replaceChildren(element('p','间隔较长，还是同一局吗？'),resume,finish)
-    say('如已换局或开始训练，点「本局到这里」，本局记到 ' + boundary(end) + '。')
+    const question = labelled ? '还是同一局吗？' : '要继续核分吗？'
+    box.replaceChildren(element('p','间隔至少一分钟，' + question),resume,finish)
+    say('如已换局或开始训练，点「' + finish.textContent + '」。之前跳过的片段仍可补核。')
   }
 
   function reviewNext() {
@@ -692,7 +694,12 @@
         if (!change({type, entry:{start, end, choice, note:memo}}, session)) return
       }
       session.confirmed++
-    } else if (!row.id) session.skipped = row
+    } else if (!row.id) {
+      // A later skipped replay moves the gap but does not erase evidence
+      // that we already reviewed an ordinary candidate in this session.
+      if (!needsComparison()) session.skippedPlay = true
+      session.skipped = row
+    }
     session.index++
     reviewNext()
   }
