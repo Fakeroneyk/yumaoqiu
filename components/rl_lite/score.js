@@ -136,42 +136,53 @@
     return el
   }
 
-  function changed(a,b) {
+  function difference(a,b) {
     let major = 0
     for (let i=0; i<a.length; i+=4) {
       const d = Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])
       if (d > 135) major++
     }
-    return major > a.length/4 * .32
+    return major
   }
 
-  async function sample(item, box, times, signal) {
+  async function sample(item, box, times, signal, sweep=false) {
     const v = document.createElement('video')
     v.muted = true
     v.preload = 'auto'
     const scene = canvas(48,27).getContext('2d',{willReadFrequently:true})
     const frames = []
-    let first = null
+    let first=null, prior=null, proofs=0
     try {
       await wait(v,'loadeddata',signal,()=>{v.src=item.url})
       if (v.videoWidth !== box.width || v.videoHeight !== box.height) return null
       const {x,y,w,h} = box
       const scale = Math.min(1,960/w,360/h)
+      const scratch=canvas(Math.round(w*scale),Math.round(h*scale))
+      const ctx=scratch.getContext('2d',{willReadFrequently:true})
       for (const ms of times) {
         if (ms >= item.end || ms >= v.duration*1000) return null
         await wait(v,'seeked',signal,()=>{v.currentTime=ms/1000})
         if (signal.aborted || v.readyState < 2 || v.seeking || Math.abs(v.currentTime*1000-ms)>2 ||
             v.videoWidth !== box.width || v.videoHeight !== box.height) return null
-        scene.drawImage(v,0,0,48,27)
+        await RallyMotion.atFrame(v,ms,signal,image=>{
+          scene.drawImage(image,0,0,48,27)
+          ctx.drawImage(image,x,y,w,h,0,0,scratch.width,scratch.height)
+        })
         const pixels = scene.getImageData(0,0,48,27).data
-        if (first && changed(first,pixels)) return null
+        if (first && difference(first,pixels)>pixels.length/4*.32) return null
         first ??= pixels
-        const crop = canvas(Math.round(w*scale),Math.round(h*scale))
-        const ctx = crop.getContext('2d',{willReadFrequently:true})
-        ctx.drawImage(v,x,y,w,h,0,0,crop.width,crop.height)
-        const score = RallyDigits.read(ctx.getImageData(0,0,crop.width,crop.height))
+        const motion=prior?difference(prior,pixels):0
+        prior=pixels
+        const score=RallyDigits.read(ctx.getImageData(0,0,scratch.width,scratch.height))
         if (!score) return null
-        frames.push({ms,crop,score})
+        // Keep only the first crop of each displayed score during a sweep.
+        let crop
+        if (!sweep || (proofs<3 && (!frames.length || pair(frames.at(-1).score)!==pair(score)))) {
+          crop=canvas(scratch.width,scratch.height)
+          crop.getContext('2d').drawImage(scratch,0,0)
+          proofs++
+        }
+        frames.push({ms,crop,score,motion})
       }
       return frames
     } finally {
@@ -194,6 +205,28 @@
   }
 
   const pair = ([a,b]) => a + '∶' + b
+  function showBreak(frames,result,context,request) {
+    const [start,first,second]=result.runs.map(i=>frames[i])
+    const at=frames[result.index].ms
+    const strip=document.createElement('div')
+    strip.className='boardProof'
+    strip.append(evidence(start,'Before',context,request),evidence(first,'Middle',context,request),
+      evidence(second,'After',context,request))
+    const button=document.createElement('button')
+    button.id='boardBreak'
+    button.textContent=(result.index===result.runs[1]?'看首次加分 ':'看附近停顿 ')+RallyBook.clock(at).replace(/^0:/,'')
+    button.title='只暂停画面，可微调后再拆球'
+    button.onclick=()=>{
+      if (current!==context || request!==job || !hint.contains(button) || button.disabled) return
+      context.seek(at,true)
+    }
+    hint.textContent='牌面 '+[start,first,second].map(f=>pair(f.score)).join(' → ')+
+      (result.runs.length>3?' …':'')+'，可能有多球。'
+    hint.append(strip,button)
+    hint.dataset.state='ready'
+    context.update()
+  }
+
   async function compare() {
     cancel()
     if (!current || !region) return
@@ -208,19 +241,36 @@
         (Math.max(x,y)>=21 && Math.abs(x-y)>=2))) return message('已到局末')
     // Stay inside this record for the opening samples. Allow for a delayed
     // overlay update but never sample at or beyond the next recorded rally.
-    const stop = Math.min(item.end,rows[index+1]?.start ?? item.end)
+    const stop = Math.min(context.limit,rows[index+1]?.start ?? item.end)
     const tail = Math.min(end+1750,stop-80)
-    if (end-start < 1200 || tail-end < 1000) return message('前后画面不足')
-    const times = [start+80,start+330,start+580, Math.floor((start+end)/2),tail-700,tail-350,tail]
     const request = new AbortController()
     job = request
     hint.textContent = '正在核对前后画面…'
     try {
+      // Search only inside this candidate. The existing seven-sample rule
+      // is still required for any single-point suggestion.
+      let insideChange
+      if (end-start>=6000 && end-start<=120000 && end<=stop && !context.repeat) {
+        const span=end-start-160, steps=Math.ceil(span/500)
+        const times=Array.from({length:steps+1},(_,i)=>start+80+Math.floor(i*span/steps))
+        const inside=await sample(item,region,times,request.signal,true)
+        if (job!==request) return
+        if (!inside) return message('牌面不清或画面变化较大')
+        const order=region.left?[a,b]:[b,a]
+        if (pair(inside[0].score)!==pair(order)) return message('牌面与已记比分不符')
+        const result=RallyDigits.sequence(inside,order)
+        if (!result) return message('牌面读数不稳定')
+        if (result.runs.length>=3) return showBreak(inside,result,context,request)
+        if (result.runs.length===2) insideChange=pair(inside.at(-1).score)
+      }
+      if (end-start < 1200 || tail-end < 1000) return message('前后画面不足')
+      const times = [start+80,start+330,start+580, Math.floor((start+end)/2),tail-700,tail-350,tail]
       const frames = await sample(item,region,times,request.signal)
       if (job !== request) return
       if (!frames) return message('牌面不清或画面变化较大')
       const before = frames[0], after = frames.at(-1)
-      if (frames.some((f,i)=>pair(f.score)!==pair(i<4?before.score:after.score))) {
+      if ((insideChange && insideChange!==pair(after.score)) ||
+          frames.some((f,i)=>pair(f.score)!==pair(i<4?before.score:after.score))) {
         return message('牌面读数不稳定')
       }
       const our = region.left ? 0 : 1
@@ -239,10 +289,10 @@
     }
   }
 
-  function show(item,id,rows,update,seek) {
+  function show(item,id,rows,update,seek,limit,repeat) {
     const index = rows.findIndex(r=>r.id===id && r.choice==='pending')
     if (index<0) return reset()
-    current = {item,index,rows,update,seek}
+    current = {item,index,rows,update,seek,limit,repeat}
     compare()
   }
 

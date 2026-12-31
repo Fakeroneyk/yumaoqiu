@@ -638,6 +638,36 @@ internal sealed partial class LiteWindow
         await Js("el('confirmSave').click();el('reset').click()");
         await WaitFor("sideline cleared", "!v() && !rallyDirty()");
         Console.WriteLine("PASS sideline adjacent candidates, join one pending, undo at 0:0, cut ms " + ranges[0][1]);
+        await SelectFile("pair.mp4");
+        await WaitFor("pair source", "v()?.duration===24 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("pair in one clip", singleClip + " && " + untouched);
+        await Js("el('selectBoard').click()");
+        await WaitFor("pair board setup", "!el('boardCanvas').hidden");
+        await DragBoardCorner("mousePressed", 34, 26);
+        await DragBoardCorner("mouseMoved", 190, 86);
+        await DragBoardCorner("mouseReleased", 190, 86);
+        await WaitFor("pair board selected", "!el('boardLeft').disabled");
+        await Js("el('boardLeft').click()");
+        await WaitFor("pair board hint", untouched + @" && el('boardHint').querySelector('#boardBreak')?.offsetWidth>0
+          && !el('boardBreak').disabled");
+        await Js("el('boardBreak').click()");
+        await WaitFor("pause between score changes", singleClip + " && " + untouched + @"
+          && v().paused && v().currentTime>7 && v().currentTime<18 && !el('splitRally').disabled");
+        await Js("el('splitRally').click()");
+        await WaitFor("split pair into pending", choices + @"==='pending,pending' && el('reviewTitle').textContent.includes('1 / 2')
+          && el('home').textContent==='0' && el('away').textContent==='0' && rallyDirty()");
+        await Js("el('exitReview').click()");
+        await WaitFor("pair unscored", "!el('undo').disabled && !el('issue').hidden && el('issue').textContent==='2 球待确认'");
+        await Js("el('undo').click()");
+        await WaitFor("undo pair split", @"!el('redo').disabled && el('issue').hidden && !el('rows').querySelector('.game')
+          && el('count').textContent==='已记 0 球' && el('home').textContent==='0' && el('away').textContent==='0'");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved20.json"));
+        await WaitFor("saved pair", "!el('confirmSave').hidden");
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("pair cleared", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS board pair, pause between changes, split two pending, undo at 0:0");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

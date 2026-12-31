@@ -70,10 +70,12 @@ def check():
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "offset.mp4"],
                    cwd=run, check=True, timeout=30)
     (run / "broken.mp4").write_bytes(b"not a recording")
-    subprocess.run(["node", "-e", "require('./tests/lite/score_fixture.cjs')(process.argv[1],'game')", run],
-                   cwd=ROOT, check=True, timeout=60)
-    fixture, = run.glob("score-*/fixture.mp4")
-    (run / "score.mp4").write_bytes(fixture.read_bytes())
+    for name, kind in (("score", "game"), ("pair", "pair")):
+        folder = run / name
+        subprocess.run(["node", "-e", "require('./tests/lite/score_fixture.cjs')(process.argv[1],process.argv[2])",
+                        folder, kind], cwd=ROOT, check=True, timeout=60)
+        fixture, = folder.glob("score-*/fixture.mp4")
+        (run / (name + ".mp4")).write_bytes(fixture.read_bytes())
     for name, kind in (("seam", "continuous"), ("full", "short"), ("court", "mixed"), ("walk", "bridge"),
                        ("replay", "exact"), ("gap", "still"), ("slow", "slow"), ("break", "multi"),
                        ("valley", "break"), ("sideline", "pause")):

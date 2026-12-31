@@ -68,7 +68,7 @@
     if (pause) $('mark').disabled = $('pending').disabled = true
     if ($('clearEnd')) $('clearEnd').disabled = locked || !!scanning
     if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
-    for (const id of ['splitRally','joinRally','lookBreak']) {
+    for (const id of ['splitRally','joinRally','lookBreak','boardBreak']) {
       const button = $(id)
       if (button) button.disabled = !review || suspect || review.comparing || blocked
     }
@@ -618,17 +618,32 @@
     // Suspected walks might be real rallies. Never read through an unresolved
     // gap or let the preceding rally sample a later scoreboard change.
     const gaps = unreviewedWalks(entries.filter(r=>r.id>0))
+    // An earlier skipped candidate may have been saved before reopening.
+    // Include neighbouring evidence for reading only, never for scoring.
+    const unrecorded=missing(v)
+    const priorGap=unrecorded.findLast(g=>g.end<=row.start)
+    const nextGap=unrecorded.find(g=>g.start>=row.end)
+    if (priorGap) entries.push({...priorGap,id:-6,choice:'pending'})
+    if (nextGap) entries.push({...nextGap,id:-7,choice:'pending'})
     const before = gaps.findLast(g=>g.end<=row.start)
     const after = gaps.find(g=>g.start>=row.end)
     if (before) entries.push({...before, id:-4, choice:'pending'})
     if (after) entries.push({...after, id:-5, choice:'pending'})
     entries.sort((a,b) => a.start - b.start)
-    RallyScore.show(media, row.id || -1, entries, progress, time => {
-      until = null
+    RallyScore.show(media, row.id || -1, entries, progress, (time,divider) => {
+      if (divider && (!review || review.queue[review.index]!==row || pointGuard!==null ||
+          review.comparing || review.checkGap || needsComparison() || !$('boardCanvas').hidden ||
+          !frameReady() || time<row.start+500 || time>row.end-500)) return
+      until = divider ? row.end : null
       media.player.pause()
       media.player.currentTime = time / 1000
-      say('正在查看记分牌依据。点核分框里的回合时间，回看这球后再确认。')
-    })
+      if (divider) {
+        guardButtons()
+        progress()
+        $('screen').scrollIntoView({block:'nearest'})
+        say('翻分可能有延迟。可拖动微调，确认分界后点「从这里拆成两球」。')
+      } else say('正在查看记分牌依据。点核分框里的回合时间，回看这球后再确认。')
+    },gameEnd(v) ?? media.end,!!row.repeatOf)
   }
 
   function confirmPoint(choice) {

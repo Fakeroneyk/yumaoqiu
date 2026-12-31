@@ -2,6 +2,31 @@
 ;(() => {
   'use strict'
 
+  // The decoder can still expose the previous image at 'seeked'. Read
+  // from one pinned frame for both the scene and crop, then release it.
+  async function atFrame(video,ms,signal,read) {
+    const target=ms*1000
+    for (let attempt=0;attempt<8;attempt++) {
+      if (attempt) await new Promise(resolve=>setTimeout(resolve,attempt===1?0:4))
+      if (signal?.aborted) throw new DOMException('已停止查找','AbortError')
+      if (typeof VideoFrame!=='function') {
+        // Older engines have no frame metadata. Give presentation a turn.
+        if (attempt) return read(video)
+        continue
+      }
+      const image=new VideoFrame(video)
+      try {
+        const {timestamp,duration}=image
+        // A long-duration image can legitimately cover multiple probes.
+        // Microsecond rounding can shift either end of a frame by one.
+        if (timestamp<=target+1 && (duration>0 ? target<timestamp+duration-1 : attempt>0)) {
+          return read(image)
+        }
+      } finally {image.close()}
+    }
+    throw new Error('画面时间与定位不符，可继续手动核对。')
+  }
+
   function frame(ctx, video, box) {
     if (box) ctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, 96, 54)
     else ctx.drawImage(video, 0, 0, 96, 54)
@@ -465,24 +490,24 @@
       const samples = []
       // The reference frame must be inside the same window as the samples.
       if (startMs) await wait('seeked', () => { video.currentTime = startMs / 1000 })
-      function read(time) {
+      function read(time,image) {
         if (area && (area.url !== url || video.videoWidth !== area.width ||
-            video.videoHeight !== area.height || !sameView(area.reference,frame(ctx,video)))) {
+            video.videoHeight !== area.height || !sameView(area.reference,frame(ctx,image)))) {
           const error = new Error('场地画面变化较大')
           error.name = 'CourtChanged'
           error.time = time
           throw error
         }
-        return frame(ctx, video, area)
+        return frame(ctx, image, area)
       }
-      const first = read(startMs)
+      const first = await atFrame(video,startMs,signal,image=>read(startMs,image))
       let prior = first, previous = startMs
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
         // Keep an exact cadence even when the final window is fractional.
         const time = base + (all ? i*500 : sampleTime(i, count, duration))
         await wait('seeked', () => { video.currentTime = time / 1000 })
-        const next = read(time)
+        const next = await atFrame(video,time,signal,image=>read(time,image))
         const sample = {time,previous}
         const amount = change(prior, next, all ? sample : null)
         const link = (i <= 3 || i >= count - 3) && canLink(prior, next, amount)
@@ -681,5 +706,5 @@
       !row.walk && !next.walk && row.end<=next.start && row.joinEnd===next.end)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps})
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps, atFrame})
 })()

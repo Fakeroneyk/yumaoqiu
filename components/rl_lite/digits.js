@@ -187,5 +187,47 @@
     return found
   }
 
-  globalThis.RallyDigits = Object.freeze({read})
+  // Check the whole sampled sequence in display order. Each plateau needs
+  // three independent readings. No team assignment or score is written here.
+  function sequence(frames,expected) {
+    const valid=s=>Array.isArray(s) && s.length===2 &&
+      s.every(n=>Number.isInteger(n) && n>=0 && n<=30)
+    if (!valid(expected) || !frames.length || frames.length>241) return null
+    const runs=[]
+    for (let i=0;i<frames.length;i++) {
+      const {ms,score}=frames[i]
+      if (!valid(score) || !Number.isSafeInteger(ms) || ms<0) return null
+      const step=i && ms-frames[i-1].ms
+      if (i && (step<425 || step>500)) return null
+      if (!i) {
+        if (score[0]!==expected[0] || score[1]!==expected[1]) return null
+        runs.push(0)
+        continue
+      }
+      const [a,b]=frames[i-1].score
+      if (a===score[0] && b===score[1]) continue
+      if (i-runs.at(-1)<3 || Math.max(a,b)===30 || (Math.max(a,b)>=21 && Math.abs(a-b)>=2)) return null
+      if (!((score[0]===a+1 && score[1]===b) || (score[0]===a && score[1]===b+1))) return null
+      runs.push(i)
+    }
+    if (frames.length-runs.at(-1)<3) return null
+    if (runs.length<3) return {runs}
+
+    // Look just after the first change. Prefer a sustained lull between
+    // the updates. If none stands out, show the update itself for review.
+    const first=runs[1], second=runs[2]
+    let index=first, lowest=Infinity
+    const prior=frames.slice(Math.max(1,first-6),first).map(f=>f.motion).sort((a,b)=>a-b)
+    const base=prior[Math.floor(prior.length/2)]
+    for (let i=first+1;i<second-1 && frames[i].ms-frames[first].ms<=3500;i++) {
+      const motion=Math.max(frames[i].motion,frames[i+1].motion)
+      if (base>=6 && motion<=base*.5 && motion<lowest) {
+        index=i
+        lowest=motion
+      }
+    }
+    return {runs,index}
+  }
+
+  globalThis.RallyDigits = Object.freeze({read,sequence})
 })()
