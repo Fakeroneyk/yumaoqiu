@@ -193,3 +193,54 @@ test('reject sudden scale changes and cap displacement even for a large close-up
   assert.ok(pick([pose(130,0,300)],close))
   assert.equal(pick([pose(150,0,300)],close),null)
 })
+
+test('M3.17 a sole target may still be reachable from a different previous player',()=>{
+  for(const [w,h] of [[1920,1080],[540,960]]) {
+    const {people,pose}=frame(w,h)
+    for(const side of [-1,1]) {
+      const [candidate]=people(pose(side*57))
+      const others=people(pose(side*90),pose(side*190))
+      for(const order of [others,[...others].reverse()]) {
+        assert.equal(RallyFocus.contested(candidate,order,w/h),true)
+      }
+      assert.equal(RallyFocus.contested(candidate,[],w/h),false)
+      assert.equal(RallyFocus.contested(candidate,people(pose(side*160)),w/h),false)
+      assert.equal(RallyFocus.contested(candidate,people(pose(side*80,0,60)),w/h),false)
+    }
+  }
+})
+
+test('M3.17 conflicting wrist positions on overlapping torsos invalidate either order',()=>{
+  const {people,pose,point}=frame()
+  const a=pose(),b=pose(16)
+  a[16]={...point(85,-30),visibility:.99}
+  b[16]={...point(71,-100),visibility:.99}
+  for(const pair of [[a,b],[b,a]]) {
+    for(const group of [people(...pair),
+        RallyFocus.merge(people(pair[0]),people(pair[1]),1920/1080),
+        RallyFocus.merge(people(...pair),people(pose()),1920/1080)]) {
+      assert.equal(group.length,1)
+      assert.equal(RallyFocus.pick(group,point(),1920/1080).ambiguous,true)
+      assert.equal(RallyFocus.match(group,people(a)[0],1920/1080),null)
+      assert.equal(RallyFocus.recover(group,people(a)[0],1920/1080,90),null)
+    }
+  }
+  b[16].visibility=.2
+  assert.ok(RallyFocus.pick(people(a,b),point(),1920/1080).player)
+  b[16]={...point(89,-32),visibility:.99}
+  assert.ok(RallyFocus.pick(people(a,b),point(),1920/1080).player)
+})
+
+test('M3.18 the 32% separation boundary is inclusive in both directions',()=>{
+  const {pose,people}=frame()
+  for(const sign of [-1,1]) {
+    const [anchor,other]=people(pose(),pose(90*sign))
+    for(const [a,b,stop] of [[32,96,false],[12,122,false],[31,117,false],
+        [32.01,96,true],[12,122.01,true],[31,117.01,true]]) {
+      const pair=people(pose(a*sign),pose(b*sign))
+      for(const order of [pair,[...pair].reverse()]) {
+        assert.equal(RallyFocus.contested(pair[0],[other],1920/1080,anchor,order),stop)
+      }
+    }
+  }
+})

@@ -28,7 +28,7 @@
   }
   let media='',epoch=0,seq=0,frameTime=0,poseTime=-1,ballTime=-1,ball=null
   let people=[],focus=null,probe=null,crop=null,lastEvent=null,frameRequest=null
-  let missing=null,review=null
+  let missing=null,review=null,others=[]
   let started=0,frames=0,ballFrames=0,poseFrames=0
   const pose={kind:'pose',revision:0}, shuttle={kind:'shuttle',revision:0}
   const enabled=lane=>lane===pose ? active() : trail.checked||speed.checked
@@ -271,6 +271,7 @@
   function clearLock(message='点球员胸腹位置，或暂停后拖框圈住全身。') {
     if(crop) pose.last=-1
     probe=focus=crop=lastEvent=missing=null
+    others=[]
     overlay.removeAttribute('aria-busy')
     form.reset()
     el('release').disabled=true
@@ -300,6 +301,7 @@
   }
   function inspect(ms) {
     if(!focus || !analysis.checked) return
+    others=people.filter(p=>p!==focus).map(({x,y,size})=>({x,y,size}))
     el('lock').textContent='已选中球员，点击其他球员可切换。'
     el('release').disabled=false
     const a=form.push(focus.pose,ms,video.videoWidth,video.videoHeight,side.value)
@@ -338,15 +340,19 @@
     for(const p of zoom) p.local=true
     people=RallyFocus.merge(wide,zoom,aspect())
     if(!analysis.checked || (!focus && !probe && !missing)) return
-    if(focus && RallyFocus.nearby(people,focus,aspect()).length>1)
+    const close=probe ? [] : RallyFocus.nearby(people,focus||missing.player,aspect())
+    if(focus && close.length>1)
       return clearLock('球员靠得太近，请分开后重新点选。')
     const manual=probe && RallyFocus.pick(people,probe,aspect())
     if(manual?.ambiguous) return clearLock('球员重叠，请等分开后重新选择。')
     const next=probe ? manual.player : missing ? RallyFocus.recover(people,missing.player,aspect(),d.ms-missing.ms)
       : RallyFocus.match(people,focus,aspect())
-    if(!next && !probe && !RallyFocus.nearby(people,focus||missing.player,aspect()).length &&
-        d.ms-(missing?.ms??last)<=220) {
+    if(!probe && (close.some(o=>o.player.conflict) || (next && RallyFocus.contested(next,others,aspect(),focus,people))))
+      return clearLock('球员可能交叉，已停止分析。请分开后重新点选。')
+    if(!next && !probe && !close.length && d.ms-(missing?.ms??last)<=220) {
       if(!missing) suspend(last)
+      // Neighbours can enter during the same 220 ms recovery window.
+      for(const {x,y,size} of people) others.push({x,y,size})
       return
     }
     if(!next) return clearLock(probe?'没有找到清晰的球员，请暂停后只框一人的全身。':'已失去目标，请重新点选。')

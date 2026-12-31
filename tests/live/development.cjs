@@ -48,7 +48,7 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector('#poseState').dataset.state==='ready')
     const totals={seconds:0,presented:0,poses:0,balls:0,visible:0,multi:0,speeds:0,metrics:0,
       locks:0,samples:0,events:0,losses:0,firstMs:0,firstClips:0,heldMs:0,
-      small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,cuts:0}
+      small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,crossing:0,cuts:0}
     const lag=[]
     for(const clip of clips) {
       await page.locator('#file').setInputFiles(clip.file)
@@ -66,7 +66,7 @@ async function run() {
         const v=$('video'), canvas=$('overlay')
         let presented=0,visible=0,multi=0,speeds=0,metrics=0,samples=0,locks=0,losses=0
         let last=-1,locked=false,attempt=-1,first=-1,end=-1,heldMs=0,finished=false
-        const visits={small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,cuts:0}
+        const visits={small:0,large:0,smallMissing:0,largeMissing:0,local:0,localMulti:0,crowded:0,crossing:0,cuts:0}
         const lag=[]
         function count(){if(!finished){++presented;v.requestVideoFrameCallback(count)}}
         v.requestVideoFrameCallback(count)
@@ -86,6 +86,7 @@ async function run() {
           if(locked && $('release').disabled) {
             losses++
             if($('lock').textContent.includes('靠得太近')) visits.crowded++
+            if($('lock').textContent.includes('交叉')) visits.crossing++
             if($('lock').textContent.includes('镜头')) visits.cuts++
             if(end<0) end=t
             locked=false

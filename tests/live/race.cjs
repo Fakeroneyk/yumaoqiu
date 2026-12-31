@@ -23,7 +23,12 @@ async function page() {
     lineTo(x,y){ segments.push([...start,x,y].map(Math.round)) }
   },{get:(obj,name)=>name==='getExtension'?()=>null:obj[name]??noop})
   const nodes={},workers={}
-  const element=()=>({dataset:{},style:{},attributes:new Map(),append:noop,prepend:noop,replaceChildren:noop,
+  const element=()=>({dataset:{},style:{},attributes:new Map(),childNodes:[],
+    append(...nodes){ this.childNodes.push(...nodes) },
+    prepend(...nodes){ this.childNodes.unshift(...nodes) },
+    replaceChildren(...nodes){ this.childNodes=nodes },
+    get children(){ return this.childNodes.filter(n=>typeof n==='object') },
+    get childElementCount(){ return this.children.length },
     setAttribute(k,v){ this.attributes.set(k,String(v)) },
     removeAttribute(k){ this.attributes.delete(k) },
     hasAttribute(k){ return this.attributes.has(k) },
@@ -32,8 +37,8 @@ async function page() {
     setPointerCapture(id){ this.capture=id },
     hasPointerCapture(id){ return this.capture===id },
     releasePointerCapture(id){ if(this.hasPointerCapture(id)) delete this.capture },
-    set textContent(value) { this.text=String(value) },
-    get textContent() { return this.text??'' },
+    set textContent(value) { this.replaceChildren(String(value)) },
+    get textContent() { return this.childNodes.map(n=>typeof n==='string'?n:n.textContent).join('') },
     getContext:()=>ctx,checked:true})
   const $=id=>nodes[id]??=element()
   const overlay=$('overlay'),video=$('video')
@@ -511,3 +516,153 @@ for(const action of ['play','replace']) {
     assert.equal(p.$('playerCount').textContent,'1')
   })
 }
+
+// TEST-319. Only the right arm differs once the shoulder/hip centers overlap.
+const low=[75,0], mid=[85,-30], high=[55,-100]
+function arm(dx,wrist) {
+  const points=shifted(dx)
+  for(const [i,[x,y]] of [[14,[75,-50]],[16,wrist]]) {
+    points[i]={x:.5+(x+dx)/1920,y:.5+y/1080,visibility:.99,presence:.99}
+  }
+  return points
+}
+function readings(p) {
+  return p.$('metrics').children.map(row=>row.children[0].textContent)
+}
+function stopped(p,bookmarks=0) {
+  const $=p.$
+  assert.deepEqual({
+    selected:!$('badge').hidden,canRelease:!$('release').disabled,metrics:readings(p),
+    raised:$('phase').textContent.includes('举拍线索'),bookmarks:$('events').childElementCount
+  },{selected:false,canRelease:false,metrics:['—','—','—'],raised:false,bookmarks})
+}
+async function startArms(poses) {
+  const p=await page()
+  p.pose.reply({poses})
+  p.shuttle.reply(flight)
+  p.click()
+  assert.equal(p.$('badge').hidden,false)
+  assert.equal(readings(p)[0],'90°')
+  p.video.paused=false
+  return p
+}
+async function observeArms(p,ms,poses,zoom=[]) {
+  await p.next(ms)
+  p.pose.reply({poses,zoom})
+  p.shuttle.reply(flight)
+}
+for(const gap of [false,true]) for(const sign of [1,-1]) {
+  test('M3.17/18 reject a shared match, direction '+sign+', gap '+gap,async()=>{
+    const a=arm(0,low), b=arm(90*sign,high)
+    const p=await startArms(sign===1?[a,b]:[b,a])
+    if(gap) await observeArms(p,40,[])
+    const incoming=[arm(57*sign,high)]
+    if(sign===1) await observeArms(p,90,incoming)
+    else await observeArms(p,90,[],incoming)
+    stopped(p)
+    checkFlight(p)
+    assert.equal(p.$('playerCount').textContent,'1')
+    p.click(960+57*sign,540)
+    assert.equal(p.$('badge').hidden,false)
+    assert.equal(readings(p)[0],'68°')
+    assert.equal(p.$('events').childElementCount,0)
+  })
+}
+
+for(const scene of ['B only','B after gap','A then B','B then A']) {
+  test('M3.17/18 crossing cannot finish the selected arm movement: '+scene,async()=>{
+    const p=await startArms([arm(0,low),arm(166,high)])
+    const a=arm(0,mid), b=arm(16,high)
+    await observeArms(p,100,[a,arm(94,high)])
+    assert.equal(readings(p)[0],'117°')
+    if(scene==='B after gap') {
+      await observeArms(p,160,[])
+      assert.equal(p.$('badge').hidden,true)
+      assert.deepEqual(readings(p),['—','—','—'])
+    }
+    await observeArms(p,200,scene==='A then B'?[a,b]:scene==='B then A'?[b,a]:[b])
+    stopped(p)
+    checkFlight(p)
+    assert.ok(Number(p.$('playerCount').textContent)>=1)
+    // Once they separate, never resume automatically. A fresh tap may select B.
+    await observeArms(p,260,[a,arm(190,high)])
+    stopped(p)
+    p.click(1150,540)
+    assert.equal(p.$('badge').hidden,false)
+    assert.equal(readings(p)[0],'68°')
+    assert.equal(p.$('events').childElementCount,0)
+    assert.doesNotMatch(p.$('phase').textContent,/举拍线索/)
+  })
+}
+
+test('M3.18 a real single-player lift stays bookmarked and usable after later ambiguity',async()=>{
+  const p=await startArms([arm(0,low)])
+  await observeArms(p,100,[arm(0,mid)])
+  await observeArms(p,200,[arm(0,high)])
+  const events=p.$('events')
+  assert.equal(events.childElementCount,1)
+  const original=events.children[0]
+  assert.match(original.textContent,/00:00\.2.*举拍线索.*右手/)
+  await observeArms(p,300,[arm(0,high),arm(94,low)])
+  await observeArms(p,400,[arm(16,low)])
+  stopped(p,1)
+  checkFlight(p)
+  assert.equal(events.children[0],original)
+  original.onclick()
+  assert.equal(p.video.currentTime,.2)
+})
+
+test('M3.18 remember a new neighbour seen only during a gap, then forget it on a new choice',async()=>{
+  const p=await startArms([arm(0,low)])
+  await observeArms(p,40,[arm(92,high)])
+  assert.equal(p.$('badge').hidden,true)
+  assert.deepEqual(readings(p),['—','—','—'])
+  assert.match(p.$('lock').textContent,/暂停/)
+  await observeArms(p,80,[])
+  await observeArms(p,140,[arm(54,high)])
+  stopped(p)
+  checkFlight(p)
+  p.click(1014,540)
+  await observeArms(p,180,[arm(60,high)])
+  assert.equal(p.$('badge').hidden,false)
+  assert.equal(readings(p)[0],'68°')
+  assert.equal(p.$('events').childElementCount,0)
+})
+
+test('M3.18 a distant passerby does not interrupt a real arm movement',async()=>{
+  const p=await startArms([arm(0,low),arm(160,low)])
+  await observeArms(p,100,[arm(125,low),arm(0,mid)])
+  await observeArms(p,200,[arm(0,high),arm(90,low)])
+  assert.equal(readings(p)[0],'68°')
+  assert.equal(p.$('events').childElementCount,1)
+  checkFlight(p)
+})
+
+for(const sign of [-1,1]) {
+  test('M3.18 two nearby players keep distinct destinations, direction '+sign,async()=>{
+    const p=await startArms([arm(0,low),arm(90*sign,high)])
+    await observeArms(p,100,[arm(96*sign,high),arm(12*sign,mid)])
+    assert.equal(readings(p)[0],'117°')
+    assert.equal(p.$('badge').hidden,false)
+    await observeArms(p,200,[arm(16*sign,high),arm(102*sign,high)])
+    assert.equal(p.$('events').childElementCount,1)
+    checkFlight(p)
+  })
+}
+
+test('M3.18 an unclear or distant second destination cannot prove separation', async()=>{
+  for(const extra of [[arm(145,high)],[arm(96,low),arm(97,high)],[arm(94,high),arm(126,low)]]) {
+    const p=await startArms([arm(0,low),arm(90,high)])
+    await observeArms(p,100,[arm(12,mid),...extra])
+    stopped(p)
+  }
+})
+
+test('M3.18 separated destinations cannot override a gap or a third claimant',async()=>{
+  for(const gap of [false,true]) {
+    const p=await startArms([arm(0,low),arm(90,high),...(gap?[]:[arm(-68,low)])])
+    if(gap) await observeArms(p,40,[])
+    await observeArms(p,100,[arm(12,mid),arm(96,high)])
+    stopped(p)
+  }
+})
