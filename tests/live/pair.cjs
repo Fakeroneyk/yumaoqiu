@@ -113,6 +113,8 @@ async function run() {
       assert.equal(await $('noteText').inputValue(),'对照前的举拍观察')
       for(const id of ['bones','analysis','speed','trail']) assert.equal(await $(id).isChecked(),id!=='trail')
       assert(await $('video').evaluate(v=>v.paused && v.playbackRate===.5))
+      assert.equal(await $('pairDifference').textContent(),'')
+      assert.equal(await $('pairGuide').textContent(),'')
     }
     async function choose() {
       await dialog.waitFor()
@@ -130,6 +132,8 @@ async function run() {
         throw Error(JSON.stringify([i,j,await $('pairStatus').textContent(),
           await $('pairAInfo').textContent(),await $('pairBInfo').textContent()]))
       })
+      assert.match(await $('pairDifference').textContent(),/动作类型不同、持拍手不同/)
+      assert.doesNotMatch(await $('pairExplanation').textContent(),/°|像素|比 A/)
       for(const [id,sample,title,hand] of [['A',a[i],'举拍线索','右手'],['B',b[j],'跨步线索','左手']]) {
         const key='pair'+id,info=(await $(key+'Info').textContent()).replace(/\s/g,'')
         assert((await $(key+'Title').textContent()).includes(title))

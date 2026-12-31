@@ -220,6 +220,14 @@ async function run() {
       await $('pairView').waitFor()
       assert((await $('pairATitle').textContent()).includes(title))
       assert.match(await $('pairBTitle').textContent(),/举拍线索/)
+      const description=await $('pairDifference').textContent()
+      if(title==='举拍线索') {
+        assert.match(description,/右肘投影角都显示为 68°/)
+        assert.match(await $('pairGuide').textContent(),/右腕都在右肩上方/)
+      } else {
+        assert.match(description,/动作类型不同/)
+        assert.doesNotMatch(description,/°|像素/)
+      }
       const expected=title==='举拍线索'?['68°','—','—']:['—','133°','94 像素']
       assert.deepEqual(await $('pairAInfo').locator('dd').allTextContents(),expected)
       assert.deepEqual(await $('pairBInfo').locator('dd').allTextContents(),['68°','—','—'])

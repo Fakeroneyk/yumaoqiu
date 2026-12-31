@@ -127,6 +127,10 @@
               <label>对齐基准<select id="pairAnchorB" aria-label="B 对齐基准"></select></label>
             </section>
           </div>
+          <div id="pairExplanation" aria-live="polite" aria-atomic="true">
+            <strong id="pairDifference"></strong>
+            <span id="pairGuide"></span>
+          </div>
           <div class="pairBar pairControls">
             <button id="pairPrev">上一观察</button>
             <button id="pairNext">下一观察</button>
@@ -134,7 +138,7 @@
             <button id="pairZero">回到基准</button>
           </div>
           <p id="pairOffset"></p>
-          <small>按两侧基准对齐。只显示记录过的观察，提示时刻不一定是击球瞬间。</small>
+          <small id="pairLimit">差值按显示读数计算，机位和身体朝向会影响投影。提示时刻不一定是击球瞬间。</small>
         </div>
         <p id="pairStatus" role="status"></p>
         <button id="pairRetry" hidden>重试</button>

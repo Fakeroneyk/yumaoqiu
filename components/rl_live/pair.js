@@ -133,6 +133,7 @@
         el('pairAnchor'+k).replaceChildren()
       }
       status.textContent=el('pairSource').textContent=el('pairOffset').textContent=''
+      el('pairDifference').textContent=el('pairGuide').textContent=''
       choices.replaceChildren()
     }
     function close() {
@@ -229,6 +230,9 @@
       return [time,list]
     }
     function present(s,p) {
+      // Only describe the exact two images about to be shown. A pending
+      // selection or failed seek still belongs to the previous pair.
+      const note=RallyForm.contrast(s.a.event,s.b.event,...p.samples)
       const display=p.images.map((image,i)=>({
         canvas:paint(image,p.samples[i],bones.checked,names[i]),
         info:readings(p.samples[i],i?s.b:s.a)
@@ -238,6 +242,8 @@
         el('pair'+k+'Info').replaceChildren(...display[i].info)
         selects[i].value=String(p.anchors[i])
       }
+      el('pairDifference').textContent=note.difference
+      el('pairGuide').textContent=note.guide
       prev.disabled=p.index===p.first
       next.disabled=p.index===p.last
       zero.disabled=p.index===p.anchors[0]

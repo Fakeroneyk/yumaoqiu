@@ -51,7 +51,7 @@ async function replay(page) {
   await row.locator('button').first().click()
   await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'))
   await endpoints(page)
-  if(await page.locator('#events>div').count()>1) await paired(page)
+  const explained=await page.locator('#events>div').count()>1 ? await paired(page) : 0
   const ready=await page.evaluate(()=>{
     const $=id=>document.getElementById(id), v=$('video'), hud=$('replayHud')
     const duration=Number(hud.textContent.match(/(\d+) 毫秒/)?.[1])
@@ -113,6 +113,7 @@ async function replay(page) {
   page.once('dialog',dialog=>dialog.type()==='confirm'?dialog.accept():dialog.dismiss())
   await page.locator('#deleteNote').click()
   assert.equal(await entry.count(),0)
+  return explained
 }
 
 async function paired(page) {
@@ -123,6 +124,7 @@ async function paired(page) {
   await page.waitForFunction(()=>!document.getElementById('pairView').hidden ||
     !document.getElementById('pairRetry').hidden,null,{timeout:8000})
   assert(await $('pairView').isVisible(),'replay pair unavailable')
+  let explained=0
   for(const target of ['end','start']) {
     if(target==='start') {
       await $('pairAnchorA').selectOption('0')
@@ -148,9 +150,34 @@ async function paired(page) {
       })
     },target)
     assert(matched,'replay pair '+target)
+    // Check the words against the visible numeric columns. Only an
+    // aggregate count leaves the page. Keep uncomparable cases in the total.
+    const result=await page.evaluate(()=>{
+      const $=id=>document.getElementById(id)
+      const [a,b]=Array.from($('events').children).slice(0,2).map(r=>r.current)
+      const text=$('pairDifference').textContent,guide=$('pairGuide').textContent
+      if(!text || !guide || !$('pairLimit').textContent.includes('机位')) return -1
+      if(a.title!==b.title || a.side!==b.side) {
+        if(text.includes('°') || (a.title!==b.title && !text.includes('动作类型不同')) ||
+          (a.side!==b.side && !text.includes('持拍手不同'))) return -1
+        return 0
+      }
+      const step=a.title==='跨步线索',hand=a.side==='left'?'左':'右'
+      const reading=k=>$('pair'+k+'Info').querySelectorAll('dd')[step?1:0].textContent
+      const x=reading('A'),y=reading('B')
+      if(x==='—' || y==='—') return !text.includes('°') && text.includes('不足')?0:-1
+      const d=parseInt(y,10)-parseInt(x,10)
+      if(!text.includes(hand+(step?'膝':'肘')+'投影角') || !text.includes(x) || !text.includes(y)) return -1
+      if(step?!guide.includes('双踝'):!guide.includes(hand+'腕')) return -1
+      if(!d) return text.includes('都显示为')?1:-1
+      return text.includes('B 比 A '+(d>0?'大':'小')+' '+Math.abs(d)+'°')?1:-1
+    })
+    assert(result>=0,'replay pair explanation')
+    explained+=result
   }
   await $('pairClose').click()
   assert(await $('video').evaluate((v,t)=>v.paused && v.currentTime===t,before),'replay pair restore')
+  return explained
 }
 
 async function run() {
@@ -167,7 +194,7 @@ async function run() {
   try {
     const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false,
       viewport:{width:1440,height:900}})
-    let external=0,errors=0,replayed=0,pairs=0
+    let external=0,errors=0,replayed=0,pairs=0,explained=0
     await page.route('**/*',route=>{
       const u=route.request().url()
       if(u===url || /^(data|blob):/.test(u)) return route.continue()
@@ -290,7 +317,7 @@ async function run() {
       lag.push(...data.lag)
       for(const k of Object.keys(totals)) totals[k]+=data[k]
       if(data.events) {
-        await replay(page)
+        explained+=await replay(page)
         replayed++
         if(data.events>1) pairs++
       }
@@ -302,6 +329,7 @@ async function run() {
     lag.sort((a,b)=>a-b)
     console.log('aggregate',JSON.stringify(totals),'visible lag p50/p95 ms',lag[Math.floor(lag.length*.5)],
       lag[Math.floor(lag.length*.95)],'errors',errors,'external',external)
+    console.log('verified angle summaries',explained,'without a difference',pairs*2-explained)
     console.log('verified paired views',pairs*2,'decoded frames drawn',pairs*4)
     console.log('verified decoded endpoint visits',replayed*3)
     console.log('verified slow replays',replayed)
