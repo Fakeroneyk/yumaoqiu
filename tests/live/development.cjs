@@ -53,6 +53,27 @@ async function replay(page) {
       painted:gold>8, released:$('badge').hidden && $('release').disabled}
   })
   for(const [name,ok] of Object.entries(check)) assert(ok,'replay '+name)
+  // Only this isolated page's new in-memory note. Never save real observations.
+  await page.locator('#addNote').click()
+  await page.locator('#noteText').fill('检查定位')
+  await page.locator('#saveNote').click()
+  const entry=page.locator('#noteList > div')
+  assert.equal(await entry.count(),1)
+  assert(await entry.evaluate(row=>{
+    const hud=document.getElementById('replayHud').textContent
+    return row.textContent.includes(hud.split(' · ')[2]) && row.textContent.includes('检查定位')
+  }),'replay note')
+  await page.locator('#forward').click()
+  await page.waitForFunction(()=>!document.querySelector('video').seeking)
+  await entry.locator('button.locateNote').click()
+  await page.waitForFunction(()=>{
+    const v=document.getElementById('video')
+    return !v.seeking && v.paused && Math.abs(v.currentTime-window.replayProbe.t)<.003
+  })
+  await entry.locator('button.editNote').click()
+  page.once('dialog',dialog=>dialog.type()==='confirm'?dialog.accept():dialog.dismiss())
+  await page.locator('#deleteNote').click()
+  assert.equal(await entry.count(),0)
 }
 
 async function run() {
@@ -190,6 +211,7 @@ async function run() {
     console.log('aggregate',JSON.stringify(totals),'visible lag p50/p95 ms',lag[Math.floor(lag.length*.5)],
       lag[Math.floor(lag.length*.95)],'errors',errors,'external',external)
     console.log('verified slow replays',replayed)
+    console.log('verified in-memory note round trips',replayed)
     assert(replayed>0)
     assert.equal(errors+external,0)
     assert(totals.visible && totals.poses && totals.balls && totals.metrics)

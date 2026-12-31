@@ -23,7 +23,7 @@ async function page() {
     lineTo(x,y){ segments.push([...start,x,y].map(Math.round)) }
   },{get:(obj,name)=>name==='getExtension'?()=>null:obj[name]??noop})
   const nodes={},workers={}
-  const element=()=>({dataset:{},style:{},attributes:new Map(),childNodes:[],
+  const element=()=>({dataset:{},style:{},attributes:new Map(),childNodes:[],focus:noop,
     append(...nodes){ this.childNodes.push(...nodes) },
     prepend(...nodes){
       for(const node of nodes) node.parentNode=this
@@ -73,6 +73,7 @@ async function page() {
     postMessage(d) {
       if(d.kind) workers[d.kind]=this
       else if(d.frame) this.frames.push(d)
+      else if(d.name==='sample') workers.digest=this
     }
     terminate() { this.stopped=true }
     emit(data) { this.onmessage({data}) }
@@ -85,12 +86,13 @@ async function page() {
   }
   const world=vm.createContext({
     Worker,Blob,atob,console:{warn:noop},devicePixelRatio:1,window:{},performance,
+    crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
     document:{getElementById:$,createElement:element,querySelector:element},
-    offline:{model:'',wasm:'',vision:'',loader:'',shuttle:'',worker:''},
+    offline:{model:'',wasm:'',vision:'',loader:'',shuttle:'',worker:'',digest:''},
     URL:{createObjectURL:()=>String(++uid),revokeObjectURL:noop},
     ResizeObserver:class { observe() {} },createImageBitmap:async()=>({close:noop})
   })
-  for(const name of ['form.js','focus.js','app.js']) {
+  for(const name of ['form.js','focus.js','notes.js','app.js']) {
     const path=join(__dirname,'../../components/rl_live',name)
     vm.runInContext(readFileSync(path,'utf8'),world,{filename:name})
   }
@@ -115,7 +117,7 @@ async function page() {
   pose.emit({ready:true,mode:'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,open,next,click,segments,pointer,window:world.window,listener:()=>watch}
+  return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch}
 }
 
 test('a paused hand change updates the badge without waiting for another frame',async()=>{
@@ -688,8 +690,9 @@ test('M3.18 separated destinations cannot override a gap or a third claimant',as
 
 // TEST-321. Create real bookmarks through the pose callbacks. Each lift starts
 // on an exact second and reaches the recorded indication 200 ms later.
-async function lifts(n=1) {
+async function lifts(n=1,initial=null) {
   const p=await startArms([arm(0,low)])
+  if(initial) initial(p)
   for(let i=0;i<n;i++) {
     if(i) {
       await observeArms(p,i*1000,[arm(0,low)])
@@ -917,4 +920,137 @@ test('M5.10 an old video frame cannot move a new replay or start another frame l
   late(0,{mediaTime:.1})
   assert.equal(p.listener(),current)
   assert.equal(p.$('now').textContent,'00:00.0')
+})
+
+// TEST-323. Use actual player callbacks and delay the digest worker at will.
+function takeNote(p,text='先观察') {
+  const $=p.$
+  $('addNote').onclick()
+  assert.equal($('noteEditor').hidden,false)
+  $('noteText').value=text
+  $('saveNote').onclick()
+  assert.equal($('noteEditor').hidden,true)
+}
+function guarded(p) {
+  let count=0
+  p.window.onbeforeunload({preventDefault(){count++}})
+  return count===1
+}
+test('M5.12 losing the oldest of 13 automatic moments never evicts a manual note',async()=>{
+  const p=await lifts(13,p=>{
+    takeNote(p)
+    p.video.paused=false
+  })
+  assert.equal(p.items.length,12)
+  assert.match(p.$('noteList').textContent,/先观察/)
+  p.$('noteList').children[0].children[0].onclick()
+  assert.equal(p.video.currentTime,0)
+})
+test('M5.12 a note made during slow playback belongs to the original cue after reselection',async()=>{
+  const p=await lifts(), $=p.$
+  await slow(p)
+  $('addNote').onclick()
+  assert.equal(p.video.paused,true)
+  assert.equal(p.video.playbackRate,1)
+  await atCue(p,.2)
+  $('noteText').value='回收时机'
+  p.window.onkeydown({key:'Escape',target:$('noteText')})
+  assert.equal($('replayHud').hidden,false)
+  $('side').value='left'
+  $('side').onchange()
+  $('saveNote').onclick()
+  assert.match($('noteList').textContent,/00:00.200举拍线索 · 右手.*回收时机/)
+  assert(guarded(p))
+})
+test('M5.14 drafts, failed playback and cancelled deletion preserve the original note',async()=>{
+  const p=await page(), $=p.$
+  assert(!guarded(p))
+  p.window.confirm=()=>false
+  $('addNote').onclick()
+  $('noteText').value='草稿'
+  assert(guarded(p))
+  const src=p.video.src
+  $('file').onchange({target:{files:[{name:'other'}]}})
+  assert.equal($('noteText').value,'草稿')
+  assert.equal(p.video.src,src)
+  $('saveNote').onclick()
+  const [row]=$('noteList').children
+  row.children[2].onclick()
+  $('noteText').value='修订'
+  p.video.onerror()
+  assert.equal($('noteText').value,'修订')
+  $('deleteNote').onclick()
+  assert.equal($('noteText').value,'修订')
+  assert.match($('noteList').textContent,/草稿/)
+  $('saveNote').onclick()
+  assert.match($('noteList').textContent,/修订/)
+  assert.equal($('exportNotes').disabled,false)
+  assert.equal($('addNote').disabled,true)
+  assert.equal($('noteList').children[0].children[0].disabled,true)
+  $('noteList').children[0].children[2].onclick()
+  p.window.confirm=()=>true
+  $('deleteNote').onclick()
+  assert.equal($('noteList').childElementCount,0)
+  assert(!guarded(p))
+})
+test('M5.14 a failed or cancelled download cannot clear records or dismiss the exit guard',async()=>{
+  const p=await page(), $=p.$
+  takeNote(p)
+  $('saveNotes').onclick()
+  const worker=p.workers.digest
+  assert.equal($('addNote').disabled,true)
+  assert.equal($('stopNotes').hidden,false)
+  $('stopNotes').onclick()
+  assert.equal(worker.stopped,true)
+  worker.emit({progress:89})
+  worker.emit({sha:'a'.repeat(64)})
+  await tick()
+  assert.match($('notesStatus').textContent,/已取消/)
+  $('saveNotes').onclick()
+  p.workers.digest.emit({error:true})
+  await tick()
+  assert.match($('notesStatus').textContent,/无法/)
+  assert.equal($('addNote').disabled,false)
+  // Simulate a failed download click in the controlled page.
+  $('exportNotes').onclick()
+  assert.match($('notesStatus').textContent,/未能导出/)
+  assert.match($('noteList').textContent,/先观察/)
+  assert(guarded(p))
+})
+test('M5.14 a late response cannot touch a different video or its new notes',async()=>{
+  const p=await page(), $=p.$
+  takeNote(p)
+  $('saveNotes').onclick()
+  const stale=p.workers.digest
+  p.window.confirm=()=>true
+  await p.open()
+  assert(stale.stopped)
+  takeNote(p,'另一段')
+  const before=$('notesStatus').textContent
+  stale.emit({progress:100})
+  stale.emit({sha:'a'.repeat(64)})
+  await tick()
+  assert.equal($('notesStatus').textContent,before)
+  assert.match($('noteList').textContent,/另一段/)
+  assert.doesNotMatch($('noteList').textContent,/先观察/)
+})
+test('M5.14 cancel during a file read and ignore a late, malformed payload',async()=>{
+  const p=await page(), $=p.$
+  let resolve,reads=0
+  const file={size:1,arrayBuffer:()=>{reads++;return new Promise(r=>{resolve=r})}}
+  const load=f=>$('loadNotes').onchange({target:{files:[f]}})
+  await load({...file,size:2097153})
+  assert.equal(reads,0)
+  assert.match($('notesStatus').textContent,/无法打开/)
+  const reading=load(file)
+  assert.equal($('addNote').disabled,true)
+  $('stopNotes').onclick()
+  takeNote(p)
+  const message=$('notesStatus').textContent
+  resolve(Uint8Array.of(255).buffer)
+  await reading
+  assert.equal($('notesStatus').textContent,message)
+  assert.equal(reads,1)
+  assert.match($('noteList').textContent,/先观察/)
+  assert(!p.workers.digest)
 })

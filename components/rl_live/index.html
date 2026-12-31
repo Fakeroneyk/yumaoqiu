@@ -72,6 +72,29 @@
       <div class="title"><h2>关键动作</h2><small>点时间定位，点动作慢放</small></div>
       <div id="events"></div>
     </div>
+    <section id="notebook" class="panel" hidden aria-label="动作笔记">
+      <div class="noteBar">
+        <h2>动作笔记 <span id="noteCount"></span></h2>
+        <button id="addNote">＋ 记一笔</button>
+        <button id="openNotes">打开笔记</button>
+        <input id="loadNotes" type="file" accept=".json" hidden>
+        <button id="saveNotes" hidden>下载笔记</button>
+        <button id="exportNotes" hidden>导出文本</button>
+        <button id="stopNotes" hidden>取消核验</button>
+      </div>
+      <div id="noteEditor" hidden>
+        <label for="noteText" id="noteAt"></label>
+        <textarea id="noteText" rows="2" maxlength="1000" placeholder="比如，注意举拍时机，下次试着提前准备" autocomplete="off" spellcheck="false"></textarea>
+        <div class="noteBar">
+          <button class="primary" id="saveNote">记入列表</button>
+          <button id="cancelNote">取消</button>
+          <button id="deleteNote" hidden>删除这条</button>
+        </div>
+      </div>
+      <p id="notesStatus" role="status"></p>
+      <div id="noteList"></div>
+      <small id="noteCaution" hidden>角度是画面上的二维投影，不同机位不宜直接比较。下载前请检查笔记中的个人信息。</small>
+    </section>
   </section>
   <aside>
     <section class="panel layers">

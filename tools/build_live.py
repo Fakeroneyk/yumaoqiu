@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "components/rl_live"
 DEPS = ROOT / ".local/deps/live"
 FILES = {
+    "hash-wasm.tgz": (
+        "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.12.0.tgz",
+        "1db32a125fb46177932ec8ac438d3cd8214ebdfaccb5d6611b657d88eb586f92", 530236),
     "vision.tgz": (
         "https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.21.tgz",
         "343736570f433c0100ffc360dbe70f09cc502a5fc573f5cd95954692edc9cfde", 6164925),
@@ -54,6 +57,12 @@ def dependency(name, fetch):
 def assets(fetch=False):
     import io
     payload = {"model": b64(dependency("pose.task", fetch))}
+    with tarfile.open(fileobj=io.BytesIO(dependency("hash-wasm.tgz", fetch)), mode="r:gz") as pkg:
+        # Only the streaming SHA-256 implementation, with its MIT notice.
+        notice = pkg.extractfile("package/LICENSE").read()
+        library = pkg.extractfile("package/dist/sha256.umd.min.js").read()
+        payload["digest"] = b64(b"/*\n" + notice + b"\n*/\n" + library +
+                                b"\n;" + text("digest.js").encode())
     with tarfile.open(fileobj=io.BytesIO(dependency("vision.tgz", fetch)), mode="r:gz") as pkg:
         for key, item in [("vision", "vision_bundle.cjs"), ("loader", "wasm/vision_wasm_internal.js"),
                           ("wasm", "wasm/vision_wasm_internal.wasm")]:
@@ -70,7 +79,7 @@ def pack(fetch=False):
     data["worker"] = b64((text("focus.js") + "\n;" + text("worker.js")).encode())
     data["shuttle"] = b64(text("shuttle.js").encode())
     script = "'use strict';\nconst offline=" + json.dumps(data, separators=(",", ":")) + ";\n"
-    script += "\n;\n".join(text(name + ".js") for name in ["form", "focus", "app"])
+    script += "\n;\n".join(text(name + ".js") for name in ["form", "focus", "notes", "app"])
     if "</script" in script.lower():
         raise ValueError("script end")
     page = text("index.html").replace("__STYLES__", text("live.css"))

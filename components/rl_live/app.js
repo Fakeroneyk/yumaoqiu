@@ -617,8 +617,20 @@
   function allow(yes) {
     for(const id of ['seek','back','forward','play']) el(id).disabled=!yes
   }
+  const notes=RallyNotes.create(el,()=>bytes('digest'),()=>{
+    if(review) {
+      const {event,row}=review
+      if(review.mode!=='still') startReview(event,row,false)
+      return event
+    }
+    video.pause()
+    return null
+  },t=>{
+    jump(t/1000)
+    el('deck').scrollIntoView?.({block:'nearest'})
+  })
   function openFile(file) {
-    if(!file) return
+    if(!file || !notes.replace(file)) return
     leaveReview()
     video.pause()
     if(media) URL.revokeObjectURL(media)
@@ -649,6 +661,7 @@
   window.ondragover=e=>e.preventDefault()
   window.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
   video.onerror=()=>{
+    notes.fail()
     leaveReview()
     el('events').replaceChildren()
     allow(false)
@@ -660,6 +673,7 @@
   }
   video.onloadeddata=()=>{
     if(!video.videoWidth || !Number.isFinite(video.duration)) return video.onerror()
+    notes.ready(video.duration)
     el('format').textContent=video.videoWidth+' × '+video.videoHeight
     el('empty').hidden=true
     el('seek').max=video.duration
@@ -727,6 +741,7 @@
   el('seek').oninput=e=>jump(Number(e.target.value))
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el('deck').requestFullscreen()
   window.onkeydown=e=>{
+    if(e.target===el('noteText') || e.isComposing) return
     if(e.key==='Escape' && review && !gesture) {
       leaveReview(true)
       return
