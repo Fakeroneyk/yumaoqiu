@@ -45,9 +45,13 @@
 
   function create() {
     let w, h, last, gray, previous, bright, queue, candidates, track;
+    let recent, flashing;
+    const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
     const seeds = new Uint32Array(12288);
     function reset() {
       last = null;
+      recent = [];
+      flashing = null;
       candidates = [];
       track = [];
     }
@@ -69,9 +73,9 @@
         bright[i] = l >= 150 && r >= 125 && g >= 135 && (b >= 96 || r+g >= 380) ? 1 : 0;
         if (bright[i] && d >= 32 && count < seeds.length) seeds[count++] = i;
       }
-      if (last === null || changes > size*.14 || total > size*14 || count === seeds.length) return [];
+      if (last === null || changes > size*.14 || total > size*14 || count === seeds.length) return null;
       // A dim cut can swap whole regions without changing the mean brightness.
-      if (lighter+darker > size*.6 && Math.min(lighter,darker) > size*.18) return [];
+      if (lighter+darker > size*.6 && Math.min(lighter,darker) > size*.18) return null;
 
       const found = [];
       for (let s = 0; s < count; s++) {
@@ -101,9 +105,53 @@
             !x0 || !y0 || x1 === w-1 || y1 === h-1) continue;
         const x = sx/n+.5, y = sy/n+.5;
         if (!onPlayer(x,y,poses,w,h)) found.push({ x,y,t,n });
-        if (found.length > 16) return [];
+        if (found.length > 16) return null;
       }
       return found;
+    }
+
+    // A repeated image can contain the same light but no positive difference.
+    // Retain interference evidence briefly, never a position for drawing.
+    function held(p) {
+      if (!p) return false;
+      const i = Math.floor(p.y)*w+Math.floor(p.x);
+      return previous[i] >= 150 && Math.abs(previous[i]-gray[i]) < 32;
+    }
+
+    function excludeLights(points) {
+      if (!flashing) return points;
+      const {a,b,radius} = flashing;
+      const next = points.filter(p => distance(p,a) <= radius);
+      const same = points.filter(p => distance(p,b) <= radius);
+      // Follow slight camera drift only when the two positions alternate.
+      // Following successive points at the same end would erase slow motion.
+      if (next.length === 1 && !same.length) {
+        flashing = {a:b, b:next[0], radius:Math.min(2.5, .4*distance(next[0],b))};
+      } else if (!next.length && !same.length && !held(b)) {
+        // A separate moving target can outlast a brief interruption of the
+        // lights. Do not let its track jump back to them when they reappear.
+        // This never refreshes the 350 ms expiry of the last actual flash.
+        if (!points.length || !track.length) flashing = null;
+      }
+      return points.filter(p => !next.includes(p) && !same.includes(p));
+    }
+
+    // A-B-A alone may be a real return. Suppress A-B-A-B only. The tolerance
+    // is in processed pixels, capped relative to the step for small motions.
+    function repeated(q) {
+      if (recent.length === 3) {
+        const [a,b,c] = recent;
+        const radius = Math.min(2.5, .4*distance(c,q));
+        if (radius > 0 && distance(c,a) <= Math.min(2.5, .4*distance(b,c)) &&
+            distance(q,b) <= radius) {
+          flashing = {a:c,b:q,radius};
+          recent = [];
+          return true;
+        }
+        recent.shift();
+      }
+      recent.push(q);
+      return false;
     }
 
     function push(image, ms, poses = []) {
@@ -123,9 +171,22 @@
       }
       const dt = ms-last;
       if (dt < 1 || dt > 350) reset();
-      const current = detect(data, ms, poses || []);
+      let current = detect(data, ms, poses || []);
       [previous, gray] = [gray, previous];
       last = ms;
+      if (!current) {
+        // A cut or an unreliable frame invalidates even a stationary light.
+        flashing = null;
+        recent = [];
+        candidates = [];
+        track = [];
+        return empty();
+      }
+      // A held frame is not a new observation. Expire from the last
+      // actual detection, even if every individual frame gap was shorter.
+      if (flashing && ms-flashing.b.t > 350) flashing = null;
+      if (recent.length && ms-recent.at(-1).t > 350) recent = [];
+      current = excludeLights(current);
       const reach = Math.max(w,h)*Math.min(.36, .025+dt*.0045);
       const prior = track[track.length-2];
       let best, second = 0;
@@ -144,11 +205,23 @@
         } else second = Math.max(second,score);
       }
       if (!best || best.score-second < .09) {
+        // Keep a separate short sequence across held frames. A gap always
+        // breaks the drawable path, even when a light is still present.
+        if (current.length || !held(recent.at(-1))) {
+          if (candidates.length || current.length !== 1) recent = [];
+          if (current.length === 1 && repeated(current[0])) current = [];
+        }
         candidates = current;
         track = [];
         return empty();
       }
       const {p,q,score,dist} = best;
+      if (recent.at(-1) !== p) recent = [p];
+      if (repeated(q)) {
+        candidates = [];
+        track = [];
+        return empty();
+      }
       candidates = [q];
       if (!track.length) track.push(p);
       track.push(q);
