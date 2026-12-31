@@ -70,7 +70,7 @@ def check():
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "offset.mp4"],
                    cwd=run, check=True, timeout=30)
     (run / "broken.mp4").write_bytes(b"not a recording")
-    for name, kind in (("score", "game"), ("pair", "pair")):
+    for name, kind in (("score", "game"), ("pair", "pair"), ("flash", "flash"), ("single", "single")):
         folder = run / name
         subprocess.run(["node", "-e", "require('./tests/lite/score_fixture.cjs')(process.argv[1],process.argv[2])",
                         folder, kind], cwd=ROOT, check=True, timeout=60)

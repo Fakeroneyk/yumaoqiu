@@ -49,6 +49,8 @@ module.exports = function makeScore(dir, kind) {
   // Zero-based frame numbers at 24 fps. Scoring changes at 3.5 and 8.5 s.
   const tiles = {
     game: 'gte(n,84)+gte(n,204)', jump: '3*gte(n,84)', blank: '4',
+    lateFlash: 'between(n,96,115)', conflict: '5*between(n,51,68)+gte(n,84)',
+    nearEnd: 'gte(n,144)', obscured: '4*between(n,51,68)+gte(n,84)',
     flash: 'between(n,84,101)', cut: 'gte(n,84)+gte(n,204)', ...extended
   }
   if (!Object.hasOwn(tiles, kind)) throw new Error('Unknown score fixture')

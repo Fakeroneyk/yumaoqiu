@@ -86,6 +86,49 @@ internal sealed partial class LiteWindow
         throw new TimeoutException("native event");
     }
 
+    async Task CheckBoardUpdate(string file, int startMs, int endMs, int? updateMs, string saved)
+    {
+        const string pending = @"el('home').textContent==='0' && el('away').textContent==='0'
+          && Array.from(el('rows').querySelectorAll('.game select'), s=>s.value).join(',')==='pending'";
+        await SelectFile(file);
+        await WaitFor(file, "v()?.videoWidth===640 && !el('mark').disabled");
+        await Js("v().pause();v().currentTime=" + startMs + "/1000");
+        await WaitFor("board start", "!v().seeking && v().readyState>=2 && Math.round(v().currentTime*1000)===" + startMs);
+        await Js("el('mark').click();v().currentTime=" + endMs + "/1000");
+        await WaitFor("board end", "!v().seeking && v().readyState>=2 && Math.round(v().currentTime*1000)===" + endMs);
+        await Js("el('pending').click();el('issue').click()");
+        await WaitFor("review board", pending + " && !el('reviewBox').hidden && !el('A').disabled && !v().seeking && v().readyState>=2");
+        await Js("v().pause();el('selectBoard').click()");
+        await WaitFor("frame board", "!el('boardCanvas').hidden");
+        await DragBoardCorner("mousePressed", 34, 26);
+        await DragBoardCorner("mouseMoved", 190, 86);
+        await DragBoardCorner("mouseReleased", 190, 86);
+        await WaitFor("use left side", "!el('boardLeft').disabled");
+        await Js("el('boardLeft').click()");
+        await WaitFor("board result " + file, pending + " && el('boardHint').dataset.state==='ready'");
+        if (updateMs.HasValue)
+        {
+            await WaitFor("single point advice", "el('boardHint').textContent.includes('建议我方') && el('boardAfter')");
+            await Js("el('boardAfter').click()");
+            await WaitFor("view evidence", pending + " && v().paused && !v().seeking && v().readyState>=2 && v().currentTime*1000>=" + updateMs.Value);
+        }
+        else
+        {
+            await WaitFor("reject flash", @"el('boardHint').textContent.includes('请手动核对')
+              && !/建议|读取中断|画面不足/.test(el('boardHint').textContent) && !el('boardAfter') && !el('boardBreak')");
+        }
+        await Js("el('exitReview').click()");
+        await WaitFor("exit without scoring", pending + " && el('reviewBox').hidden && el('issue').textContent==='1 球待确认'");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists(saved));
+        await WaitFor("save pending point", "!el('confirmSave').hidden");
+        string book = File.ReadAllText(saved);
+        if (book.Contains("\"seq\":2") || !book.Contains("\"choice\":\"pending\",\"start\":" + startMs +
+            ",\"end\":" + endMs + ",")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("board cleared", "!v() && !rallyDirty()");
+    }
+
     internal async Task Exercise()
     {
         await WaitFor("page", "typeof rallyDirty === 'function'");
@@ -859,6 +902,10 @@ internal sealed partial class LiteWindow
         await Js("el('reset').click()");
         await WaitFor("opening closed", "!v() && !rallyDirty()");
         Console.WriteLine("PASS opening hint, preview, accept, undo, redo and reopen at 0:1");
+        await CheckBoardUpdate("score.mp4", 500, 2000, 3500, "saved28.json");
+        await CheckBoardUpdate("flash.mp4", 500, 2470, null, "saved29.json");
+        await CheckBoardUpdate("single.mp4", 0, 16000, 7000, "saved30.json");
+        Console.WriteLine("PASS late and early scoreboard evidence, flash refused, pending at 0:0");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

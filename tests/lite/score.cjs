@@ -126,6 +126,78 @@ async function run() {
       p.once('dialog',dialog=>dialog.accept())
       await click('reset')
     }
+    // TEST-309. A temporary change can cover all three original tail probes.
+    // A different score or a masked board can also fall between probes.
+    for (const [kind,a,b,following] of [
+      ['flash',.5,2.47],['lateFlash',.5,3,5.5],['conflict',.5,3],['obscured',.5,3],
+      ['game',.5,2,3.5],['game',.5,2,4.4],['game',.5,2,3.079]
+    ]) {
+      await $('videoFile').setInputFiles(kind==='game'?game:makeScore(dir,kind)); await ready()
+      await pending(a,b)
+      if (following) await pending(following,6)
+      await start(); await panel(); await hint('请手动核对')
+      const text=await $('boardHint').innerText()
+      assert.doesNotMatch(text,/建议|读取中断/)
+      assert.match(text,kind==='obscured'?/不清/:following===3.079?/画面不足/:/不稳定/)
+      assert.equal(await $('boardAfter').count(),0)
+      assert((await choices()).every(c=>c==='pending'))
+      await click('exitReview'); await ready()
+      p.once('dialog',d=>d.accept())
+      await click('reset')
+    }
+    console.log('PASS two flashes, conflicting and obscured scores, next rally and insufficient hold')
+
+    for (const [kind,a,b,side,after] of [
+      ['single',0,16,'Left',18.8],['nearEnd',.5,6.5,'Right',9.3],['game',.5,2,'Left',4.8]
+    ]) {
+      await $('videoFile').setInputFiles(kind==='game'?game:makeScore(dir,kind)); await ready()
+      await pending(a,b); await start(); await panel(side)
+      await hint(side==='Left'?'建议我方':'建议对方')
+      assert.equal(await p.locator('.boardProof canvas').count(),2)
+      const old=await $('boardAfter').elementHandle()
+      for(const [button,ms] of [['boardBefore',a*1000+80],['boardAfter',after*1000]]){
+        await click(button)
+        await p.waitForFunction(t=>{
+          const v=document.querySelector('video')
+          return v.paused && !v.seeking && Math.round(v.currentTime*1000)===t
+        },ms)
+        assert.deepEqual(await choices(),['pending'])
+        assert.equal(await $('home').innerText(),'0')
+        assert.equal(await $('away').innerText(),'0')
+      }
+      if(kind==='game'){
+        // The delayed proof is outside the rally. Return to it before scoring.
+        await click('B')
+        assert.match(await $('status').innerText(),/已离开这球/)
+        assert.deepEqual(await choices(),['pending'])
+        await click('reviewAgain'); await ready()
+        await click('B'); await ready()
+        await p.waitForFunction(()=>document.querySelector('#reviewBox').hidden)
+        const save=p.waitForEvent('download')
+        await click('save')
+        const opposite=path.join(dir,'opposite.json')
+        await (await save).saveAs(opposite)
+        await click('confirmSave')
+        await seek(1); await old.evaluate(b=>b.onclick())
+        assert.equal(await p.locator('video').evaluate(v=>v.currentTime),1)
+        await p.reload()
+        await $('bookFile').setInputFiles(opposite)
+        await p.waitForFunction(()=>document.querySelectorAll('#rows select').length===1)
+        await $('videoFile').setInputFiles(game); await ready()
+        assert.deepEqual(await choices(),['B'])
+        assert.equal(await $('away').innerText(),'1')
+        const report=p.waitForEvent('download')
+        await click('export')
+        const file=path.join(dir,'opposite.txt')
+        await (await report).saveAs(file)
+        assert.match(fs.readFileSync(file,'utf8'),/我方 0 ∶ 1 对方/)
+      }else{
+        await click('exitReview'); await ready()
+        p.once('dialog',d=>d.accept())
+      }
+      await click('reset')
+    }
+    console.log('PASS early, near-end and delayed update, tap both proofs, opposite manual decision and report')
     await p.setViewportSize({width:320,height:780})
     await $('videoFile').setInputFiles(game); await ready()
     await pending(.5,3); await start(); await panel(); await hint('建议我方')

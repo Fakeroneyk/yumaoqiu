@@ -1,4 +1,4 @@
-// A single opaque, high-contrast score crop. This module cannot decide who scored.
+// High-contrast scoreboard crops and display-order readings. No team assignment.
 ;(() => {
   'use strict'
 
@@ -187,11 +187,56 @@
     return found
   }
 
+  const valid=s=>Array.isArray(s) && s.length===2 &&
+    s.every(n=>Number.isInteger(n) && n>=0 && n<=30)
+  const same=(a,b)=>a[0]===b[0] && a[1]===b[1]
+  const terminal=([a,b])=>Math.max(a,b)>=30 || (Math.max(a,b)>=21 && Math.abs(a-b)>=2)
+
+  // Retain the seven original probes. Long rallies already have a separate
+  // interior sweep for splits. Fill that gap here only for shorter rallies.
+  function pointTimes(start,end,stop) {
+    if (![start,end,stop].every(Number.isSafeInteger) || start<0 ||
+        end-start<1200 || end-start>120000 || stop-end<1080) return []
+    const tail=Math.min(end+1750,stop-80)
+    const last=Math.min(end+2800,stop-80)
+    const times=new Set([start+80,start+330,start+580,Math.floor((start+end)/2),
+      tail-700,tail-350,tail,last-1000,last])
+    if (end-start<6000) {
+      for (let ms=start+930;ms<end;ms+=350) times.add(ms)
+    }
+    for (let ms=end;ms<last;ms+=350) times.add(ms)
+    return [...times].sort((a,b)=>a-b)
+  }
+
+  // A score may change before the midpoint or during the delayed probes.
+  // A repeated video frame is only one observation, even across two decoders.
+  function pointSide(frames,expected) {
+    if (!valid(expected) || terminal(expected) || !frames.length) return -1
+    let first=null, prior=null, changed=null, side=-1, count=0
+    for (const frame of frames) {
+      const {ms,stamp,score}=frame
+      if (!valid(score) || !Number.isSafeInteger(stamp) || !Number.isSafeInteger(ms)) return -1
+      if (prior && (ms<prior.ms || ms-prior.ms>500 || stamp<prior.stamp ||
+          (ms===prior.ms && stamp!==prior.stamp))) return -1
+      if (!same(score,changed?.score ?? expected)) {
+        if (changed || count<3 || prior.ms-first.ms<500 || stamp===prior.stamp) return -1
+        const a=score[0]-expected[0], b=score[1]-expected[1]
+        if (!((a===1 && b===0) || (a===0 && b===1))) return -1
+        side=a===1?0:1
+        changed=frame
+        count=0
+      }
+      if (stamp!==prior?.stamp) count++
+      first??=frame
+      prior=frame
+    }
+    return changed && count>=3 && prior.ms-changed.ms>=1000 &&
+      prior.stamp-changed.stamp>=1000000 ? side : -1
+  }
+
   // Check the whole sampled sequence in display order. Each plateau needs
   // three independent readings. No team assignment or score is written here.
   function sequence(frames,expected) {
-    const valid=s=>Array.isArray(s) && s.length===2 &&
-      s.every(n=>Number.isInteger(n) && n>=0 && n<=30)
     if (!valid(expected) || !frames.length || frames.length>241) return null
     const runs=[]
     for (let i=0;i<frames.length;i++) {
@@ -206,7 +251,7 @@
       }
       const [a,b]=frames[i-1].score
       if (a===score[0] && b===score[1]) continue
-      if (i-runs.at(-1)<3 || Math.max(a,b)===30 || (Math.max(a,b)>=21 && Math.abs(a-b)>=2)) return null
+      if (i-runs.at(-1)<3 || terminal(frames[i-1].score)) return null
       if (!((score[0]===a+1 && score[1]===b) || (score[0]===a && score[1]===b+1))) return null
       runs.push(i)
     }
@@ -229,5 +274,5 @@
     return {runs,index}
   }
 
-  globalThis.RallyDigits = Object.freeze({read,sequence})
+  globalThis.RallyDigits = Object.freeze({read,sequence,pointTimes,pointSide})
 })()

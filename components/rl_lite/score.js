@@ -164,7 +164,9 @@
         await wait(v,'seeked',signal,()=>{v.currentTime=ms/1000})
         if (signal.aborted || v.readyState < 2 || v.seeking || Math.abs(v.currentTime*1000-ms)>2 ||
             v.videoWidth !== box.width || v.videoHeight !== box.height) return null
+        let stamp
         await RallyMotion.atFrame(v,ms,signal,image=>{
+          stamp=image.timestamp
           scene.drawImage(image,0,0,48,27)
           ctx.drawImage(image,x,y,w,h,0,0,scratch.width,scratch.height)
         })
@@ -175,14 +177,15 @@
         prior=pixels
         const score=RallyDigits.read(ctx.getImageData(0,0,scratch.width,scratch.height))
         if (!score) return null
-        // Keep only the first crop of each displayed score during a sweep.
+        // Keep only the evidence shown to the user.
         let crop
-        if (!sweep || (proofs<3 && (!frames.length || pair(frames.at(-1).score)!==pair(score)))) {
+        if (sweep ? proofs<3 && (!frames.length || pair(frames.at(-1).score)!==pair(score))
+                  : !frames.length || ms===times.at(-1)) {
           crop=canvas(scratch.width,scratch.height)
           crop.getContext('2d').drawImage(scratch,0,0)
           proofs++
         }
-        frames.push({ms,crop,score,motion})
+        frames.push({ms,stamp,crop,score,motion})
       }
       return frames
     } finally {
@@ -233,6 +236,7 @@
     const context = current
     const {item,index,rows} = context
     const {start,end} = rows[index]
+    if (context.repeat || rows[index].walk) return message('请先核对是否为比赛回合')
     const previous = rows.slice(0,index)
     if (previous.some(r=>r.choice==='pending')) return message('还有上一球待确认')
     const expected = previous.at(-1)?.score ?? [0,0]
@@ -241,43 +245,37 @@
         (Math.max(x,y)>=21 && Math.abs(x-y)>=2))) return message('已到局末')
     // Stay inside this record for the opening samples. Allow for a delayed
     // overlay update but never sample at or beyond the next recorded rally.
-    const stop = Math.min(context.limit,rows[index+1]?.start ?? item.end)
-    const tail = Math.min(end+1750,stop-80)
+    const stop = Math.min(context.limit,item.end,rows[index+1]?.start ?? item.end)
+    const order=region.left?[a,b]:[b,a]
+    const times=RallyDigits.pointTimes(start,end,stop)
     const request = new AbortController()
     job = request
     hint.textContent = '正在核对前后画面…'
     try {
-      // Search only inside this candidate. The existing seven-sample rule
-      // is still required for any single-point suggestion.
-      let insideChange
-      if (end-start>=6000 && end-start<=120000 && end<=stop && !context.repeat) {
+      // A split must be supported entirely inside the candidate. Only a
+      // single change can be corroborated by the later readings.
+      let inside=[]
+      if (end-start>=6000 && end-start<=120000 && end<=stop) {
         const span=end-start-160, steps=Math.ceil(span/500)
-        const times=Array.from({length:steps+1},(_,i)=>start+80+Math.floor(i*span/steps))
-        const inside=await sample(item,region,times,request.signal,true)
+        const sweep=Array.from({length:steps+1},(_,i)=>start+80+Math.floor(i*span/steps))
+        inside=await sample(item,region,sweep,request.signal,true)
         if (job!==request) return
         if (!inside) return message('牌面不清或画面变化较大')
-        const order=region.left?[a,b]:[b,a]
         if (pair(inside[0].score)!==pair(order)) return message('牌面与已记比分不符')
         const result=RallyDigits.sequence(inside,order)
-        if (!result) return message('牌面读数不稳定')
-        if (result.runs.length>=3) return showBreak(inside,result,context,request)
-        if (result.runs.length===2) insideChange=pair(inside.at(-1).score)
+        if (result?.runs.length>=3) return showBreak(inside,result,context,request)
+        if (!result && !times.length) return message('牌面读数不稳定')
       }
-      if (end-start < 1200 || tail-end < 1000) return message('前后画面不足')
-      const times = [start+80,start+330,start+580, Math.floor((start+end)/2),tail-700,tail-350,tail]
+      if (!times.length) return message('前后画面不足')
       const frames = await sample(item,region,times,request.signal)
       if (job !== request) return
       if (!frames) return message('牌面不清或画面变化较大')
       const before = frames[0], after = frames.at(-1)
-      if ((insideChange && insideChange!==pair(after.score)) ||
-          frames.some((f,i)=>pair(f.score)!==pair(i<4?before.score:after.score))) {
-        return message('牌面读数不稳定')
-      }
-      const our = region.left ? 0 : 1
-      if (before.score[our]!==a || before.score[1-our]!==b) return message('牌面与已记比分不符')
-      const delta = after.score.map((n,i)=>n-before.score[i])
-      if (delta[0]+delta[1]!==1 || Math.min(...delta)!==0) return message('未见明确的单方加一分')
-      const side = delta[our]===1 ? '我方' : '对方'
+      if (pair(before.score)!==pair(order)) return message('牌面与已记比分不符')
+      const readings=inside.concat(frames).sort((x,y)=>x.ms-y.ms)
+      const change=RallyDigits.pointSide(readings,order)
+      if (change<0) return message('牌面读数不稳定或未见明确的单方加一分')
+      const side = change===(region.left?0:1) ? '我方' : '对方'
       const strip = document.createElement('div')
       strip.className = 'boardProof'
       strip.append(evidence(before,'Before',context,request),evidence(after,'After',context,request))
