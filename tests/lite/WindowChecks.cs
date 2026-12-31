@@ -552,20 +552,25 @@ internal sealed partial class LiteWindow
         Console.WriteLine("PASS save manual end, rescan, clear and resume after a long break");
         await SelectFile("break.mp4");
         await WaitFor("later game source", breakReady);
-        await Js("v().pause();v().currentTime=110");
-        await WaitFor("later game position", "!v().seeking && v().readyState>=2 && v().currentTime===110");
+        await Js("v().pause();v().currentTime=110.25");
+        await WaitFor("later game position", "!v().seeking && v().readyState>=2 && v().currentTime===110.25");
         await ExpandScan();
         await WaitFor("start available", "el('startGame')?.offsetWidth>0 && !el('startGame').disabled");
         await Js("el('startGame').click()");
-        const string laterStart = "el('insight').textContent.includes('本局起点 01:50') && el('clearStart')";
+        const string laterStart = "el('insight').textContent.includes('本局起点 01:50.25') && el('clearStart')";
         await WaitFor("start set", laterStart + " && rallyDirty() && !el('fullScan').disabled");
         await Js("el('fullScan').click()");
+        // TEST-291. The candidate label stays fixed while the player advances.
         await WaitFor("first after start", @"!el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 3')
+          && el('reviewAgain').textContent.includes('01:53.1 – ')
           && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=113 && v().currentTime<116");
         await Js("el('A').click()");
-        await WaitFor("next after start", firstPoint + " && el('reviewTitle').textContent.includes('2 / 3')");
+        const string nextBoundary = "el('reviewAgain').textContent.includes('02:17.1 – ')";
+        await WaitFor("next after start", firstPoint + " && el('reviewTitle').textContent.includes('2 / 3') && " + nextBoundary);
         await Js("el('exitReview').click();el('save').click()");
         await WaitForPrompt(() => File.Exists("saved18.json"));
+        string laterBook = File.ReadAllText("saved18.json");
+        if (!laterBook.Contains("\"start\":110250") || !laterBook.Contains("\"start\":113100")) throw new InvalidDataException();
         await WaitFor("save later game", "!el('confirmSave').hidden");
         await Js("el('confirmSave').click();el('reset').click()");
         await WaitFor("later game cleared", "!v() && !rallyDirty()");
@@ -574,11 +579,11 @@ internal sealed partial class LiteWindow
         await SelectFile("break.mp4");
         await WaitFor("restore later start", breakReady + " && " + laterStart + " && " + scoredOnce);
         await Js("el('fullScan').click()");
-        await WaitFor("two left after start", firstPoint + @" && !el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
+        await WaitFor("two left after start", firstPoint + " && " + nextBoundary + @" && !el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
           && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=137 && v().currentTime<141 && !rallyDirty()");
         await Js("el('exitReview').click();el('reset').click()");
         await WaitFor("later game closed", "!v() && !rallyDirty()");
-        Console.WriteLine("PASS set start, save point, reopen and rescan only later rallies");
+        Console.WriteLine("PASS 110.25 s start, 113.1 s point, reopen and rescan at 137.1 s");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

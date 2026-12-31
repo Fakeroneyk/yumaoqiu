@@ -10,8 +10,11 @@ const {measure} = require('./metrics.cjs')
 const root = path.resolve(__dirname,'../..')
 const sha = buffer=>createHash('sha256').update(buffer).digest('hex')
 const hash = f=>sha(fs.readFileSync(f))
-const pack = path.join(root,'out/lite/ccb64642650e/羽迹简版.html')
-const expected = 'ccb64642650eff0f37611122dab0ffbf8eb354a87dedf50fd2316f4fde88917e'
+// Keep the original EXP-027 control available after changing the sampler.
+const fixed = process.argv.at(-1)==='--fixed'
+const expected = fixed ? '46fb7743feb1801e71870ea47e265f66ed8e1a716708427781b4e7bfb4cffa13'
+  : 'ccb64642650eff0f37611122dab0ffbf8eb354a87dedf50fd2316f4fde88917e'
+const pack = path.join(root,'out/lite',expected.slice(0,12),'羽迹简版.html')
 const load = file=>JSON.parse(fs.readFileSync(file,'utf8'))
 
 function local(parent, name, file=false) {
@@ -104,13 +107,16 @@ async function run(page, clip) {
       assert(rows.every((r,i)=>r.start<centers[i] && r.end>centers[i] && !r.walk && !r.repeat))
     }
     assert(equal && ui.total===centers.length)
+    if (fixed) assert.deepEqual(shifted.rows,first.rows)
   }
   return report
 }
 
 async function main() {
-  assert(process.argv.length<=3 && process.argv[2]!=='')
-  const batch=process.argv[2]
+  const args=process.argv.slice(2)
+  if (fixed) args.pop()
+  assert(args.length<=1 && args[0]!=='')
+  const batch=args[0]
   if (!batch) {
     const ok={total:0,complete:true,clean:true}
     checkReview(ok,0)

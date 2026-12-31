@@ -52,6 +52,24 @@ async function run() {
         return {full,cropped}
       })
       console.log(kind,JSON.stringify(samples[kind]))
+      // The first comparison starts partway through an active half-second.
+      if (['exact','offset','near','reverse'].includes(kind)) {
+        const starts = [2001,2250,2499]
+        const shifted = await p.locator('video').evaluate(async (v,starts)=>{
+          const endMs = Math.floor(v.duration*1000)
+          const results = []
+          for (const startMs of starts) {
+            results.push(await RallyMotion.scanAll(v.currentSrc,{startMs,endMs}))
+          }
+          return results
+        },starts)
+        for (const [i,rows] of shifted.entries()) {
+          const label = kind+' start '+starts[i]
+          assert.equal(rows.length,2,label)
+          assert(rows[0].start >= starts[i],label)
+          assert.deepEqual(rows[1].repeatOf,['exact','offset'].includes(kind)?rows[0]:undefined,label)
+        }
+      }
     }
     for (const mode of ['full','cropped']) {
       const rows = kind=>samples[kind][mode]

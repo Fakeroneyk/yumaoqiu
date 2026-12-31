@@ -74,6 +74,12 @@ async function run() {
           invalid.push((await scan('short',18000,undefined,start)).error)
         }
         return {
+          origin1:await scan('short',18000,undefined,1),
+          origin250:await scan('short',18000,undefined,250),
+          origin499:await scan('short',18000,undefined,499),
+          lastMs:await scan('short',18000,undefined,17999),
+          inside:await scan('short',18000,undefined,2250),
+          seam250:await scan('multi',248000,undefined,250),
           selected:await scan('multi',248000,undefined,110250),
           invalid, badUrl:await scan('invalid',1), broken:await scan('broken',18000),
           before:await scan('short',18000,0), during:await scan('multi',248000,0.51),
@@ -111,7 +117,20 @@ async function run() {
     check('many',78000,Array.from({length:13},(_,i) => 3000 + i * 6000))
     check('multi',248000,[3000,120000,139000,243000])
     check('selected',248000,[120000,139000,243000])
-    assert(result.selected.rows.every(row=>row.start>=110250))
+    // Moving the selected start within a still opening must not move all
+    // later observations. Cropping into a rally still respects the first frame.
+    for (const name of ['origin1','origin250','origin499']) {
+      check(name,18000,[3000,9000,15000])
+      assert.deepEqual(result[name].rows,result.short.rows)
+    }
+    check('lastMs',18000,[])
+    check('inside',18000,[3000,9000,15000])
+    assert.equal(result.inside.rows[0].start,2250)
+    assert.deepEqual(result.inside.rows.slice(1),result.short.rows.slice(1))
+    check('seam250',248000,[3000,120000,139000,243000])
+    assert.deepEqual(result.seam250.rows,result.multi.rows)
+    assert.deepEqual(result.selected.rows,result.multi.rows.slice(1))
+    console.log('PASS fixed sampling times, cropped opening, near end and shifted seam')
     check('trim',240001,[3000,120000,139000])
     assert.deepEqual(result.trim.rows,result.multi.rows.slice(0,3))
     check('continuous',620000,[600000])

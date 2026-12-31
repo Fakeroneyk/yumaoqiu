@@ -122,6 +122,9 @@
     let first, hits=0
     for (const s of trace) {
       if (s.previous<row.start || s.time>row.end || !s.grid) continue
+      // A partial first interval still locates the rally, but its movement
+      // cannot be compared with a full half-second of the replay.
+      if (s.time-s.previous!==500) continue
       first ??= s.previous
       const grid=s.grid
       steps[(s.previous-first)/500]=grid
@@ -300,7 +303,7 @@
     return changes.length === 3 && changes.every(s => s.link)
   }
 
-  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow, area = null} = {}, all = false) {
+  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow, area = null, fixedGrid = false} = {}, all = false) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
     if (!Number.isSafeInteger(startMs) || startMs < 0 ||
         (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
@@ -346,7 +349,11 @@
       }
       if (startMs >= limit) throw new Error('已到片尾，请向前拖动后再查找。')
       const duration = limit - startMs
-      const count = Math.min(240, Math.ceil(duration / 500))
+      // Start exactly at the chosen frame. For the main pass only, all
+      // subsequent seeks use the source timeline. Never seek back to base.
+      // The replay comparison intentionally samples off that grid.
+      const base = all && fixedGrid ? startMs - startMs % 500 : startMs
+      const count = Math.min(240, Math.ceil((limit - base) / 500))
       const samples = []
       // The reference frame must be inside the same window as the samples.
       if (startMs) await wait('seeked', () => { video.currentTime = startMs / 1000 })
@@ -365,7 +372,7 @@
       for (let i = 1; i < count; i++) {
         if (performance.now() >= deadline) throw new Error('查找超时，可继续手动标记。')
         // Keep an exact cadence even when the final window is fractional.
-        const time = startMs + (all ? i*500 : sampleTime(i, count, duration))
+        const time = base + (all ? i*500 : sampleTime(i, count, duration))
         await wait('seeked', () => { video.currentTime = time / 1000 })
         const next = read(time)
         const sample = {time,previous}
@@ -451,11 +458,13 @@
       trace = []
     }
     // Use every detected interval, including lower peaks omitted by quick search.
-    for (let startMs = begin; startMs < endMs; startMs += 120000) {
-      const stop = Math.min(startMs + 120000, endMs)
+    for (let startMs = begin; startMs < endMs;) {
+      // Keep the first window within the same 240-frame budget. The next
+      // one begins exactly at stop, so no partial step is skipped or repeated.
+      const stop = Math.min(startMs - startMs % 500 + 120000, endMs)
       extra=120
       const page = await scanWindow(url, {
-        signal, startMs, endMs:stop, previousWindow, area,
+        signal, startMs, endMs:stop, previousWindow, area, fixedGrid:true,
         onProgress:fraction => onProgress((startMs - begin + fraction * .9 * (stop - startMs)) / (endMs - begin))
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')
@@ -472,6 +481,7 @@
       if (!page.tail?.moving || stop===endMs) await finish()
       previousWindow = page.tail
       onProgress((stop-begin)/(endMs-begin))
+      startMs = stop
     }
     if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
     return found
