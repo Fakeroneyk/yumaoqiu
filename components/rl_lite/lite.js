@@ -96,6 +96,8 @@
       : review ? '跳过的球留待下次核对'
       : mark === null ? '默认回看最近 8 秒' : '从 ' + stamp(mark) + ' 开始'
     $('rows').inert = $('clips').inert = locked
+    $('gapList').inert = locked || !!scanning || mark !== null
+    $('gapList').hidden = !media || !!review || !$('gapRows').childElementCount
     $('walkList').inert = locked || !!scanning
     $('walkList').hidden = !!review || !$('walkRows').childElementCount
   }
@@ -110,8 +112,7 @@
   }
   function missing(v) {
     if (!candidates.length) return []
-    const end = gameEnd(v)
-    return RallyMotion.reviewQueue(fromStart(candidates,v.begin),v.rows).filter(row=>!row.id && inGame(row,end))
+    return RallyMotion.reportGaps(candidates,v.rows,v.begin,gameEnd(v))
   }
 
   function analyze(v) {
@@ -147,8 +148,12 @@
     } else if (longest) {
       message = '回看 ' + stamp(longest.start) + ' 的得分片段，找出创造主动的那一拍，下次练习试着复现。'
     } else if (v.pending) message = '还没有确认得分。请在逐球回看中选择得分方。'
-    if (gaps.length) message += ' 另有 ' + gaps.length + ' 段未核，首段从 ' +
-      boundary(gaps[0].start) + ' 开始。重新找球可补核，连分不跨未核片段。'
+    if (gaps.length) {
+      message += ' 另有 ' + gaps.length + ' 段未核，首段从 ' + boundary(gaps[0].start) + ' 开始。'
+      message += gaps.some(g=>g.rest)
+        ? '长段空档可能仍属同一球。请先回看，连分不跨未核片段。'
+        : '重新找球可补核，连分不跨未核片段。'
+    }
     if (v.pending) message += ' 待确认的 ' + v.pending + ' 球暂不计分，连分分开计算。'
     if (v.begin) message += ' 本局起点 ' + boundary(v.begin) + '，时间沿用原录像。'
     if (v.finish != null) message += ' 手动局末 ' + boundary(v.finish) + '，后段不计入本局。'
@@ -265,6 +270,7 @@
     }
     $('highlight').hidden = !report.focus || !media
     $('highlight').onclick = () => replay(report.focus)
+    showGaps(report.gaps)
     showWalks(v)
   }
 
@@ -807,6 +813,48 @@
     if ($('walkList').open && !$('walkList').hidden) $('walkList').scrollIntoView({block:'nearest'})
   }
 
+  // Use the existing scan ranges, including after a save and reopen. The
+  // report can play an interval but cannot submit it to the scoring queue.
+  function showGaps(gaps) {
+    const list=$('gapList'), rows=$('gapRows')
+    rows.replaceChildren()
+    list.hidden=!media || !!review || !gaps.length
+    if (list.hidden) {
+      list.open=false
+      return
+    }
+    list.querySelector('summary').textContent='回看未核片段 · ' + gaps.length + ' 段'
+    const pageSize=12
+    const available=button=>rows.contains(button) && list.open && !list.hidden &&
+      !list.inert && media && mark===null && !scanning && !review && !selecting && !timing && !busy
+    function page(first) {
+      rows.replaceChildren()
+      for (const gap of gaps.slice(first,first+pageSize)) {
+        const play=element('button',(gap.rest?'▶ 空档 ':'▶ ') + boundary(gap.start) + ' – ' + boundary(gap.end))
+        play.onclick=()=>{
+          if (!available(play)) return
+          replay(gap)
+          $('screen').scrollIntoView({block:'nearest'})
+        }
+        rows.append(play)
+      }
+      if (gaps.length>pageSize) {
+        for (const [label,offset] of [['上一页',-pageSize],['下一页',pageSize]]) {
+          const next=element('button',label)
+          const target=first+offset
+          next.disabled=target<0 || target>=gaps.length
+          next.onclick=()=>{
+            if (next.disabled || !available(next)) return
+            page(target)
+            rows.firstElementChild.focus()
+          }
+          rows.append(next)
+        }
+      }
+    }
+    page(0)
+  }
+
   function showWalks(v) {
     const list = $('walkList'), rows = $('walkRows')
     const gaps = unreviewedWalks(v.rows,v)
@@ -858,6 +906,7 @@
     stopScan()
     // Leave earlier gaps available if a rescan is interrupted. Rebuild
     // controls so an old click cannot act on the next scan.
+    showGaps(missing(project()))
     showWalks(project())
     const job = new AbortController()
     const item = media
@@ -894,12 +943,16 @@
       requested = null
       render()
       if (!queue.length) {
+        const leftovers = missing(project()).filter(r=>r.rest).length
+        const notes = []
+        if (leftovers) notes.push('长段空档 ' + leftovers + ' 段')
+        if (walks.length) notes.push('疑似走动 ' + walks.length + ' 段')
         setResult((area ? '仅找框内 · ' : '') +
-          (end === null ? '已查到片尾，' : '已查到局末 ' + boundary(end) + '，') + (walks.length
-          ? '仅找到疑似走动 ' + walks.length + ' 段。请在本局报告中查看。'
+          (end === null ? '已查到片尾，' : '已查到局末 ' + boundary(end) + '，') + (notes.length
+          ? '仅找到' + notes.join('、') + '。请在本局报告中查看。'
           : '没有新的待核片段。' + (end === null ? '可继续手动标记。' : '后段不计入本局。')))
         say($('fullResult').textContent)
-        if (walks.length) $('walkList').scrollIntoView({block:'nearest'})
+        if (notes.length) $(leftovers ? 'gapList' : 'walkList').scrollIntoView({block:'nearest'})
         return
       }
       setResult('')
@@ -1325,7 +1378,7 @@
     const report = analyze(v)
     const lines = ['羽迹 · 本局报告', '我方 ' + v.points[0] + ' ∶ ' + v.points[1] + ' 对方', report.total,
       ...($('fullResult').hidden ? [] : [$('fullResult').textContent]),
-      ...report.gaps.map(g=>'未核片段　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
+      ...report.gaps.map(g=>(g.rest?'长段空档，未核对　':'未核片段　') + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...unreviewedWalks(v.rows).map(g=>'疑似走动，未核对　' + book.clock(g.start) + ' – ' + book.clock(g.end)),
       ...(v.pending ? ['比分暂记，尚有 ' + v.pending + ' 球待确认。'] : []),
       '本局手动记录，待确认不计分。快捷回看最多取前 8 秒，并非完整回合时长。',

@@ -578,6 +578,18 @@ internal sealed partial class LiteWindow
         await WaitFor("restore later point", scoredOnce);
         await SelectFile("break.mp4");
         await WaitFor("restore later start", breakReady + " && " + laterStart + " && " + scoredOnce);
+        // TEST-295. Use saved candidates before requesting another scan.
+        await WaitFor("saved gaps collapsed", @"el('gapList')?.offsetWidth>0 && !el('gapList').open
+          && !el('gapList').inert && !rallyDirty()");
+        await Js("el('gapList').querySelector('summary').click()");
+        await WaitFor("two saved gaps", @"el('gapList').open && el('gapRows').querySelectorAll('button').length===2
+          && el('gapRows').querySelector('button').textContent.includes('02:17.1')");
+        await Js("el('gapRows').querySelector('button').click()");
+        await WaitFor("play saved gap", scoredOnce + @" && !rallyDirty() && !v().paused && !v().seeking
+          && v().readyState>=2 && v().currentTime>=137.1 && v().currentTime<138.1");
+        await Js("v().pause()");
+        await WaitFor("saved point unchanged", scoredOnce + " && v().paused && !rallyDirty() && !el('fullScan').disabled");
+        Console.WriteLine("PASS play first saved gap before rescan with no new point or edit");
         await Js("el('fullScan').click()");
         await WaitFor("two left after start", firstPoint + " && " + nextBoundary + @" && !el('reviewBox').hidden && el('reviewTitle').textContent.includes('1 / 2')
           && !el('A').disabled && !v().seeking && v().readyState>=2 && v().currentTime>=137 && v().currentTime<141 && !rallyDirty()");

@@ -566,10 +566,39 @@
     return queue.sort((a,b) => a.start - b.start)
   }
 
+  // The scoring queue discards a whole overlapping suggestion. The report
+  // can still play the parts outside recorded intervals, without treating
+  // them as new rallies. Both inputs are ordered, non-overlapping ranges.
+  function reportGaps(found,rows,begin,end) {
+    const gaps=[]
+    let i=0
+    for (const part of found) {
+      const start=Math.max(begin,part.start)
+      const stop=Math.min(end??Infinity,part.end)
+      if (stop<=start) continue
+      while (i<rows.length && rows[i].end<=start) i++
+      if (i===rows.length || rows[i].start>=stop) {
+        // Keep the original rule for a suggestion crossing a game end.
+        if (part.end===stop) gaps.push({start,end:stop})
+        continue
+      }
+      if (part.end-part.start<=30000) continue
+      // Suppress tiny margins beside manual marks. Eight seconds is the
+      // duration of a quick replay, not an estimate of a rally's length.
+      let cursor=start
+      for (let j=i;j<rows.length && rows[j].start<stop;j++) {
+        if (rows[j].start-cursor>=8000) gaps.push({start:cursor,end:rows[j].start,rest:true})
+        cursor=rows[j].end
+      }
+      if (stop-cursor>=8000) gaps.push({start:cursor,end:stop,rest:true})
+    }
+    return gaps
+  }
+
   function canJoin(row,next) {
     return !!(row && next && !row.id && !next.id && !row.repeatOf && !next.repeatOf &&
       !row.walk && !next.walk && row.end<next.start && row.joinEnd===next.end)
   }
 
-  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court})
+  globalThis.RallyMotion = Object.freeze({scan, scanWindow, scanAll, reviewQueue, canJoin, court, reportGaps})
 })()

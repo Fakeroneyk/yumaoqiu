@@ -133,6 +133,11 @@
   <section class="panel report">
     <div class="line"><h2>本局报告</h2><button id="export" disabled>导出报告</button></div>
     <p id="fullResult" class="tip" hidden></p>
+    <details id="gapList" hidden>
+      <summary>回看未核片段</summary>
+      <p>点时间只回看。空档可能是已记回合的一部分。需要补记时，先标记起点，再选得分方。</p>
+      <div id="gapRows"></div>
+    </details>
     <details id="walkList" hidden>
       <summary></summary>
       <p>这些片段可能是走动，暂未计分。点时间回看，确实有球可补为待确认。重开进度后可重新查找。</p>
