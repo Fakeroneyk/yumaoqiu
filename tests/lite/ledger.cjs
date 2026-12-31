@@ -294,3 +294,59 @@ test('TEST-301 进度边界与历史操作均须通过检查', async () => {
   capped.ops.push({seq:1023,parent:1022,action:undo})
   assert.throws(()=>run(capped,limit(50)),/修订/)
 })
+
+test('TEST-305 续局的起点下限不依赖可撤销的修订', async () => {
+  const begin = start=>({type:'begin',start})
+  const base = {previousEnd:124600}
+  const draft = create(config(base))
+  const v = project(draft)
+  assert.equal(v.begin,124600)
+  assert.equal(v.canUndo,false)
+  assert.deepEqual(v.points,[0,0])
+  for (const cmd of [undo,begin(0),begin(124599),{type:'limit',end:124600},add('let')]) {
+    assert.throws(()=>run(draft,cmd))
+  }
+  for (const side of ['A','B','pending','replay','let']) {
+    assert.throws(()=>run(draft,insert(side,124599,124601)))
+    const scored=run(draft,insert(side,124600,124601))
+    assert.throws(()=>run(scored,edit(1,side,{start:124599,end:124601})))
+    assert.equal(project(run(scored,undo)).begin,124600)
+  }
+  const later=run(draft,begin(200000),begin(124600),undo)
+  assert.equal(project(later).begin,200000)
+  assert.equal(project(run(later,redo)).begin,124600)
+  const restored=await unpack(await pack({...later,scanRanges:[[124600,124620]]}))
+  assert.equal(project(run(restored,undo)).begin,124600)
+  assert.throws(()=>run(restored,begin(1)))
+})
+
+test('TEST-305 越过上一局的候选、隐藏分支和无效下限均拒绝', async () => {
+  for (const previousEnd of [-1,0,1.2,NaN,Infinity,359999999,360000000,'1',null,false,undefined]) {
+    assert.throws(()=>create(config({previousEnd})))
+  }
+  for (const previousEnd of [1,359999998]) {
+    const draft = create(config({previousEnd}))
+    const valid = run(draft,insert('A',previousEnd,previousEnd+1))
+    assert.equal(project(await unpack(await pack(valid))).begin,previousEnd)
+    await assert.rejects(pack({...draft,scanRanges:[[previousEnd-1,previousEnd+1]]}))
+  }
+  const old=record({},insert('A',0,1000),undo)
+  const damaged=structuredClone(old)
+  damaged.base.previousEnd=1
+  await assert.rejects(unpack(encode(damaged)))
+  assert.equal(await pack(await unpack(encode(old))),encode(old))
+})
+
+test('TEST-305 不能通过配置修订移动、删除或添加上局边界', async () => {
+  const revise = fields=>({type:'config',config:config({mode:'doubles',...fields})})
+  const draft = create(config({previousEnd:124600}))
+  for (const patch of [{},{previousEnd:1},{previousEnd:124601}]) {
+    assert.throws(()=>run(draft,revise(patch)),/上一局/)
+  }
+  assert.throws(()=>record({},revise({previousEnd:1})),/上一局/)
+  const changed=run(draft,revise({previousEnd:124600}),undo)
+  assert.equal(project(run(changed,redo)).config.mode,'doubles')
+  const hidden=structuredClone(changed)
+  delete hidden.ops[0].action.config.previousEnd
+  await assert.rejects(unpack(encode(hidden)),/上一局/)
+})

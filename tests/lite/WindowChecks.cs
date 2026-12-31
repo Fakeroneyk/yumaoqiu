@@ -743,9 +743,64 @@ internal sealed partial class LiteWindow
         await WaitFor("restore end after skips", breakReady + " && " + skippedEnd);
         await Js("el('gapList').querySelector('summary').click()");
         await WaitFor("restore both skips without rescan", keptGaps + " && !rallyDirty()");
+        // TEST-305. Continue on the current player without opening another source.
+        await WaitFor("next game available", "el('nextGame')?.offsetWidth>0 && !el('nextGame').disabled && !v().seeking");
+        await Js("window.previousPlayer=v();window.previousUrl=v().currentSrc;el('nextGame').click()");
+        const string sameSource = "v()===window.previousPlayer && window.previousUrl && v().currentSrc===window.previousUrl";
+        const string afterPrevious = "el('clearStart').hidden && el('fullScan').textContent.includes('02:20.6')";
+        await WaitFor("fresh game on same player", sameSource + " && " + afterPrevious + @" && !el('fullScan').disabled
+          && v().paused && !v().seeking && v().readyState>=2 && Math.abs(v().currentTime-140.6)<0.002
+          && el('home').textContent==='0' && el('away').textContent==='0' && el('count').textContent==='已记 0 球'
+          && !el('rows').querySelector('.game') && el('gapList').hidden && el('undo').disabled");
+        await Js("el('fullScan').click()");
+        await WaitFor("last rally only", sameSource + " && " + singleClip + @" && !el('B').disabled
+          && el('reviewAgain').textContent.includes('04:01.1 – 04:04.6') && v().currentTime>=241 && v().currentTime<245");
+        await Js("el('B').click()");
+        const string secondGame = choices + @"==='B' && el('reviewBox').hidden && el('count').textContent==='已记 1 球'
+          && el('home').textContent==='0' && el('away').textContent==='1' && el('gapList').hidden";
+        await WaitFor("second game scored", secondGame + " && rallyDirty() && !el('save').disabled");
+        await Js("delete window.previousPlayer;delete window.previousUrl;el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved23.json"));
+        await WaitFor("saved second game", "!el('confirmSave').hidden");
+        string secondBook = File.ReadAllText("saved23.json");
+        if (!secondBook.Contains("\"previousEnd\":140600") ||
+            !secondBook.Contains("\"scanRanges\":[[241100,244600]]")) throw new InvalidDataException();
+        await Js("el('confirmSave').click();el('reset').click()");
+        await WaitFor("second game closed", "!v() && !rallyDirty()");
+        await SelectFile("saved23.json", "bookFile");
+        await WaitFor("restore second point", secondGame);
+        await SelectFile("break.mp4");
+        await WaitFor("restore second game", breakReady + " && " + afterPrevious + " && " + secondGame + " && !rallyDirty()");
+        await SelectFile("saved22.json", "bookFile");
+        await WaitFor("return to previous game", breakReady + " && " + skippedEnd + " && !rallyDirty()");
+        await Js("el('gapList').querySelector('summary').click()");
+        await WaitFor("previous gaps intact", keptGaps + " && !rallyDirty()");
+        Console.WriteLine("PASS next game reuses player and URL, reopen 0:1 and restore previous 1:0");
         await Js("el('reset').click()");
         await WaitFor("skipped game closed", "!v() && !rallyDirty()");
         Console.WriteLine("PASS end after two skips, reopen both gaps at 1:0 without rescan");
+        await Js("window.events=[]");
+        await SelectFile("offset.mp4");
+        await WaitFor("aligned for continuation", "events.includes('align') && events.includes('ready') && !el('A').disabled");
+        await ExpandScan();
+        await Js("v().currentTime=1.5");
+        await WaitFor("select aligned end", "v().currentTime===1.5 && !v().seeking && v().readyState>=2");
+        await Js("el('limitGame').click();window.previousPlayer=v();window.previousUrl=v().currentSrc;window.events=[]");
+        await WaitFor("continue after download", "el('nextGame').offsetWidth>0 && !el('nextGame').disabled");
+        await Js("el('nextGame').click()");
+        await WaitForPrompt(() => File.Exists("saved24.json"));
+        await WaitFor("confirm and continue", "!el('confirmSave').hidden && el('confirmSave').textContent.includes('下一局') && rallyDirty()");
+        await Js("el('confirmSave').click()");
+        await WaitFor("reuse aligned preview", sameSource + @" && !v().seeking && el('undo').disabled && rallyDirty()
+          && el('fullScan').textContent.includes('00:01.5') && !events.length");
+        await Js("el('save').click()");
+        await WaitForPrompt(() => File.Exists("saved25.json"));
+        string continued = File.ReadAllText("saved25.json");
+        if (!continued.Contains("对齐-") || !continued.Contains("\"previousEnd\":1500")) throw new InvalidDataException();
+        await WaitFor("aligned saved", sameSource + " && !el('confirmSave').hidden && !events.length");
+        await Js("delete window.previousPlayer;delete window.previousUrl;el('confirmSave').click();el('reset').click()");
+        await WaitFor("aligned continuation closed", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS continued aligned preview, no new conversion, original binding preserved");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

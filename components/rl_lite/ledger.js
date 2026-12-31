@@ -68,7 +68,13 @@
   }
 
   function settings(input) {
-    const config = record(input, ['title', 'game', 'mode', 'target', 'initial'])
+    const fields = ['title', 'game', 'mode', 'target', 'initial']
+    if (input && Object.hasOwn(input,'previousEnd')) fields.push('previousEnd')
+    const config = record(input, fields)
+    if (Object.hasOwn(config,'previousEnd')) {
+      check(natural(config.previousEnd, MAX_TIME-1) && config.previousEnd > 0,
+        '上一局的结束时间无效。')
+    }
     const {title, game, mode, target, initial} = config
     check(line(title, 48) && title.length > 0, '请填写不超过 48 字的单行场次简称。')
     check([null, 1, 2, 3].includes(game), '请检查局次。')
@@ -156,6 +162,7 @@
     const {config, rows, begin = 0, finish = null, limit = null} = state
     if (command.type === 'begin') {
       const start = command.start
+      check(start >= (config.previousEnd ?? 0), '本局起点不能早于上一局结束时间。')
       check(start !== begin, '本局起点没有变化。')
       if (start) {
         check(seq < MAX_OPS, '剩余修订次数不足以撤销起点，本次未修改。')
@@ -193,6 +200,7 @@
       return {...state, finish:command.end}
     }
     if (command.type === 'config') {
+      check(config.previousEnd === command.config.previousEnd, '不能更改上一局结束时间。')
       check(JSON.stringify(config) !== JSON.stringify(command.config), '设置没有变化。')
       return {...state, config:command.config}
     }
@@ -279,7 +287,11 @@
     book.base = settings(book.base)
     const journal = list(book.ops, MAX_OPS)
     book.ops = []
-    const history = {book, current: {config: book.base, rows: []}, undo: [], redo: []}
+    // A preceding game is outside this journal. Even undoing all edits
+    // must leave its time span out of scans, new rows and saved evidence.
+    const begin = book.base.previousEnd ?? 0
+    if (book.scanRanges) check(book.scanRanges[0][0] >= begin)
+    const history = {book, current: {config: book.base, rows: [], begin}, undo: [], redo: []}
     for (const item of journal) {
       const raw = record(item, ['seq', 'parent', 'action'])
       check(raw.seq === book.ops.length + 1 && Object.is(raw.parent, book.ops.length),

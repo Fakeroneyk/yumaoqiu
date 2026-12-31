@@ -436,7 +436,8 @@
     return changes.length === 3 && changes.every(s => s.link)
   }
 
-  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow, area = null, fixedGrid = false} = {}, all = false) {
+  async function scanWindow(url, {signal, onProgress = () => {}, startMs = 0, endMs, previousWindow,
+      area = null, fixedGrid = false, croppedOpening = false} = {}, all = false) {
     if (typeof url !== 'string' || !url.startsWith('blob:')) throw new Error('请先选择本地录像。')
     if (!Number.isSafeInteger(startMs) || startMs < 0 ||
         (endMs !== undefined && (!Number.isSafeInteger(endMs) || endMs <= startMs))) {
@@ -520,16 +521,38 @@
       }
       onProgress(1)
       if (signal?.aborted) throw new DOMException('已停止查找', 'AbortError')
-      const rows = segments(samples, startMs, limit, all)
+      const edge = previousWindow?.url === url && previousWindow.limit === startMs && previousWindow.area === area
+        ? previousWindow : null
+      // An opening just before a seam may not contain even three changes.
+      // Classify its samples together with the next window, including the
+      // transition at the seam, without decoding any pre-game frames.
+      if (all && croppedOpening && samples.length < 3) {
+        const opening = {startMs,previous,samples}
+        return {rows:[], tail:{url,limit,frame:prior,area,opening}, limit, trace:[]}
+      }
+      let from = startMs, before = []
+      if (all && edge?.opening) {
+        const seam = {time:startMs,previous:edge.opening.previous}
+        seam.amount = change(edge.frame,first,seam)
+        // A bright moving player can hide a background cut in the
+        // normalized motion score. Check both sides, as for a full window.
+        const opening = edge.opening
+        if (seam.stable && opening.samples.every(s=>s.stable) && samples.slice(0,3).every(s=>s.stable)) {
+          from = opening.startMs
+          samples.unshift(...opening.samples,seam)
+        } else {
+          before = segments(opening.samples,opening.startMs,startMs,true)
+        }
+      }
+      const rows = before.concat(segments(samples, from, limit, all))
+      if (before.length) samples.unshift(...edge.opening.samples)
       const last = rows.at(-1)
       // Keep only the unjoined local candidate and a single edge feature. No
       // reference to older windows, the player, the source file, or its canvas.
       const tail = last && last.end >= limit - 1500 ? {
         url, limit, row:last, frame:prior, area,
-        moving:last.end === limit && last.start > startMs && active(samples.slice(-3))
+        moving:last.end === limit && (last.start > startMs || croppedOpening) && active(samples.slice(-3))
       } : null
-      const edge = previousWindow?.url === url && previousWindow.limit === startMs && previousWindow.area === area
-        ? previousWindow : null
       const joined = !!(edge?.moving && rows[0]?.start === startMs &&
         active(samples.slice(0,3)) && canLink(edge.frame, first))
       if (all && joined) {
@@ -598,12 +621,13 @@
     }
     // Use every detected interval, including lower peaks omitted by quick search.
     for (let startMs = begin; startMs < endMs;) {
-      // Keep the first window within the same 240-frame budget. The next
-      // one begins exactly at stop, so no partial step is skipped or repeated.
-      const stop = Math.min(startMs - startMs % 500 + 120000, endMs)
+      // Align window ends as well as sample instants to the source. Starting
+      // another game must not move a seam onto a later rally's replay margin.
+      const stop = Math.min(startMs - startMs % 120000 + 120000, endMs)
       extra=120
       const page = await scanWindow(url, {
         signal, startMs, endMs:stop, previousWindow, area, fixedGrid:true,
+        croppedOpening:startMs === begin && startMs % 120000 !== 0 && stop < endMs,
         onProgress:fraction => onProgress((startMs - begin + fraction * .9 * (stop - startMs)) / (endMs - begin))
       }, true)
       if (page.limit !== stop) throw new Error('录像未读到指定终点。')

@@ -7,6 +7,7 @@
   const config = {initial: [0, 0], target: 21, mode: 'unknown', game: null}
   let draft = null, media = null, mark = null, until = null, scanning = null
   let saved = null, requested = null, busy = false
+  let savedScan = null, saving = null
   let timing = null, searchingAll = false
   let review = null, pointGuard = null
   let area = null, selecting = null, more = false
@@ -23,6 +24,17 @@
   // Always take its time from the current ledger, never from a row index.
   function gameEnd(v) {
     return v.rows.find(r => r.id === v.terminal)?.end ?? v.finish ?? v.limit ?? null
+  }
+  function nextStart(v) {
+    const end = gameEnd(v)
+    // Old progress can include a pending row or a replay after match point.
+    // Never let that same time span become part of another game.
+    if (!media || end == null || end >= media.end || v.rows.at(-1)?.end > end) return null
+    return end
+  }
+  const needsSave = () => dirty() || candidates !== savedScan
+  function canSwitch() {
+    return !busy && !review && !selecting && !timing && !scanning && mark === null && pointGuard === null
   }
   function fitsVideo(v, duration, lastScan = 0) {
     return v.begin < duration &&
@@ -57,7 +69,8 @@
     $('moreScan').textContent = more ? '收起' : '更多'
     $('searchTools').hidden = !options || !more
     $('startGame').disabled = $('clearStart').disabled = locked || !!scanning || mark !== null || !media
-    $('clearStart').hidden = !v.begin
+    $('clearStart').hidden = !v.begin || v.begin === v.config.previousEnd
+    $('clearStart').textContent = v.config?.previousEnd ? '恢复到上一局末' : '取消本局起点'
     $('limitGame').hidden = v.finish != null
     $('limitGame').disabled = $('clearLimit').disabled = $('startGame').disabled
     $('clearLimit').hidden = v.limit == null
@@ -98,9 +111,19 @@
     $('save').disabled = $('export').disabled = locked || !draft
     $('undo').disabled = locked || !v.canUndo
     $('redo').disabled = locked || !v.canRedo
-    const checking = dirty() && draft === requested && !locked
-    $('confirmSave').hidden = !checking
-    $('state').hidden = checking
+    const start = nextStart(v)
+    const checking = requested && requested.copy === draft && requested.scan === candidates && needsSave()
+    const advance = checking && requested.advance === media && start !== null
+    $('nextTools').hidden = start === null || locked
+    $('nextGame').disabled = start === null || !canSwitch() || saving?.copy === draft
+    if (start !== null) {
+      $('nextGame').textContent = advance ? '重新下载进度' : needsSave() ? '保存本局并继续' : '接着核下一局'
+      $('nextSummary').textContent = '下一局从 ' + boundary(start) + ' 开始，比分归零。'
+    }
+    $('confirmSave').textContent = advance ? '已保存，开始下一局' : '已确认 JSON 下载成功'
+    $('confirmSave').hidden = !checking || locked
+    $('confirmSave').disabled = !!advance && !canSwitch()
+    $('state').hidden = !$('confirmSave').hidden
     $('reset').hidden = !draft
     $('state').textContent = busy ? '正在处理…' : dirty() ? '进度未保存' : draft ? '本机复盘' : '仅在本机处理'
     $('state').classList.toggle('dirty', dirty())
@@ -271,6 +294,11 @@
     })
     rows.scrollTop = top
     const report = analyze(v)
+    const unfinished = []
+    if (v.pending) unfinished.push(v.pending + ' 球待确认')
+    if (report.gaps.length) unfinished.push(report.gaps.length + ' 段未核')
+    $('nextNotice').textContent = unfinished.length ? '本局还有' + unfinished.join('、') + '，可用本局进度补记。' : ''
+    $('nextNotice').hidden = !unfinished.length
     $('metrics').replaceChildren(...report.metrics.map(([label, value]) => {
       const item = element('div', label)
       item.append(element('b', value))
@@ -792,7 +820,7 @@
   $('moreScan').onclick = () => { more = !more; progress() }
   function setBegin(clear) {
     if (!more || scanning || review || timing || mark !== null || !frameReady()) return
-    const start = clear ? 0 : now()
+    const start = clear ? (draft.base.previousEnd ?? 0) : now()
     if (clear && !project().begin) return
     if (!clear && (!start || start >= media.end)) {
       return say('请把进度条拖到第一球之前。默认从片头开始。', true)
@@ -1000,6 +1028,11 @@
       for (const part of found) {
         if (part.walk || part.start < (candidates.at(-1)?.end ?? 0)) continue
         candidates.push({start:part.start,end:offered.get(part.start) ?? part.end})
+      }
+      // Only a different set of saved times needs another download to continue.
+      if (savedScan?.length === candidates.length &&
+          candidates.every((r,i)=>r.start === savedScan[i].start && r.end === savedScan[i].end)) {
+        savedScan = candidates
       }
       requested = null
       render()
@@ -1334,7 +1367,10 @@
       throw new Error('原录像的首帧有偏移，不能混用两种时间轴。请回到保存进度时用的版本。')
     }
     const next = await prepare(file, title, !!source && (source.align || !source.end), source)
-    if (!draft) saved = draft = book.create({...config, title})
+    if (!draft) {
+      saved = draft = book.create({...config, title})
+      savedScan = candidates
+    }
     attach(next)
     resume()
     if (next.converted) say('兼容预览已就绪。下次继续复盘时，仍请选择原录像。')
@@ -1377,6 +1413,7 @@
     requested = null
     setResult('')
     candidates = scanRanges.map(([start,end])=>({start,end}))
+    savedScan = candidates
     saved = draft = Object.freeze(loaded)
     resume()
   }
@@ -1413,24 +1450,65 @@
     a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 60000)
   }
-  $('save').onclick = async () => {
+  async function saveProgress(advance = null) {
     const copy = draft, scan = candidates
+    const job = {copy,scan,advance}
+    saving = job
+    requested = null
+    progress()
     try {
       const scanRanges = scan.map(row=>[row.start,row.end])
       const data = await book.pack(scanRanges.length ? {...copy,scanRanges} : copy)
+      if (saving !== job || copy !== draft || scan !== candidates) return
       download(data, '羽迹进度-' + copy.id.slice(0, 6) + '-' + copy.ops.length + '.json', 'application/json')
-      if (copy === draft && scan === candidates) {
-        requested = copy
-        progress()
-        say('已请求下载进度。请检查下载目录，确认 JSON 已保存。若取消或失败，可重新保存。')
-      }
+      requested = job
+      say('已请求下载进度。请检查下载目录，确认 JSON 已保存。若取消或失败，可重新保存。')
     } catch (e) { say(e.message, true) }
+    finally {
+      if (saving === job) {
+        saving = null
+        progress()
+        if (advance && requested === job) $('confirmSave').scrollIntoView({block:'center'})
+      }
+    }
   }
+  $('save').onclick = () => saveProgress()
+  function nextGame() {
+    const start = nextStart(project())
+    if (start === null || !canSwitch() || saving?.copy === draft) return
+    if (needsSave()) return saveProgress(media)
+    let next
+    try {
+      next = book.create({...config, title:draft.base.title, previousEnd:start})
+      media.player.pause()
+      media.player.currentTime = start / 1000
+    } catch {
+      say('未能开始下一局。本局仍在，请检查录像后重试。', true)
+      return
+    }
+    const court = area
+    clearSearch()
+    area = court
+    RallyScore.reset()
+    until = null
+    candidates = []
+    savedScan = saved = requested = null
+    draft = next
+    $('gapList').open = $('walkList').open = false
+    render()
+    say('上一局已单独保存。新一局从 ' + boundary(start) + ' 开始，可直接找球或在「更多」中调整起点。')
+    $('fullScan').focus()
+  }
+  $('nextGame').onclick = nextGame
   $('confirmSave').onclick = () => {
-    if (requested !== draft || busy) return
+    if (!requested || requested.copy !== draft || requested.scan !== candidates ||
+        busy || $('confirmSave').hidden || $('confirmSave').disabled) return
+    const advance = requested.advance && requested.advance === media
     saved = draft
+    savedScan = candidates
     requested = null
     progress()
+    if (advance) return nextGame()
     say('下次点「打开进度」选择 JSON，再选同一份录像。')
   }
   $('export').onclick = () => {
@@ -1470,7 +1548,7 @@
     if (!leave()) return
     detach()
     candidates = []
-    draft = saved = requested = null
+    draft = saved = requested = savedScan = null
     $('help').open = false
     render()
     say('请选择下一局录像，或打开一份已保存的进度。')

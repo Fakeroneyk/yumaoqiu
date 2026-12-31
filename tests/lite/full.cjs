@@ -34,7 +34,9 @@ async function checkQueue(page, joined) {
 async function run() {
   const clips = {broken:'AA=='}
   for (const kind of ['short','many','multi']) clips[kind] = sample(kind).toString('base64')
-  for (const kind of ['continuous','cut','pause']) clips[kind] = seam.sample(kind).toString('base64')
+  for (const kind of ['continuous','cut','pause','dark','dark-before','dark-cut','dark-after']) {
+    clips[kind] = seam.sample(kind).toString('base64')
+  }
   const browser = await chromium.launch({channel:'msedge',headless:true,
     args:['--disable-background-networking','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']})
   try {
@@ -81,6 +83,17 @@ async function run() {
           inside:await scan('short',18000,undefined,2250),
           seam250:await scan('multi',248000,undefined,250),
           selected:await scan('multi',248000,undefined,110250),
+          cropped:await scan('multi',248000,undefined,116250),
+          edge:await scan('multi',248000,undefined,119000),
+          tiny:await scan('multi',248000,undefined,119999),
+          resumed:await scan('multi',248000,undefined,140600),
+          croppedCut:await scan('cut',620000,undefined,598000),
+          croppedPause:await scan('pause',620000,undefined,598000),
+          dark:await scan('dark',620000,undefined,598500),
+          darkBefore:await scan('dark-before',620000,undefined,598500),
+          darkCut:await scan('dark-cut',620000,undefined,598500),
+          darkAfter:await scan('dark-after',620000,undefined,598500),
+          darkTiny:await scan('dark-cut',620000,undefined,599000),
           invalid, badUrl:await scan('invalid',1), broken:await scan('broken',18000),
           before:await scan('short',18000,0), during:await scan('multi',248000,0.51),
           final:await scan('short',18000,1), still:await scan('short',1000),
@@ -130,6 +143,21 @@ async function run() {
     check('seam250',248000,[3000,120000,139000,243000])
     assert.deepEqual(result.seam250.rows,result.multi.rows)
     assert.deepEqual(result.selected.rows,result.multi.rows.slice(1))
+    for (const [key,start] of [['cropped',116250],['edge',119000],['tiny',119999]]) {
+      check(key,248000,[120000,139000,243000])
+      assert.deepEqual(result[key].rows,[{start,end:126600},...result.multi.rows.slice(2)])
+    }
+    assert.deepEqual(result.resumed.rows,result.multi.rows.slice(3))
+    for (const name of ['croppedCut','croppedPause']) check(name,620000,[599000,603000])
+    check('dark',620000,[600000])
+    for (const name of ['darkBefore','darkCut','darkAfter']) {
+      check(name,620000,[599000,603000])
+      assert(result[name].rows[0].end<=600000 && result[name].rows[1].start>=600000)
+    }
+    check('darkTiny',620000,[603000])
+    assert(result.darkTiny.rows[0].start>=600000)
+    console.log('PASS short opening in low contrast, cut before, on or after seam, dark control')
+    console.log('PASS cropped seam, one-millisecond opening, cut, pause, stable later margin')
     console.log('PASS fixed sampling times, cropped opening, near end and shifted seam')
     check('trim',240001,[3000,120000,139000])
     assert.deepEqual(result.trim.rows,result.multi.rows.slice(0,3))
