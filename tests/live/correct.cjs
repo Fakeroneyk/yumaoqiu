@@ -213,6 +213,23 @@ async function run() {
       }
       console.log('PASS isolated correction preview, source frames',frames.length)
     }
+    async function inspectPair(title) {
+      const stale=(await log()).stale
+      await $('pairOpen').click()
+      await page.locator('#pairChoices button').click()
+      await $('pairView').waitFor()
+      assert((await $('pairATitle').textContent()).includes(title))
+      assert.match(await $('pairBTitle').textContent(),/举拍线索/)
+      const expected=title==='举拍线索'?['68°','—','—']:['—','133°','94 像素']
+      assert.deepEqual(await $('pairAInfo').locator('dd').allTextContents(),expected)
+      assert.deepEqual(await $('pairBInfo').locator('dd').allTextContents(),['68°','—','—'])
+      assert(await page.evaluate(()=>['A','B'].every((key,i)=>
+        Number(document.getElementById('pair'+key).dataset.pts)===
+        document.getElementById('events').children[1-i].current.samples.at(-1).pts)))
+      assert.equal((await log()).stale,stale+2)
+      await $('pairClose').click()
+      assert.equal(await notes.textContent(),note)
+    }
     await preview(false)
     await $('fixCancel').click()
     await $('fixPreview').waitFor({state:'hidden'})
@@ -224,6 +241,8 @@ async function run() {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
     await $('fixApply').click()
     const corrected=await still('跨步线索')
+    assert.equal((await log()).stale,2)
+    await inspectPair('跨步线索')
     assert.equal(await $('compareEnd').getAttribute('aria-pressed'),'true')
     assert.equal(await $('startSpread').textContent(),'40 像素')
     assert.equal(await $('endSpread').textContent(),'94 像素')
@@ -246,7 +265,8 @@ async function run() {
     assert.equal(await $('startElbow').textContent(),'90°')
     assert.equal(await $('endElbow').textContent(),'68°')
     assert.equal(await $('endSpread').textContent(),'—')
-    assert.equal((await log()).stale,2)
+    await inspectPair('举拍线索')
+    assert.equal((await log()).stale,6)
     assert.deepEqual(errors,[])
     console.log('PASS cancel, 390px, reselect, apply, new cue, replay, undo, adjacent action and handwritten note')
   } finally { await browser.close() }

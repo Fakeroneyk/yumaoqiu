@@ -51,6 +51,7 @@ async function replay(page) {
   await row.locator('button').first().click()
   await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'))
   await endpoints(page)
+  if(await page.locator('#events>div').count()>1) await paired(page)
   const ready=await page.evaluate(()=>{
     const $=id=>document.getElementById(id), v=$('video'), hud=$('replayHud')
     const duration=Number(hud.textContent.match(/(\d+) 毫秒/)?.[1])
@@ -114,6 +115,44 @@ async function replay(page) {
   assert.equal(await entry.count(),0)
 }
 
+async function paired(page) {
+  const $=id=>page.locator('#'+id)
+  const before=await $('video').evaluate(v=>v.currentTime)
+  await $('pairOpen').click()
+  await page.locator('#pairChoices button').first().click()
+  await page.waitForFunction(()=>!document.getElementById('pairView').hidden ||
+    !document.getElementById('pairRetry').hidden,null,{timeout:8000})
+  assert(await $('pairView').isVisible(),'replay pair unavailable')
+  for(const target of ['end','start']) {
+    if(target==='start') {
+      await $('pairAnchorA').selectOption('0')
+      await $('pairAnchorB').selectOption('0')
+      await page.waitForFunction(()=>!document.getElementById('pairView').hasAttribute('aria-busy'))
+    }
+    const matched=await page.evaluate(target=>{
+      const $=id=>document.getElementById(id)
+      return ['A','B'].every((k,i)=>{
+        const row=$('events').children[i].current
+        const sample=target==='end'?row.samples.at(-1):row.samples[0]
+        const c=$('pair'+k)
+        const readings=[...$('pair'+k+'Info').querySelectorAll('dd')].map(v=>v.textContent)
+        const gold=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+        let count=0
+        for(let j=0;j<gold.length;j+=4)
+          if(gold[j]===255 && gold[j+1]===225 && gold[j+2]===124) count++
+        return count>0 && window.pairedFrame(c)===sample.pts &&
+          Number(c.dataset.pts)===sample.pts && Math.round(sample.pts/1000)===sample.t &&
+          $('pair'+k+'Title').textContent.includes(row.title) &&
+          readings.length===3 && ['肘投影角','膝投影角','双踝横距'].every((name,index)=>
+            readings[index]===(sample.metrics.find(m=>m.label.endsWith(name))?.value??'—'))
+      })
+    },target)
+    assert(matched,'replay pair '+target)
+  }
+  await $('pairClose').click()
+  assert(await $('video').evaluate((v,t)=>v.paused && v.currentTime===t,before),'replay pair restore')
+}
+
 async function run() {
   const file=path.resolve(process.argv[2])
   const lab=path.resolve(__dirname,'../../.local')
@@ -128,7 +167,7 @@ async function run() {
   try {
     const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false,
       viewport:{width:1440,height:900}})
-    let external=0,errors=0,replayed=0
+    let external=0,errors=0,replayed=0,pairs=0
     await page.route('**/*',route=>{
       const u=route.request().url()
       if(u===url || /^(data|blob):/.test(u)) return route.continue()
@@ -150,6 +189,20 @@ async function run() {
           })
         }
       }
+    })
+    // Record what was actually sent to drawImage, without retaining the
+    // frame, its pixels or any tracked positions.
+    await page.addInitScript(()=>{
+      const sources=new WeakMap()
+      const draw=CanvasRenderingContext2D.prototype.drawImage
+      CanvasRenderingContext2D.prototype.drawImage=function(input,...args) {
+        const pts=input instanceof VideoFrame?input.timestamp:sources.get(input)
+        const result=draw.call(this,input,...args)
+        if(pts!==undefined) sources.set(this.canvas,pts)
+        else sources.delete(this.canvas)
+        return result
+      }
+      window.pairedFrame=canvas=>sources.get(canvas)
     })
     await page.goto(url)
     await page.waitForFunction(()=>document.querySelector('#poseState').dataset.state==='ready')
@@ -239,6 +292,7 @@ async function run() {
       if(data.events) {
         await replay(page)
         replayed++
+        if(data.events>1) pairs++
       }
       await page.locator('#video').evaluate(v=>{v.currentTime=20})
       await page.waitForFunction(()=>!document.querySelector('video').seeking)
@@ -248,6 +302,7 @@ async function run() {
     lag.sort((a,b)=>a-b)
     console.log('aggregate',JSON.stringify(totals),'visible lag p50/p95 ms',lag[Math.floor(lag.length*.5)],
       lag[Math.floor(lag.length*.95)],'errors',errors,'external',external)
+    console.log('verified paired views',pairs*2,'decoded frames drawn',pairs*4)
     console.log('verified decoded endpoint visits',replayed*3)
     console.log('verified slow replays',replayed)
     console.log('verified in-memory note round trips',replayed)

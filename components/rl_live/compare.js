@@ -67,5 +67,5 @@
     hide()
     return {show,hide,highlight}
   }
-  globalThis.RallyCompare=Object.freeze({create,bitmap,target,matches})
+  globalThis.RallyCompare=Object.freeze({create,bitmap,target,matches,time})
 })()

@@ -24,6 +24,7 @@ async function page(gpu=false) {
   },{get:(obj,name)=>name==='getExtension'?()=>null:obj[name]??noop})
   const nodes={},workers={}
   const element=()=>({dataset:{},style:{},attributes:new Map(),childNodes:[],focus:noop,
+    showModal(){ this.open=true }, close(){ this.open=false },
     append(...nodes){ this.childNodes.push(...nodes) },
     prepend(...nodes){
       for(const node of nodes) node.parentNode=this
@@ -104,7 +105,7 @@ async function page(gpu=false) {
     URL:{createObjectURL:()=>String(++uid),revokeObjectURL:noop},
     ResizeObserver:class { observe() {} },createImageBitmap:async()=>({close:noop})
   })
-  for(const name of ['form.js','focus.js','notes.js','correct.js','compare.js','app.js']) {
+  for(const name of ['form.js','focus.js','notes.js','correct.js','compare.js','pair.js','app.js']) {
     const path=join(__dirname,'../../components/rl_live',name)
     vm.runInContext(readFileSync(path,'utf8'),world,{filename:name})
   }
@@ -1931,3 +1932,67 @@ for(const offset of [33,200]) {
     assert.equal($('badge').hidden,true,'stale skeleton must not be selectable')
   })
 }
+
+test('only frozen rows with a second current record offer comparison',async()=>{
+  for(const count of [1,2,12,13]) {
+    const p=await lifts(count),$=p.$,list=$('events')
+    assert($('pairOpen').hidden)
+    for(const [index,a] of list.children.entries()) {
+      a.children[0].onclick()
+      await seeked(p)
+      assert.equal($('pairOpen').hidden,count===1)
+      if(count===1) continue
+      $('compareStart').onclick()
+      await seeked(p)
+      const target=$('video').currentTime
+      $('pairOpen').onclick()
+      assert($('pair').open)
+      const choices=$('pairChoices').children
+      assert.deepEqual(choices.map(b=>+b.dataset.row),
+        list.children.map((_,i)=>i+1).filter(i=>i!==index+1))
+      for(const b of choices) {
+        assert(b.textContent.includes(a.current.title))
+        assert(b.textContent.includes('右手'))
+      }
+      p.window.onkeydown({key:'Escape',preventDefault:noop})
+      $('pair').oncancel({preventDefault:noop})
+      assert(!$('pair').open)
+      assert.equal($('video').currentTime,target)
+      assert.equal(a.attributes.get('aria-current'),'true')
+      assert.equal($('compareStart').attributes.get('aria-pressed'),'true')
+      assert($('video').paused)
+    }
+  }
+})
+
+test('same labels never identify the B record, including undo to the identical object',async()=>{
+  for(const where of ['A','B','removed','file','stale']) {
+    const p=await lifts(2),$=p.$,[a,b]=$('events').children
+    b.update({...a.current})
+    a.children[0].onclick()
+    await seeked(p)
+    $('addNote').onclick()
+    $('noteText').value='保留草稿'
+    $('pairOpen').onclick()
+    const button=$('pairChoices').children[0]
+    assert.equal(button.dataset.row,'2')
+    if(where==='file') {
+      $('pairClose').onclick()
+      p.window.confirm=()=>true
+      $('cancelNote').onclick()
+      await p.open()
+    } else if(where==='removed') b.remove()
+    else if(where==='stale') {
+      $('pairClose').onclick()
+      $('pairOpen').onclick()
+    } else {
+      const row=where==='A'?a:b,version=row.current
+      row.update({...version})
+      row.update(version)
+    }
+    button.onclick()
+    assert($('pairView').hidden)
+    assert.equal(Boolean($('pair').open),where==='stale')
+    if(where!=='file') assert.equal($('noteText').value,'保留草稿')
+  }
+})

@@ -266,12 +266,8 @@
   }
   const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],
     [23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]]
-  function draw() {
-    overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
-    hint.hidden=!video.paused || !focus || !hint.textContent
-    const {x,y,w,h}=bounds()
+  function painter(ctx,{x,y,w,h},unit) {
     const X=p=>x+w*p.x, Y=p=>y+h*p.y
-    const unit=Math.max(1,devicePixelRatio*.85,w/1250)
     const line=(a,b,color,width)=>{
       ctx.strokeStyle=color
       ctx.lineWidth=unit*width
@@ -286,6 +282,25 @@
       ctx.arc(X(p),Y(p),unit*r,0,2*Math.PI)
       ctx.fill()
     }
+    function skeleton(joints,color) {
+      for(const [a,b] of edges) {
+        if(!RallyFocus.visible(joints[a]) || !RallyFocus.visible(joints[b])) continue
+        line(joints[a],joints[b],'#061920a8',4.3)
+        line(joints[a],joints[b],color,2)
+      }
+      for(const i of [0,11,12,13,14,15,16,23,24,25,26,27,28,31,32]) {
+        if(!RallyFocus.visible(joints[i])) continue
+        dot(joints[i],'#0b252a',3.7)
+        dot(joints[i],color,2.6)
+      }
+    }
+    return {line,dot,skeleton}
+  }
+  function draw() {
+    overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
+    hint.hidden=!video.paused || !focus || !hint.textContent
+    const {x,y,w,h}=bounds()
+    const {line,dot,skeleton}=painter(ctx,{x,y,w,h},Math.max(1,devicePixelRatio*.85,w/1250))
     ctx.clearRect(0,0,overlay.width,overlay.height)
     ctx.lineCap='round'
     ctx.save()
@@ -300,18 +315,6 @@
     overlay.dataset.selectedView=el('badge').hidden?'':focus.local?'zoom':'wide'
     if(!el('badge').hidden) el('badge').textContent='已选球员 · '+(side.value==='left'?'左手':'右手')+
       (detail?' · 局部复查':'')
-    function skeleton(joints,color) {
-      for(const [a,b] of edges) {
-        if(!RallyFocus.visible(joints[a]) || !RallyFocus.visible(joints[b])) continue
-        line(joints[a],joints[b],'#061920a8',4.3)
-        line(joints[a],joints[b],color,2)
-      }
-      for(const i of [0,11,12,13,14,15,16,23,24,25,26,27,28,31,32]) {
-        if(!RallyFocus.visible(joints[i])) continue
-        dot(joints[i],'#0b252a',3.7)
-        dot(joints[i],color,2.6)
-      }
-    }
     const sample=recordedSample()
     if(review && review.sample!==sample) {
       review.sample=sample
@@ -388,6 +391,7 @@
     lossHud.hidden=false
   }
   const rate=el('rate'), replayHud=el('replayHud'), compare=RallyCompare.create(el)
+  const pair=RallyPair.create(el,()=>review,()=>media,painter)
   function setRate(value) {
     rate.value=String(value)
     video.playbackRate=Number(value)
@@ -403,6 +407,7 @@
     }
     review=null
     compare.hide()
+    pair.hide()
     correction.show(null)
     if(pause) video.pause()
     if(r.previous) setRate(r.previous)
@@ -432,6 +437,7 @@
   }
   function seekReview(r,slow,point='end') {
     clearLanding(r)
+    pair.hide()
     r.mode=slow?'cue':'locate'
     r.point=point
     r.observation=point==='start'?r.event.samples[0]:r.event.samples.at(-1)
@@ -474,7 +480,7 @@
     correction.exit()
     if(!media || !analysis.checked || video.error || video.readyState<1) return
     leaveReview()
-    review={event,row,media,previous:slow?rate.value:null,
+    review={event,row,version:row.version,media,previous:slow?rate.value:null,
       end:Math.min(video.duration,(event.t+450)/1000)}
     row.setAttribute('aria-current','true')
     seekReview(review,slow)
@@ -490,6 +496,7 @@
   }
   function showReview(r) {
     correction.show(r)
+    pair.offer()
     const {event}=r
     const slow=r.mode==='slow'
     const title=(slow?'慢放':'回看')+' · '+event.title
@@ -568,7 +575,9 @@
     time.title='定位到动作提示时刻'
     hint.textContent='▶ 0.5×'
     row.history=[]
+    row.version=0
     row.update=current=>{
+      ++row.version
       row.current=current
       const label=current.title+' · '+(current.side==='left'?'左':'右')+'手'
       time.textContent=stamp(current.t/1000)
@@ -1033,6 +1042,7 @@
   el('seek').oninput=e=>jump(Number(e.target.value))
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el('deck').requestFullscreen()
   window.onkeydown=e=>{
+    if(el('pair').open) return
     if(e.target===el('noteText') || e.isComposing) return
     if(e.key==='Escape' && !lossHud.hidden) lossHud.hidden=true
     if(e.key==='Escape' && correction.active() && !gesture) return correction.cancel()

@@ -214,4 +214,5 @@ async function run() {
     console.log('PASS 390px, keyboard switching, Escape, playback and independent note location')
   } finally {await browser.close()}
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+if(require.main===module) run().catch(e=>{console.error(e);process.exitCode=1})
+else module.exports={movie,control,inspect}

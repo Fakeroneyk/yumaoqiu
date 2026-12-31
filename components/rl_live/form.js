@@ -127,7 +127,7 @@
         const {x,y,visibility}=pose[i]
         joints[i]={x,y,visibility}
       }
-      p.record={t:p.t,pts,pose:joints,metrics:metrics.map(m=>({...m}))}
+      p.record={t:p.t,pts,width,height,pose:joints,metrics:metrics.map(m=>({...m}))}
       const last = history.at(-1)
       if (last && (p.t < last.t || p.t-last.t > 350 || p.w !== last.w || p.h !== last.h ||
           p.side !== last.side || distance(last.hip,p.hip) > 1.25*p.scale ||

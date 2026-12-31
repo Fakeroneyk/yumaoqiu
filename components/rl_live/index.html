@@ -82,6 +82,7 @@
         <p id="compareStatus" role="status"></p>
       </section>
       <div id="fixBar" hidden>
+        <button id="pairOpen" hidden>对照另一动作</button>
         <button id="correct" hidden>这段选错人</button>
         <button id="fixUndo" hidden>撤销上次改选</button>
         <section id="fixEditor" aria-label="改选这段动作的球员" hidden>
@@ -100,6 +101,44 @@
           </div>
         </section>
       </div>
+      <dialog id="pair" aria-labelledby="pairHeading">
+        <div class="pairBar">
+          <h2 id="pairHeading">动作对照</h2>
+          <button id="pairChange" hidden>换一个动作</button>
+          <button id="pairClose">返回原动作</button>
+        </div>
+        <div id="pairPick">
+          <p id="pairSource"></p>
+          <h3>选择动作 B</h3>
+          <div id="pairChoices"></div>
+        </div>
+        <div id="pairView" hidden>
+          <div class="pairGrid">
+            <section>
+              <h3 id="pairATitle"></h3>
+              <canvas id="pairA" aria-labelledby="pairATitle"></canvas>
+              <div id="pairAInfo"></div>
+              <label>对齐基准<select id="pairAnchorA" aria-label="A 对齐基准"></select></label>
+            </section>
+            <section>
+              <h3 id="pairBTitle"></h3>
+              <canvas id="pairB" aria-labelledby="pairBTitle"></canvas>
+              <div id="pairBInfo"></div>
+              <label>对齐基准<select id="pairAnchorB" aria-label="B 对齐基准"></select></label>
+            </section>
+          </div>
+          <div class="pairBar pairControls">
+            <button id="pairPrev">上一观察</button>
+            <button id="pairNext">下一观察</button>
+            <label>骨架<input type="checkbox" id="pairBones" checked></label>
+            <button id="pairZero">回到基准</button>
+          </div>
+          <p id="pairOffset"></p>
+          <small>按两侧基准对齐。只显示记录过的观察，提示时刻不一定是击球瞬间。</small>
+        </div>
+        <p id="pairStatus" role="status"></p>
+        <button id="pairRetry" hidden>重试</button>
+      </dialog>
     </div>
     <div class="foot"><span id="poseState" data-state="loading">加载本地姿态模型…</span>
       <span id="info">实时检测 <b id="playerCount">0</b> 人</span>
