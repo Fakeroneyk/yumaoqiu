@@ -28,6 +28,20 @@
     pose:workerURL(['self.exports={};(function(exports){\n',bytes('vision'),'\n})(self.exports);\n',bytes('loader')]),
     shuttle:workerURL([bytes('shuttle')])
   }
+  let indexUrl
+  const steps=RallyStep.create(el,()=>indexUrl??=URL.createObjectURL(
+    new Blob([bytes('timeline')],{type:'text/javascript'})),{
+    allowed:()=>media && el('empty').hidden && !review && !correction?.active(),
+    clear:()=>{
+      clearLock('逐帧定位后请重新点选球员。')
+      resetFrames()
+      watch()
+    },
+    landed:ms=>{
+      updateClock()
+      showFrame(ms)
+    }
+  })
   let media='',epoch=0,seq=0,frameTime=0,poseTime=-1,ballTime=-1,ball=null
   let people=[],focus=null,probe=null,crop=null,lastEvent=null,frameRequest=null,frameVersion=0
   let missing=null,review=null,others=[],reading=null,selection=null,poseClock=-1,posePts=null
@@ -132,7 +146,7 @@
   }
   async function send(lane) {
     const extra=lane===pose && reading?.queued && currentStill(reading)?reading:null
-    if(!media || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
+    if(!media || steps.blocked() || !lane.ready || lane.busy || !enabled(lane) || video.readyState<2 ||
         video.seeking || (!extra && frameTime===lane.last)) return
     if(extra) {
       extra.queued=false
@@ -146,7 +160,8 @@
     lane.last=ms
     const poses=lane===shuttle && fresh(poseTime) ? people.map(p=>p.pose) : []
     try {
-      const frame=await (lane===pose ? RallyCompare.bitmap(video,extra||lane) : createImageBitmap(video))
+      const lock=steps.locked(),capture=extra||lane
+      const frame=await (lane===pose || lock ? RallyCompare.bitmap(video,capture) : createImageBitmap(video))
       if(worker!==lane.worker) { frame.close();return }
       if(gen!==epoch || revision!==lane.revision || video.seeking || !enabled(lane) ||
           (extra && !currentStill(extra))) {
@@ -159,7 +174,20 @@
         send(lane)
         return
       }
+      // A verified step cannot use the playback tolerance, even for the
+      // shuttle worker. Check the exact source of each actual bitmap.
+      if(lock && (capture.pts!==lock.pts || capture.frameWidth!==lock.width ||
+          capture.frameHeight!==lock.height || ms!==Math.round(lock.pts/1000))) {
+        frame.close()
+        lane.busy=false
+        if(extra) lane.extra=null
+        if(steps.locked()===lock) steps.reject()
+        else send(lane)
+        return
+      }
       if(lane===pose && !extra) {
+        const landing=lane.landing===ms
+        lane.landing=null
         const offClock=lane.pts!==null && Math.abs(lane.pts-ms*1000)>50000
         const wrongEndpoint=frozen() && (lane.pts===null || lane.pts!==review.observation.pts)
         if(offClock || wrongEndpoint) {
@@ -173,6 +201,16 @@
           if(!review) clearLock('画面时间未对齐，请重新点选球员。')
           draw()
           if(frameTime!==ms) send(lane)
+          else if(landing && offClock && !review && video.paused) {
+            // A normal seeked event may precede the first new decoded
+            // image. Let the next frame callback or one timer retry it.
+            lane.last=-1
+            setTimeout(()=>{
+              if(gen===epoch && worker===lane.worker && revision===lane.revision &&
+                  lane.last===-1 && frameTime===ms && video.paused && !review &&
+                  Math.round(video.currentTime*1000)===ms) send(lane)
+            },50)
+          }
           return
         }
       }
@@ -203,6 +241,7 @@
   function resetFrames() {
     cancelDrag()
     ++epoch
+    pose.landing=null
     pose.last=shuttle.last=poseTime=ballTime=-1
     ball=null
     people=[]
@@ -210,7 +249,7 @@
     draw()
   }
   function showFrame(ms) {
-    if(video.seeking || !media || video.readyState<2) return
+    if(video.seeking || !media || steps.blocked() || video.readyState<2) return
     frameTime=ms
     if(reading && reading.ms!==ms) forgetDetail()
     if(gesture && gesture.ms!==ms) cancelDrag()
@@ -242,7 +281,8 @@
       if(version!==frameVersion) return
       frameRequest=null
       watch()
-      if(video.seeking || finishReview()) return
+      if(video.seeking || steps.blocked() || finishReview()) return
+      if(video.paused && steps.locked()) return steps.update()
       recheckStill()
       const ms=Math.round(meta.mediaTime*1000)
       if(Math.abs(meta.mediaTime-video.currentTime)>(review ? .05 : .25)) return
@@ -297,6 +337,7 @@
     return {line,dot,skeleton}
   }
   function draw() {
+    steps.update()
     updateMark()
     overlay.dataset.drag=video.paused && analysis.checked?'on':'off'
     hint.hidden=!video.paused || !focus || !hint.textContent
@@ -419,6 +460,7 @@
     draw()
   }
   function jump(t) {
+    steps.cancel()
     correction.exit()
     if(!media || video.readyState<1) return
     leaveReview()
@@ -437,6 +479,7 @@
     clearTimeout(r.deadline)
   }
   function seekReview(r,slow,point='end') {
+    steps.cancel()
     clearLanding(r)
     pair.hide()
     r.mode=slow?'cue':'locate'
@@ -615,7 +658,7 @@
   }
   const marks=()=>Array.from(el('events').children).filter(row=>row.current.manual)
   function canMark() {
-    return media && analysis.checked && !review && !correction?.active() && !gesture &&
+    return media && !steps.blocked() && analysis.checked && !review && !correction?.active() && !gesture &&
       !video.error && !video.seeking && video.paused && video.readyState>=2 &&
       el('empty').hidden
   }
@@ -624,15 +667,17 @@
     button.disabled=!canMark()
     const status=el('markStatus')
     if(video.error && marks().length) status.textContent='视频中断，已保留手动定格时刻，暂时无法回看。'
+    else if(steps.blocked()) status.textContent='请先核对目标帧。'
     else if(button.disabled) status.textContent=review?'退出回看后可标记画面。':
       correction?.active()?'请先结束改选。':'暂停后可以手动标记画面。'
     else if(!status.available) status.textContent='可先点选球员，再标记这一帧。手动定格仅保留在本次视频中。'
     status.available=!button.disabled
   }
   function markFrame() {
-    if(!canMark()) return
+    if(!canMark() || !steps.confirmed()) return
     const status=el('markStatus'),source=media
     const image=RallyCompare.still(video)
+    if(image && !steps.confirmed(image)) return
     if(!image) {
       status.textContent='无法核对画面时间，请稍后再试。'
       return
@@ -844,7 +889,7 @@
     }
     draw()
   }
-  const canPick=()=>media && correction.canPick() && analysis.checked && !video.seeking && video.readyState>=2
+  const canPick=()=>media && !steps.blocked() && correction.canPick() && analysis.checked && !video.seeking && video.readyState>=2
   function videoPoint(e,clamp=false) {
     const box=bounds()
     if(!box.w || !box.h || !overlay.clientWidth || !overlay.clientHeight) return null
@@ -983,6 +1028,7 @@
     scan:options=>RallyCorrect.analyse({...options,createWorker:()=>new Worker(urls.pose),bytes,around,
       device:poseState.textContent.startsWith('GPU')?'GPU':'CPU'}),
     locate:ms=>{
+      steps.cancel()
       leaveReview()
       clearLock()
       cancelDrag()
@@ -1003,10 +1049,11 @@
       if(review.mode!=='still') startReview(event,row,false)
       return event
     }
+    const paused=video.paused
     video.pause()
-    return null
+    return paused?steps.note():null
   },t=>{
-    jump(t/1000)
+    jump(steps.noteTarget(t))
     el('deck').scrollIntoView?.({block:'nearest'})
   },()=>marks().length>0)
   function openFile(file) {
@@ -1031,6 +1078,7 @@
     el('now').textContent='00:00.0'
     el('total').textContent='/ 00:00.0'
     el('seek').value=0
+    steps.open(file)
     video.src=media
     video.load()
     watch()
@@ -1043,6 +1091,7 @@
   window.ondragover=e=>e.preventDefault()
   window.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
   video.onerror=()=>{
+    steps.reset()
     correction.exit()
     notes.fail()
     leaveReview()
@@ -1069,6 +1118,8 @@
     showFrame(Math.round(video.currentTime*1000))
   }
   video.onseeking=()=>{
+    if(!video.seeking && (steps.locked() || steps.blocked())) return
+    steps.seeking()
     correction.seeking()
     // A queued notification can arrive after a newer seek has settled.
     // Ordinary seeks must still invalidate previously tracked players.
@@ -1086,18 +1137,24 @@
       leaveReview()
       resetFrames()
     }
+    if(steps.arrived()) return
     updateClock()
     recheckStill()
     reviewReady()
     correction.positioned()
-    showFrame(Math.round(video.currentTime*1000))
+    const ms=Math.round(video.currentTime*1000)
+    pose.landing=video.paused && !review && !correction.active()?ms:null
+    showFrame(ms)
   }
   video.ontimeupdate=video.onended=()=>{
+    if(video.paused) steps.update()
     recheckStill()
     finishReview()
   }
   video.onplay=()=>{
     if(video.paused) return
+    steps.cancel()
+    pose.landing=null
     correction.exit()
     if(reading) { forgetDetail();draw() }
     hint.hidden=true
@@ -1106,6 +1163,7 @@
     cancelDrag()
     overlay.dataset.drag='off'
     if(probe?.paused) cancelSearch()
+    steps.update()
     updateMark()
     el('play').textContent='Ⅱ'
     el('play').ariaLabel='暂停'
@@ -1119,6 +1177,7 @@
     hint.hidden=!focus || !hint.textContent
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
+    steps.update()
     updateMark()
     el('fps').textContent='已暂停'
     updateClock()

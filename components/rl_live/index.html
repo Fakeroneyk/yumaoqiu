@@ -51,6 +51,11 @@
       </div>
       <div class="controls">
         <input type="range" id="seek" min="0" max="1" step=".001" value="0" aria-label="视频位置" disabled>
+        <div id="frameTools" hidden>
+          <button id="framePrev" disabled>上一帧</button>
+          <span id="frameStatus" role="status" aria-live="polite"></span>
+          <button id="frameNext" disabled>下一帧</button>
+        </div>
         <div class="transport">
           <button id="play" aria-label="播放" disabled>▶</button>
           <button id="back" aria-label="后退 0.1 秒" title="后退 0.1 秒" disabled>−0.1</button>

@@ -78,6 +78,7 @@ async function page(gpu=false) {
     frames=[]
     postMessage(d) {
       if(d.kind) workers[d.kind]=this
+      else if(d.file) workers.timeline=this
       else if(d.frame) this.frames.push(d)
       else if(d.name==='sample') workers.digest=this
     }
@@ -105,11 +106,11 @@ async function page(gpu=false) {
     },console:{warn:noop},devicePixelRatio:1,window:{},performance,
     crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
     document:{getElementById:$,createElement:element,querySelector:element},
-    offline:{model:'',wasm:'',vision:'',loader:'',shuttle:'',worker:'',digest:''},
+    offline:{model:'',wasm:'',vision:'',loader:'',shuttle:'',worker:'',digest:'',timeline:''},
     URL:{createObjectURL:()=>String(++uid),revokeObjectURL:noop},
     ResizeObserver:class { observe() {} },createImageBitmap:async()=>({close:noop})
   })
-  for(const name of ['form.js','focus.js','notes.js','correct.js','compare.js','pair.js','app.js']) {
+  for(const name of ['form.js','focus.js','notes.js','correct.js','compare.js','pair.js','step.js','app.js']) {
     const path=join(__dirname,'../../components/rl_live',name)
     vm.runInContext(readFileSync(path,'utf8'),world,{filename:name})
   }
@@ -2192,5 +2193,173 @@ for(const key of ['videoWidth','videoHeight']) for(const phase of ['capture','re
     assert.equal(e.samples[0].pose,null)
     assert.equal(e.samples[0].metrics.length,0)
     assert(!p.$('metrics').hasAttribute('aria-busy'))
+  })
+}
+
+// TEST-341. Real callbacks, with independently controlled notification timing.
+async function indexed(pts=38450,actual=pts) {
+  const p=await page(),$=p.$
+  $('file').onchange({target:{files:[new Blob(['movie'])]}})
+  p.video.onloadeddata()
+  p.workers.timeline.emit(new Float64Array([0,pts,63000,123000]))
+  assert.equal($('frameStatus').dataset.index,'0')
+  $('frameNext').onclick()
+  assert.equal($('frameStatus').dataset.state,'pending')
+  assert.equal(mark(p),undefined)
+  $('addNote').onclick()
+  assert($('noteEditor').hidden)
+  p.sourceTime(()=>actual)
+  await seeked(p)
+  assert.equal($('frameStatus').dataset.index,'1')
+  return p
+}
+for(const fault of ['time','geometry']) {
+  test('BUG-513 reject new image while writing verified step: '+fault,async()=>{
+    const p=await indexed()
+    let n=0
+    p.sourceTime(v=>{
+      if(++n===1) return 38450
+      if(fault==='geometry') {v.videoWidth=1280;v.videoHeight=720;return 38450}
+      return 0
+    })
+    assert.equal(mark(p),undefined)
+    assert.equal(p.$('frameStatus').dataset.state,'failed')
+  })
+}
+for(const [table,actual] of [[38500,38499],[38501,38499],[38498,38500],[38450,38450]]) {
+  test('BUG-514 exact note follows unique frame at '+[table,actual],async()=>{
+    const p=await indexed(table,actual),$=p.$
+    $('addNote').onclick()
+    const ms=Math.round(actual/1000)
+    assert($('noteAt').textContent.includes('00:00.0'+ms))
+    $('noteText').value='帧'
+    $('saveNote').onclick()
+    $('noteList').children[0].children[0].onclick()
+    assert(Math.abs(p.video.currentTime*1e6-table-100)<1)
+  })
+}
+test('BUG-516 delayed seeking cannot invalidate a confirmed frame guard',async()=>{
+  const p=await indexed()
+  p.video.onseeking()
+  p.sourceTime(()=>38458)
+  assert.equal(mark(p),undefined)
+  assert.equal(p.$('frameStatus').dataset.state,'failed')
+  p.video.onseeking()
+  p.video.onseeked()
+  assert.equal(p.$('frameStatus').dataset.state,'failed')
+  assert.equal(mark(p),undefined)
+  p.$('back').onclick()
+  p.sourceTime(()=>0)
+  await seeked(p)
+  assert.equal(p.$('frameStatus').dataset.index,'0')
+})
+test('M5.31 obsolete and malformed file index replies do not move a replacement',async()=>{
+  const p=await page(),$=p.$
+  function open() {
+    $('file').onchange({target:{files:[new Blob(['movie'])]}})
+    p.video.onloadeddata()
+    return p.workers.timeline
+  }
+  const first=open(),second=open()
+  assert(first.stopped)
+  first.emit(new Float64Array([0,10]))
+  assert.equal($('frameStatus').dataset.state,'loading')
+  second.emit(null)
+  first.emit(new Float64Array([0,10]))
+  assert.equal($('frameStatus').dataset.state,'unsupported')
+  assert($('frameNext').disabled && !$('forward').disabled)
+  assert(mark(p).current.manual)
+})
+
+test('BUG-516 a divergent playhead at seeked is a failed step, not a normal pause',async()=>{
+  const p=await indexed()
+  p.$('frameNext').onclick()
+  p.video.currentTime+=.000010
+  p.video.onseeked()
+  assert.equal(mark(p),undefined)
+  assert.equal(p.$('frameStatus').dataset.state,'failed')
+  p.$('addNote').onclick()
+  assert(p.$('noteEditor').hidden)
+})
+
+for(const fault of ['none','callback','old','width']) {
+  test('BUG-518 lock both analysis inputs to the verified image: '+fault,async()=>{
+    const p=await page(),v=p.video,$=p.$
+    $('file').onchange({target:{files:[new Blob(['movie'])]}})
+    v.onloadeddata()
+    p.workers.timeline.emit(new Float64Array([0,33333,66000]))
+    const drain=async()=>{
+      const poses=[],balls=[]
+      for(let i=0;i<6;i++) {
+        await tick()
+        if(p.pose.frames.length) {
+          poses.push(p.pose.frames[0].ms)
+          p.pose.reply({poses:[arm(0,low)]})
+        }
+        if(p.shuttle.frames.length) {
+          balls.push(p.shuttle.frames[0].ms)
+          p.shuttle.reply(flight)
+        }
+      }
+      return [poses,balls]
+    }
+    await drain()
+    $('frameNext').onclick()
+    v.seeking=true
+    v.onseeking()
+    v.seeking=false
+    p.sourceTime(v=>{
+      const bitmap=new Error().stack.includes('bitmap (compare.js')
+      v.decodedWidth=bitmap && fault==='width'?1440:1920
+      return bitmap && fault==='old'?0:33333
+    })
+    v.onseeked()
+    await tick()
+    if(fault==='callback') {
+      p.listener()(0,{mediaTime:0})
+      await tick()
+    }
+    const bad=fault==='width' || fault==='old'
+    assert.deepEqual(await drain(),bad?[[],[]]:[[33],[33]])
+    assert.equal($('frameStatus').dataset.state,bad?'failed':'ready')
+    if(bad) {
+      assert.equal(mark(p),undefined)
+      assert($('badge').hidden)
+    }
+  })
+}
+
+for(const mode of ['callback','quiet','changed','stale']) {
+  test('BUG-520 paused seek retries an old capture at most once: '+mode,async()=>{
+    const p=await page(),v=p.video
+    p.pose.reply({poses:[person]})
+    p.shuttle.reply(flight)
+    v.currentTime=.8
+    let shots=0
+    p.sourceTime(()=>{
+      if(new Error().stack.includes('bitmap (compare.js')) shots++
+      return 1400000
+    })
+    await seeked(p)
+    assert.equal(shots,1)
+    assert.equal(p.pose.frames.length,0)
+    if(mode!=='stale') p.sourceTime(v=>Math.round(v.currentTime*1e6))
+    if(mode==='callback') {
+      await p.next(800)
+      assert.equal(p.pose.frames.length,1)
+    }
+    if(mode==='changed') {
+      v.currentTime=1.6
+      await seeked(p)
+    }
+    await pauseFor(130)
+    if(mode==='stale') {
+      assert.equal(shots,2)
+      assert.equal(p.pose.frames.length,0)
+    } else {
+      assert.deepEqual(p.pose.frames.map(f=>f.ms),[mode==='changed'?1600:800])
+      p.pose.reply({poses:[person]})
+      assert.equal(p.$('playerCount').textContent,'1')
+    }
   })
 }

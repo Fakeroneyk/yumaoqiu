@@ -78,8 +78,9 @@ def pack(fetch=False):
     data = assets(fetch)
     data["worker"] = b64((text("focus.js") + "\n;" + text("worker.js")).encode())
     data["shuttle"] = b64(text("shuttle.js").encode())
+    data["timeline"] = b64(text("frame-index.js").encode())
     script = "'use strict';\nconst offline=" + json.dumps(data, separators=(",", ":")) + ";\n"
-    script += "\n;\n".join(text(name + ".js") for name in ["form", "focus", "notes", "correct", "compare", "pair", "app"])
+    script += "\n;\n".join(text(name + ".js") for name in ["form", "focus", "notes", "correct", "compare", "pair", "step", "app"])
     if "</script" in script.lower():
         raise ValueError("script end")
     page = text("index.html").replace("__STYLES__", text("live.css"))
