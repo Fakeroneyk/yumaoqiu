@@ -584,6 +584,21 @@ internal sealed partial class LiteWindow
         await Js("el('exitReview').click();el('reset').click()");
         await WaitFor("later game closed", "!v() && !rallyDirty()");
         Console.WriteLine("PASS 110.25 s start, 113.1 s point, reopen and rescan at 137.1 s");
+        await SelectFile("valley.mp4");
+        await WaitFor("pause source", "v()?.duration===40 && !el('fullScan').disabled");
+        await Js("el('fullScan').click()");
+        const string untouched = @"!rallyDirty() && !el('rows').querySelector('.game') && el('count').textContent==='已记 0 球'
+          && el('home').textContent==='0' && el('away').textContent==='0'";
+        const string wholeClip = singleClip + " && el('reviewAgain').textContent.includes('00:00 – 00:40') && " + untouched;
+        await WaitFor("offer pause", wholeClip + @" && el('lookBreak')?.offsetWidth>0
+          && el('lookBreak').textContent.includes('看停顿') && !el('lookBreak').disabled");
+        await Js("el('lookBreak').click()");
+        await WaitFor("pause without split", wholeClip + " && v().paused && v().currentTime===19");
+        await Js("el('exitReview').click()");
+        await WaitFor("pause removed", untouched + " && el('reviewBox').hidden && !el('lookBreak')");
+        await Js("el('reset').click()");
+        await WaitFor("pause source closed", "!v() && !rallyDirty()");
+        Console.WriteLine("PASS pause at 19 s without splitting, scoring or modifying progress");
         await SelectFile("seam.mp4");
         await WaitFor("seam video", "v()?.videoWidth===96 && !el('fullScan').disabled");
         await ExpandScan();

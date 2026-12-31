@@ -68,7 +68,7 @@
     if (pause) $('mark').disabled = $('pending').disabled = true
     if ($('clearEnd')) $('clearEnd').disabled = locked || !!scanning
     if (suspect) $('A').disabled = $('B').disabled = $('let').disabled = true
-    for (const id of ['splitRally','joinRally']) {
+    for (const id of ['splitRally','joinRally','lookBreak']) {
       const button = $(id)
       if (button) button.disabled = !review || suspect || review.comparing || blocked
     }
@@ -385,6 +385,7 @@
     const confirmed = session.confirmed
     review = until = null
     $('repeatHint').replaceChildren()
+    $('lookBreak')?.remove()
     $('splitRally')?.remove()
     $('joinRally')?.remove()
     guardButtons()
@@ -479,6 +480,26 @@
       if (!needsComparison()) say('已拆成两球，先核对前一球。拆错了可退出核分后撤销。')
     }
     $('playTools').prepend(button)
+    if (session.full && !row.id && !row.repeatOf && !row.walk &&
+        row.end-row.start>30000 && Number.isSafeInteger(row.splitAt) &&
+        row.splitAt>=row.start+500 && row.splitAt<=row.end-500) {
+      const look=element('button','看停顿 ' + boundary(row.splitAt))
+      look.id='lookBreak'
+      look.title='暂停在可能的分界处，不会自动拆球'
+      look.disabled=true
+      look.onclick=()=>{
+        if (review!==session || session.queue[session.index]!==row || $('lookBreak')!==look ||
+            look.disabled || pointGuard!==null || session.checkGap || session.comparing ||
+            needsComparison() || !$('boardCanvas').hidden || !frameReady()) return
+        media.player.pause()
+        until=row.end
+        media.player.currentTime=row.splitAt/1000
+        guardButtons()
+        progress()
+        say('这里可能有停顿。可以微调，确定是两球再点「从这里拆成两球」。')
+      }
+      button.before(look)
+    }
   }
 
   // The two suggestions are transient. Save only the user's combined
@@ -560,6 +581,7 @@
     review.comparing = false
     review.checkGap = longGap(row,v)
     $('repeatHint').replaceChildren()
+    $('lookBreak')?.remove()
     $('splitRally')?.remove()
     $('joinRally')?.remove()
     guardButtons()

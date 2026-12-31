@@ -212,6 +212,56 @@
     return parts
   }
 
+  // Find one place worth inspecting inside a long uninterrupted suggestion.
+  // A quiet centre can be masked by motion along the sidelines. Require a
+  // sustained drop both centrally and overall, with active play on both sides.
+  function quietPoint(row,trace) {
+    if (row.walk || row.repeatOf || row.end-row.start<=30000) return
+    const recent=[]
+    let best=0, time
+    const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)]
+    for (const s of trace) {
+      if (s.previous<row.start) continue
+      if (s.time>row.end) break
+      // The trace omits small differences. Never span a missing comparison.
+      if (recent.length && recent.at(-1).end!==s.previous) recent.length=0
+      if (!s.grid || !s.stable || s.time-s.previous!==500) {
+        recent.length=0
+        continue
+      }
+      let centre=0
+      for (let y=1;y<8;y++) for (let x=3;x<13;x++) {
+        const k=2*(16*y+x)
+        centre+=s.grid[k]+s.grid[k+1]
+      }
+      const compact=s.x>=18 && s.x<78 && s.y>=6 && s.y<48
+      recent.push({end:s.time,centre,amount:s.amount,compact})
+      if (recent.length>20) recent.shift()
+      if (recent.length<14) continue
+      // Five reference steps either side of a two to five second lull.
+      const right=recent.slice(-5)
+      const after=median(right.map(p=>p.centre))
+      if (after<64) continue
+      for (let n=4;n<=recent.length-10;n++) {
+        const left=recent.slice(-10-n,-5-n)
+        const base=Math.min(after,median(left.map(p=>p.centre)))
+        if (base<64) continue
+        const middle=recent.slice(-5-n,-5)
+        if (middle.some(p=>p.centre>base*.8)) continue
+        if (middle.filter(p=>p.compact).length>=n-1) continue
+        const ratio=median(middle.map(p=>p.centre))/base
+        if (ratio>.5 || median(middle.map(p=>p.amount))>
+            .75*Math.min(median(left.map(p=>p.amount)),median(right.map(p=>p.amount)))) continue
+        const score=(1-ratio)*Math.sqrt(n)
+        if (score>best) {
+          best=score
+          time=left.at(-1).end+n*250
+        }
+      }
+    }
+    return time
+  }
+
   // Pair only adjacent original spans from one scan window. Classification
   // replaces walks and replays, so those spans lose the link automatically.
   const gaps = new WeakMap()
@@ -452,7 +502,12 @@
     }
     async function finish() {
       if (pending) {
-        for (const part of splitWalks(pending,trace)) found.push(await inspect(part))
+        for (const part of splitWalks(pending,trace)) {
+          const checked=await inspect(part)
+          const splitAt=quietPoint(checked,trace)
+          if (splitAt!==undefined) checked.splitAt=splitAt
+          found.push(checked)
+        }
       }
       pending = null
       trace = []
