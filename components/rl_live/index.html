@@ -64,6 +64,25 @@
           <button id="full" title="全屏" aria-label="切换全屏"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1H6M12 1H17V6M17 12V17H12M6 17H1V12"/></svg></button>
         </div>
       </div>
+      <div id="fixBar" hidden>
+        <button id="correct" hidden>这段选错人</button>
+        <button id="fixUndo" hidden>撤销上次改选</button>
+        <section id="fixEditor" aria-label="改选这段动作的球员" hidden>
+          <div class="fixRow">
+            <b>改选球员</b>
+            <label>起点（秒）<input id="fixStart" type="number" min="0" step="0.001" inputmode="decimal"></label>
+            <label>终点（秒）<input id="fixEnd" type="number" min="0" step="0.001" inputmode="decimal"></label>
+          </div>
+          <p id="fixStatus" role="status"></p>
+          <div id="fixPreview" hidden><p id="fixBefore"></p><p id="fixAfter"></p></div>
+          <div class="fixRow">
+            <button id="fixRun" class="primary" disabled>重新分析</button>
+            <button id="fixApply" class="primary" hidden disabled>采用新结果</button>
+            <button id="fixCancel">取消</button>
+            <small>仅本窗口有效，不改已记笔记。</small>
+          </div>
+        </section>
+      </div>
     </div>
     <div class="foot"><span id="poseState" data-state="loading">加载本地姿态模型…</span>
       <span id="info">实时检测 <b id="playerCount">0</b> 人</span>

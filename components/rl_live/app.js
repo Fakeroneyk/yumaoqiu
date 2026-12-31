@@ -8,7 +8,7 @@
   const selectionBox=el('selectionBox')
   const pauseOnLoss=el('pauseOnLoss'), lossHud=el('lossHud')
   const hint=el('measurementHint')
-  let gesture=null,ignoreClick=false
+  let gesture=null,ignoreClick=false,correction=null
   const active=()=>bones.checked || analysis.checked
   const aspect=()=>video.videoWidth/video.videoHeight || 1
   const stamp=t=>{
@@ -351,6 +351,7 @@
     others=[]
     overlay.removeAttribute('aria-busy')
     form.reset()
+    correction?.selectionChanged()
     el('release').disabled=true
     el('lock').textContent=message
     showMetrics()
@@ -377,6 +378,7 @@
     const r=review
     if(!r) return
     review=null
+    correction.show(null)
     if(pause) video.pause()
     if(r.previous) setRate(r.previous)
     r.row.removeAttribute('aria-current')
@@ -386,6 +388,7 @@
     draw()
   }
   function jump(t) {
+    correction.exit()
     if(!media || video.readyState<1) return
     leaveReview()
     video.pause()
@@ -407,6 +410,7 @@
     watch()
   }
   function startReview(event,row,slow) {
+    correction.exit()
     if(!media || !analysis.checked || video.error || video.readyState<1) return
     leaveReview()
     review={event,row,media,previous:slow?rate.value:null,
@@ -424,6 +428,7 @@
     return false
   }
   function showReview(r) {
+    correction.show(r)
     const {event}=r
     const slow=r.mode==='slow'
     const title=(slow?'慢放':'回看')+' · '+event.title
@@ -464,16 +469,21 @@
     const list=el('events'), source=media
     const row=document.createElement('div'), time=document.createElement('button')
     const play=document.createElement('button'), hint=document.createElement('b')
-    const label=event.title+' · '+(event.side==='left'?'左':'右')+'手'
-    time.textContent=stamp(event.t/1000)
-    time.setAttribute('aria-label','定位 '+time.textContent+' '+label)
     time.title='定位到动作提示时刻'
     hint.textContent='▶ 0.5×'
-    play.append(label,hint)
-    play.setAttribute('aria-label','慢放 '+time.textContent+' '+label)
-    play.title='半速回看 · '+event.summary
-    time.onclick=()=>{if(source===media) startReview(event,row,false)}
-    play.onclick=()=>{if(source===media) startReview(event,row,true)}
+    row.history=[]
+    row.update=current=>{
+      row.current=current
+      const label=current.title+' · '+(current.side==='left'?'左':'右')+'手'
+      time.textContent=stamp(current.t/1000)
+      time.setAttribute('aria-label','定位 '+time.textContent+' '+label)
+      play.replaceChildren(label,hint)
+      play.setAttribute('aria-label','慢放 '+time.textContent+' '+label)
+      play.title='半速回看 · '+current.summary
+    }
+    time.onclick=()=>{if(source===media) startReview(row.current,row,false)}
+    play.onclick=()=>{if(source===media) startReview(row.current,row,true)}
+    row.update(event)
     row.append(time,play)
     list.prepend(row)
     while(list.childElementCount>12) list.lastChild.remove()
@@ -533,7 +543,8 @@
     el('release').disabled=false
     const a=form.push(focus.pose,ms,video.videoWidth,video.videoHeight,side.value)
     showMetrics(a.metrics,a.hint)
-    if(a.event) {
+    correction.selectionChanged()
+    if(a.event && !correction.active()) {
       lastEvent=a.event
       bookmark(a.event)
     }
@@ -632,7 +643,7 @@
     }
     draw()
   }
-  const canPick=()=>media && analysis.checked && !video.seeking && video.readyState>=2
+  const canPick=()=>media && correction.canPick() && analysis.checked && !video.seeking && video.readyState>=2
   function videoPoint(e,clamp=false) {
     const box=bounds()
     if(!box.w || !box.h || !overlay.clientWidth || !overlay.clientHeight) return null
@@ -730,6 +741,7 @@
     draw()
   }
   analysis.onchange=()=>{
+    correction.exit()
     el('detail').hidden=!analysis.checked
     document.querySelector('.moments').hidden=!analysis.checked
     release()
@@ -759,6 +771,27 @@
   function allow(yes) {
     for(const id of ['seek','back','forward','play']) el(id).disabled=!yes
   }
+  correction=RallyCorrect.controls(el,{
+    source:()=>media,cue:()=>review,
+    clear:()=>{
+      cancelDrag()
+      ++pose.revision
+      clearLock()
+      draw()
+    },
+    scan:options=>RallyCorrect.analyse({...options,createWorker:()=>new Worker(urls.pose),bytes,around,
+      device:poseState.textContent.startsWith('GPU')?'GPU':'CPU'}),
+    locate:ms=>{
+      leaveReview()
+      clearLock()
+      cancelDrag()
+      video.currentTime=ms/1000
+      watch()
+    },
+    replay:r=>startReview(r.row.current,r.row,false),
+    selected:()=>focus && selection && poseTime===frameTime && poseClock===video.currentTime &&
+      !probe && !video.seeking && video.paused ? {focus,selection,original:people} : null
+  })
   const notes=RallyNotes.create(el,()=>bytes('digest'),()=>{
     if(review) {
       const {event,row}=review
@@ -773,6 +806,7 @@
   })
   function openFile(file) {
     if(!file || !notes.replace(file)) return
+    correction.exit()
     leaveReview()
     video.pause()
     if(media) URL.revokeObjectURL(media)
@@ -803,6 +837,7 @@
   window.ondragover=e=>e.preventDefault()
   window.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
   video.onerror=()=>{
+    correction.exit()
     notes.fail()
     leaveReview()
     el('events').replaceChildren()
@@ -825,6 +860,7 @@
     showFrame(Math.round(video.currentTime*1000))
   }
   video.onseeking=()=>{
+    correction.seeking()
     // A queued notification can arrive after a newer seek has settled.
     // Ordinary seeks must still invalidate previously tracked players.
     if(!video.seeking && (review?.mode==='slow' || review?.mode==='still')) return
@@ -843,11 +879,13 @@
     }
     updateClock()
     reviewReady()
+    correction.positioned()
     showFrame(Math.round(video.currentTime*1000))
   }
   video.ontimeupdate=video.onended=finishReview
   video.onplay=()=>{
     if(video.paused) return
+    correction.exit()
     if(reading) { forgetDetail();draw() }
     hint.hidden=true
     lossHud.hidden=true
@@ -873,6 +911,7 @@
     send(pose)
   }
   el('play').onclick=()=>{
+    correction.exit()
     if(review && review.mode!=='still') return leaveReview(true)
     leaveReview()
     if(video.paused) {
@@ -894,6 +933,7 @@
   window.onkeydown=e=>{
     if(e.target===el('noteText') || e.isComposing) return
     if(e.key==='Escape' && !lossHud.hidden) lossHud.hidden=true
+    if(e.key==='Escape' && correction.active() && !gesture) return correction.cancel()
     if(e.key==='Escape' && reading && !gesture) { forgetDetail();draw();return }
     if(e.key==='Escape' && review && !gesture) {
       leaveReview(true)

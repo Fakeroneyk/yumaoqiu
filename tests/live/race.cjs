@@ -92,14 +92,18 @@ async function page(gpu=false) {
   const animations=[]
   const world=vm.createContext({
     requestAnimationFrame:fn=>animations.push(fn),
-    Worker,Blob,atob,console:{warn:noop},devicePixelRatio:1,window:{},performance,
+    Worker,Blob,atob,AbortController,setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout,
+    VideoFrame:class {
+      constructor(v) { this.timestamp=Math.round(v.currentTime*1e6) }
+      close() {}
+    },console:{warn:noop},devicePixelRatio:1,window:{},performance,
     crypto:require('node:crypto').webcrypto,TextDecoder,TextEncoder,
     document:{getElementById:$,createElement:element,querySelector:element},
     offline:{model:'',wasm:'',vision:'',loader:'',shuttle:'',worker:'',digest:''},
     URL:{createObjectURL:()=>String(++uid),revokeObjectURL:noop},
     ResizeObserver:class { observe() {} },createImageBitmap:async()=>({close:noop})
   })
-  for(const name of ['form.js','focus.js','notes.js','app.js']) {
+  for(const name of ['form.js','focus.js','notes.js','correct.js','app.js']) {
     const path=join(__dirname,'../../components/rl_live',name)
     vm.runInContext(readFileSync(path,'utf8'),world,{filename:name})
   }
@@ -126,6 +130,7 @@ async function page(gpu=false) {
   await open()
   return {$,video,pose,shuttle,workers,open,next,click,segments,pointer,window:world.window,listener:()=>watch,
     paint:async()=>{for(const fn of animations.splice(0)) fn(0);await tick()},
+    scanner:analyse=>{world.RallyCorrect={...world.RallyCorrect,analyse}},
     bitmapFactory:fn=>{world.createImageBitmap=fn}}
 }
 
@@ -1579,3 +1584,134 @@ for(const mode of ['capture','worker','late']) {
     assert.equal(p.video.paused,false)
   })
 }
+
+// TEST-331. A correction is a draft attached to one exact frozen bookmark.
+async function correcting(n=1) {
+  const p=await lifts(n)
+  const row=p.items[0]
+  row.children[0].onclick()
+  await atCue(p,n-1+.2)
+  assert.equal(p.$('correct').hidden,false)
+  assert.equal(p.$('fixUndo').hidden,true)
+  p.$('correct').onclick()
+  assert.equal(p.$('fixEditor').hidden,false)
+  assert.equal(+p.$('fixStart').value,n-1)
+  assert.equal(+p.$('fixEnd').value,n-1+.2)
+  assert.equal(p.$('fixRun').disabled,true)
+  await seeked(p)
+  assert.match(p.$('fixStatus').textContent,/点选/)
+  return p
+}
+
+test('M3.30 only a frozen action can start a correction, cancel returns to the old cue',async()=>{
+  const p=await correcting(2),$=p.$
+  assert.equal(p.video.currentTime,1)
+  assert.equal($('fixApply').disabled,true)
+  $('fixCancel').onclick()
+  await atCue(p,1.2)
+  assert.equal($('fixEditor').hidden,true)
+  assert.equal($('fixUndo').hidden,true)
+  await slow(p,1)
+  assert.equal($('correct').hidden,true)
+})
+test('M3.30 a draft cannot run on invalid, reversed or too brief intervals',async()=>{
+  const p=await correcting(2),$=p.$
+  for(const [a,b] of [[1,1.09],[-1,1.2],[1,95],[1.18,1.12],['',1.2]]) {
+    $('fixStart').value=String(a)
+    $('fixEnd').value=String(b)
+    $('fixStart').oninput()
+    assert.equal($('fixRun').disabled,true)
+    assert.equal($('fixApply').disabled,true)
+    assert.match($('fixStatus').textContent,/范围|起止|时长|区间/)
+  }
+  $('fixStart').value='0.9'
+  $('fixEnd').value='1.3'
+  $('fixStart').oninput()
+  $('fixStart').onchange()
+  await seeked(p)
+  assert.equal(p.video.currentTime,.9)
+  assert.match($('fixStatus').textContent,/点选/)
+  p.window.onkeydown({key:'Escape',preventDefault:noop})
+  await atCue(p,1.2)
+})
+
+async function startCorrection(p) {
+  while(p.pose.frames.length) {
+    p.pose.reply({poses:[arm(0,low)]})
+    await tick()
+  }
+  p.click()
+  assert.equal(p.$('fixRun').disabled,false)
+  let finish,fail,request
+  p.scanner(options=>{
+    request=options
+    return new Promise((resolve,reject)=>{finish=resolve;fail=reject})
+  })
+  const run=p.$('fixRun').onclick()
+  assert.ok(request?.signal)
+  assert.equal(p.$('fixRun').disabled,true)
+  const row=p.items[0],before=row.current
+  const result={...before,title:'挥动线索',summary:'另一位球员'}
+  return {row,before,result,request,finish:async()=>{finish(result);await run},fail:async()=>{fail(new Error('private'));await run}}
+}
+for(const mode of ['Escape','replace','hand','release','selection','seek','disable','range','play','neighbour']) {
+  test('M3.32 late correction cannot follow '+mode,async()=>{
+    const p=await correcting(2),$=p.$
+    const job=await startCorrection(p)
+    if(mode==='Escape') p.window.onkeydown({key:'Escape',preventDefault:noop})
+    if(mode==='replace') await p.open()
+    if(mode==='hand') { $('side').value='left';$('side').onchange() }
+    if(mode==='release') $('release').onclick()
+    if(mode==='selection') p.click()
+    if(mode==='seek') { p.video.currentTime=2;await seeked(p) }
+    if(mode==='disable') { $('analysis').checked=false;$('analysis').onchange() }
+    if(mode==='range') { $('fixEnd').value='1.25';$('fixEnd').oninput() }
+    if(mode==='play') await p.video.play()
+    if(mode==='neighbour') p.items[1].children[0].onclick()
+    assert.equal(job.request.signal.aborted,true)
+    await job.finish()
+    assert.equal($('fixPreview').hidden,true)
+    assert.equal($('fixApply').disabled,true)
+    $('fixApply').onclick()
+    assert.equal(job.row.current,job.before)
+    assert.equal(job.row.history.length,0)
+    if(mode==='play') assert.equal($('badge').hidden,true)
+  })
+}
+test('M3.32 analysis errors can be retried and never reveal private details',async()=>{
+  const p=await correcting(),$=p.$
+  const job=await startCorrection(p)
+  await job.fail()
+  assert.equal($('fixRun').disabled,false)
+  assert.equal($('fixApply').disabled,true)
+  assert.doesNotMatch($('fixStatus').textContent,/private/)
+  assert.equal(job.row.current,job.before)
+})
+test('M3.32 two edits and two undos recover the complete original event',async()=>{
+  const p=await correcting(2),$=p.$
+  const row=p.items[0],original=row.current,next=p.items[1].current
+  for(let i=1;i<=2;i++) {
+    if(i===2) {
+      $('correct').onclick()
+      await seeked(p)
+    }
+    const job=await startCorrection(p)
+    await job.finish()
+    assert.equal($('fixPreview').hidden,false)
+    assert.equal(row.current,job.before)
+    $('fixApply').onclick()
+    $('fixApply').onclick()
+    assert.equal(row.history.length,i)
+    await atCue(p,1.2)
+    assert.equal(row.current,job.result)
+    assert.equal($('fixUndo').hidden,false)
+  }
+  for(const i of [1,0]) {
+    $('fixUndo').onclick()
+    await atCue(p,1.2)
+    assert.equal(row.history.length,i)
+  }
+  assert.equal(row.current,original)
+  assert.equal(p.items[1].current,next)
+  assert.equal($('fixUndo').hidden,true)
+})
