@@ -27,7 +27,7 @@
     shuttle:workerURL([bytes('shuttle')])
   }
   let media='',epoch=0,seq=0,frameTime=0,poseTime=-1,ballTime=-1,ball=null
-  let people=[],focus=null,probe=null,crop=null,lastEvent=null,frameRequest=null
+  let people=[],focus=null,probe=null,crop=null,lastEvent=null,frameRequest=null,frameVersion=0
   let missing=null,review=null,others=[]
   let started=0,frames=0,ballFrames=0,poseFrames=0
   const pose={kind:'pose',revision:0}, shuttle={kind:'shuttle',revision:0}
@@ -57,7 +57,7 @@
         poseState.dataset.state='failed'
         poseState.textContent='姿态不可用，请用新版 Edge 打开并启用图形加速'
         people=[]
-        clearLock('模型不可用，无法分析动作。')
+        if(!review) clearLock('模型不可用，无法分析动作。')
       } else {
         el('ballState').textContent='球迹分析不可用，请用新版 Edge 重新打开。'
         ball=null
@@ -165,10 +165,19 @@
     draw()
   }
   function watch() {
+    if(frameRequest!==null) video.cancelVideoFrameCallback(frameRequest)
+    const version=++frameVersion
     frameRequest=video.requestVideoFrameCallback((_,meta)=>{
+      // An already dispatched callback may outlive cancellation. It must not
+      // move the playhead's measurements or create a second callback chain.
+      if(version!==frameVersion) return
+      frameRequest=null
       watch()
-      if(video.seeking || Math.abs(meta.mediaTime-video.currentTime)>.25) return
-      showFrame(Math.round(meta.mediaTime*1000))
+      if(video.seeking || finishReview()) return
+      const ms=Math.round(meta.mediaTime*1000)
+      if(Math.abs(meta.mediaTime-video.currentTime)>(review ? .05 : .25)) return
+      if(review?.mode==='slow' && ms<frameTime) return
+      showFrame(ms)
       updateClock()
       if(video.paused) return
       const now=performance.now()
@@ -217,9 +226,7 @@
     el('badge').hidden=!focus || !analysis.checked || !shown.includes(focus)
     overlay.dataset.selectedView=el('badge').hidden?'':focus.local?'zoom':'wide'
     if(!el('badge').hidden) el('badge').textContent='已选球员 · '+(side.value==='left'?'左手':'右手')
-    if(bones.checked) for(const p of shown) {
-      const color=p===focus?'#ffe17c':'#41ffd9'
-      const joints=p.pose
+    function skeleton(joints,color) {
       for(const [a,b] of edges) {
         if(!RallyFocus.visible(joints[a]) || !RallyFocus.visible(joints[b])) continue
         line(joints[a],joints[b],'#061920a8',4.3)
@@ -230,6 +237,15 @@
         dot(joints[i],'#0b252a',3.7)
         dot(joints[i],color,2.6)
       }
+    }
+    const sample=recordedSample()
+    if(review && review.sample!==sample) {
+      review.sample=sample
+      showMetrics(sample?.metrics)
+    }
+    if(bones.checked) {
+      for(const p of shown) skeleton(p.pose,p===focus?'#ffe17c':'#41ffd9')
+      if(sample) skeleton(sample.pose,'#ffe17c')
     }
     const current=fresh(ballTime) && ball?.point
     if(trail.checked && current) {
@@ -280,23 +296,114 @@
     el('phase').textContent='等待选择'
     el('note').textContent='选中后可看肘膝角度和双脚间距。建议用 0.5× 慢放观察快速动作。'
   }
-  function jump(t,event=null) {
+  const rate=el('rate'), replayHud=el('replayHud')
+  function setRate(value) {
+    rate.value=String(value)
+    video.playbackRate=Number(value)
+  }
+  function leaveReview(pause=false) {
+    const r=review
+    if(!r) return
+    review=null
+    if(pause) video.pause()
+    if(r.previous) setRate(r.previous)
+    r.row.removeAttribute('aria-current')
+    replayHud.hidden=true
+    el('sideLabel').textContent='持拍手'
+    clearLock(poseState.dataset.state==='failed'?'模型不可用，无法分析动作。':undefined)
+    draw()
+  }
+  function jump(t) {
     if(!media || video.readyState<1) return
-    review=event
+    leaveReview()
     video.pause()
     video.currentTime=Math.min(video.duration,Math.max(0,t))
+    watch()
+  }
+  function seekReview(r,slow) {
+    r.mode=slow?'cue':'locate'
+    r.target=slow?Math.max(0,(r.event.from-350)/1000):r.event.t/1000
+    video.pause()
+    if(!slow && r.previous) {
+      setRate(r.previous)
+      r.previous=null
+    }
+    clearLock()
+    resetFrames()
+    replayHud.hidden=true
+    video.currentTime=r.target
+    watch()
+  }
+  function startReview(event,row,slow) {
+    if(!media || !analysis.checked || video.error || video.readyState<1) return
+    leaveReview()
+    review={event,row,media,previous:slow?rate.value:null,
+      end:Math.min(video.duration,(event.t+450)/1000)}
+    row.setAttribute('aria-current','true')
+    seekReview(review,slow)
+    el('deck').scrollIntoView?.({block:'nearest'})
+  }
+  function finishReview() {
+    const r=review
+    if(r?.mode==='slow' && !video.seeking && (video.ended || video.currentTime>=r.end)) {
+      seekReview(r,false)
+      return true
+    }
+    return false
+  }
+  function showReview(r) {
+    const {event}=r
+    const slow=r.mode==='slow'
+    const title=(slow?'慢放':'回看')+' · '+event.title
+    replayHud.textContent=title+' · '+event.summary+' · '+(event.t-event.from)+' 毫秒'
+    replayHud.hidden=false
+    el('sideLabel').textContent='下次持拍手'
+    el('lock').textContent='原动作记录 · '+(event.side==='left'?'左':'右')+'手。点球员可重新分析。'
+    el('phase').textContent=title
+    el('note').textContent=event.note
+  }
+  function reviewReady() {
+    const r=review
+    if(!r || r.media!==media || (r.mode!=='cue' && r.mode!=='locate')) return
+    if(Math.abs(video.currentTime-r.target)>.05) return leaveReview()
+    const slow=r.mode==='cue'
+    r.mode=slow?'slow':'still'
+    showReview(r)
+    if(slow) {
+      setRate(.5)
+      const fail=()=>{
+        if(review!==r || r.mode!=='slow') return
+        leaveReview(true)
+        el('lock').textContent='慢放未能开始，请重新点选动作。'
+      }
+      try { video.play().catch(fail) } catch { fail() }
+    }
+  }
+  function recordedSample() {
+    if(!review || !analysis.checked || video.seeking) return null
+    const {event,mode}=review
+    if(mode==='still') return event.samples.at(-1)
+    if(mode!=='slow' || frameTime<event.from || frameTime>event.t) return null
+    // Hold a real observation for at most 40 ms, never bridge a long gap.
+    const sample=event.samples.findLast(s=>s.t<=frameTime)
+    return sample && frameTime-sample.t<=40 ? sample : null
   }
   function bookmark(event) {
-    const list=el('events')
-    const button=document.createElement('button')
-    const time=document.createElement('b')
+    const list=el('events'), source=media
+    const row=document.createElement('div'), time=document.createElement('button')
+    const play=document.createElement('button'), hint=document.createElement('b')
+    const label=event.title+' · '+(event.side==='left'?'左':'右')+'手'
     time.textContent=stamp(event.t/1000)
-    button.append(time,event.title+' · '+(side.value==='left'?'左':'右')+'手')
-    button.title=event.note
-    button.onclick=()=>{
-      jump(event.t/1000,event)
-    }
-    list.prepend(button)
+    time.setAttribute('aria-label','定位 '+time.textContent+' '+label)
+    time.title='定位到动作提示时刻'
+    hint.textContent='▶ 0.5×'
+    play.append(label,hint)
+    play.setAttribute('aria-label','慢放 '+time.textContent+' '+label)
+    play.title='半速回看 · '+event.summary
+    time.onclick=()=>{if(source===media) startReview(event,row,false)}
+    play.onclick=()=>{if(source===media) startReview(event,row,true)}
+    row.append(time,play)
+    list.prepend(row)
     while(list.childElementCount>12) list.lastChild.remove()
   }
   function inspect(ms) {
@@ -363,7 +470,7 @@
     inspect(d.ms)
   }
   function choose(point) {
-    review=null
+    leaveReview()
     ++pose.revision
     clearLock()
     const current=video.paused ? poseTime===frameTime : fresh(poseTime)
@@ -445,7 +552,7 @@
     if(!dragging) {ignoreClick=false;return}
     if(!box || box.h*video.videoHeight<24 || box.w*video.videoWidth<10) {
       ++pose.revision
-      review=null
+      leaveReview()
       clearLock('选框太小，请拖框圈住一人的全身。')
       draw()
       return
@@ -463,7 +570,7 @@
   }
   function release() {
     cancelDrag()
-    review=null
+    leaveReview()
     const local=crop
     clearLock()
     if(local) {
@@ -474,6 +581,7 @@
   }
   el('release').onclick=release
   side.onchange=()=>{
+    leaveReview()
     form.reset()
     lastEvent=null
     inspect(poseTime)
@@ -511,10 +619,9 @@
   }
   function openFile(file) {
     if(!file) return
-    review=null
+    leaveReview()
     video.pause()
     if(media) URL.revokeObjectURL(media)
-    if(frameRequest!==null) video.cancelVideoFrameCallback(frameRequest)
     media=URL.createObjectURL(file)
     frameTime=poseFrames=ballFrames=0
     overlay.dataset.poseFrames=overlay.dataset.ballFrames='0'
@@ -542,6 +649,8 @@
   window.ondragover=e=>e.preventDefault()
   window.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
   video.onerror=()=>{
+    leaveReview()
+    el('events').replaceChildren()
     allow(false)
     clearLock()
     resetFrames()
@@ -560,19 +669,30 @@
     showFrame(Math.round(video.currentTime*1000))
   }
   video.onseeking=()=>{
+    // A queued notification can arrive after a newer seek has settled.
+    // Ordinary seeks must still invalidate previously tracked players.
+    if(!video.seeking && (review?.mode==='slow' || review?.mode==='still')) return
+    if(review && (review.mode==='slow' || review.mode==='still' ||
+        Math.abs(video.currentTime-review.target)>.05)) leaveReview()
     clearLock('跳转后请重新点选球员。')
     resetFrames()
   }
   video.onseeked=()=>{
-    updateClock()
-    if(review && Math.abs(video.currentTime-review.t/1000)<.05) {
-      el('phase').textContent='回看 · '+review.title
-      el('note').textContent=review.note
+    if(video.seeking || !media || video.error) return
+    watch()
+    if((review?.mode==='still' && Math.abs(video.currentTime-review.target)>.002) ||
+        (review?.mode==='slow' && (video.currentTime<review.target-.002 || video.currentTime>review.end))) {
+      leaveReview()
+      resetFrames()
     }
-    review=null
+    updateClock()
+    reviewReady()
     showFrame(Math.round(video.currentTime*1000))
   }
+  video.ontimeupdate=video.onended=finishReview
   video.onplay=()=>{
+    if(video.paused) return
+    if(review && review.mode!=='slow') leaveReview()
     cancelDrag()
     overlay.dataset.drag='off'
     if(probe?.paused) cancelSearch()
@@ -582,6 +702,8 @@
     started=performance.now()
   }
   video.onpause=()=>{
+    if(!video.paused) return
+    if(review?.mode==='slow' && !finishReview()) leaveReview()
     overlay.dataset.drag=analysis.checked?'on':'off'
     el('play').textContent='▶'
     el('play').ariaLabel='播放'
@@ -590,15 +712,25 @@
     send(pose)
   }
   el('play').onclick=()=>{
+    if(review && review.mode!=='still') return leaveReview(true)
+    leaveReview()
     if(video.paused) video.play().catch(()=>{if(video.error)video.onerror()})
     else video.pause()
   }
-  el('rate').onchange=e=>{video.playbackRate=Number(e.target.value)}
+  el('rate').onchange=e=>{
+    const requested=e.target.value
+    leaveReview()
+    setRate(requested)
+  }
   el('back').onclick=()=>jump(video.currentTime-.1)
   el('forward').onclick=()=>jump(video.currentTime+.1)
   el('seek').oninput=e=>jump(Number(e.target.value))
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el('deck').requestFullscreen()
   window.onkeydown=e=>{
+    if(e.key==='Escape' && review && !gesture) {
+      leaveReview(true)
+      return
+    }
     if(e.key==='Escape' && (gesture || probe)) {
       if(gesture) cancelDrag()
       else {cancelSearch();draw()}

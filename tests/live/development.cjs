@@ -7,6 +7,54 @@ const {pathToFileURL}=require('node:url')
 const {chromium}=require('playwright')
 const {inputs}=require('../../experiments/exp028/profile.cjs')
 
+// No synthetic landmarks. Inspect the first real bookmark's controls, decoded
+// source times and overlay, returning counts only, never images or positions.
+async function replay(page) {
+  const row=page.locator('#events>div').first()
+  await row.locator('button').first().click()
+  await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'))
+  const ready=await page.evaluate(()=>{
+    const $=id=>document.getElementById(id), v=$('video'), hud=$('replayHud')
+    const duration=Number(hud.textContent.match(/(\d+) 毫秒/)?.[1])
+    if(!duration || !v.paused || !$('badge').hidden || hud.hidden) return false
+    const p=window.replayProbe={t:v.currentTime,duration,metrics:$('metrics').textContent,
+      count:$('events').childElementCount,first:Infinity,last:0,seen:0,wrong:0,done:false}
+    function frame(_,meta) {
+      if(p.done) return
+      if(!v.paused && !v.seeking && hud.textContent.startsWith('慢放')) {
+        p.first=Math.min(p.first,meta.mediaTime)
+        p.last=Math.max(p.last,meta.mediaTime)
+        if(/\d/.test($('metrics').textContent)) p.seen++
+        if(v.playbackRate!==.5 || !$('badge').hidden) p.wrong++
+      }
+      v.requestVideoFrameCallback(frame)
+    }
+    v.requestVideoFrameCallback(frame)
+    return /\d/.test(p.metrics)
+  })
+  assert(ready,'expected a paused analysis with the recorded reading')
+  await row.locator('button').nth(1).click()
+  await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('慢放'),null,{timeout:6000})
+  await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'),null,{timeout:7000})
+  const check=await page.evaluate(()=>{
+    const $=id=>document.getElementById(id), v=$('video'), p=window.replayProbe
+    p.done=true
+    const canvas=$('overlay')
+    const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+    let gold=0
+    for(let i=0;i<rgba.length;i+=4) {
+      if(rgba[i]>240 && rgba[i+1]>210 && rgba[i+1]<240 && rgba[i+2]<150 && rgba[i+3]>200) gold++
+    }
+    return {position:v.paused && Math.abs(v.currentTime-p.t)<.003,
+      interval:Math.abs(p.first-Math.max(0,p.t-p.duration/1000-.35))<.12 &&
+        Math.abs(p.last-Math.min(v.duration,p.t+.45))<.12,
+      rate:v.playbackRate===1 && p.wrong===0, history:p.count===$('events').childElementCount,
+      reading:p.metrics===$('metrics').textContent && p.seen>0,
+      painted:gold>8, released:$('badge').hidden && $('release').disabled}
+  })
+  for(const [name,ok] of Object.entries(check)) assert(ok,'replay '+name)
+}
+
 async function run() {
   const file=path.resolve(process.argv[2])
   const lab=path.resolve(__dirname,'../../.local')
@@ -21,7 +69,7 @@ async function run() {
   try {
     const page=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false,
       viewport:{width:1440,height:900}})
-    let external=0,errors=0
+    let external=0,errors=0,replayed=0
     await page.route('**/*',route=>{
       const u=route.request().url()
       if(u===url || /^(data|blob):/.test(u)) return route.continue()
@@ -130,20 +178,22 @@ async function run() {
       lag.push(...data.lag)
       for(const k of Object.keys(totals)) totals[k]+=data[k]
       if(data.events) {
-        await page.locator('#events button').first().click()
-        await page.waitForFunction(()=>document.querySelector('#phase').textContent.startsWith('回看'))
-        assert(await page.locator('#video').evaluate(v=>v.paused))
-        assert(await page.locator('#badge').isHidden())
+        await replay(page)
+        replayed++
       }
       await page.locator('#video').evaluate(v=>{v.currentTime=20})
       await page.waitForFunction(()=>!document.querySelector('video').seeking)
       assert(await page.locator('#badge').isHidden())
+      assert(await page.locator('#replayHud').isHidden())
     }
     lag.sort((a,b)=>a-b)
     console.log('aggregate',JSON.stringify(totals),'visible lag p50/p95 ms',lag[Math.floor(lag.length*.5)],
       lag[Math.floor(lag.length*.95)],'errors',errors,'external',external)
+    console.log('verified slow replays',replayed)
+    assert(replayed>0)
     assert.equal(errors+external,0)
     assert(totals.visible && totals.poses && totals.balls && totals.metrics)
   } finally {await browser.close()}
 }
-run().catch(e=>{console.error('development check failed',e.name,e.code??'');process.exitCode=1})
+run().catch(e=>{console.error('development check failed',e.name,e.code??'',
+  e.stack?.match(/development\.cjs:(\d+)/)?.[1],e.message?.match(/^replay [a-z]+/)?.[0]??'');process.exitCode=1})

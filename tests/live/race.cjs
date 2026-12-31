@@ -25,7 +25,13 @@ async function page() {
   const nodes={},workers={}
   const element=()=>({dataset:{},style:{},attributes:new Map(),childNodes:[],
     append(...nodes){ this.childNodes.push(...nodes) },
-    prepend(...nodes){ this.childNodes.unshift(...nodes) },
+    prepend(...nodes){
+      for(const node of nodes) node.parentNode=this
+      this.childNodes.unshift(...nodes)
+    },
+    get lastChild(){ return this.childNodes.at(-1) },
+    remove(){ this.parentNode.childNodes=this.parentNode.childNodes.filter(n=>n!==this) },
+    scrollIntoView:noop,
     replaceChildren(...nodes){ this.childNodes=nodes },
     get children(){ return this.childNodes.filter(n=>typeof n==='object') },
     get childElementCount(){ return this.children.length },
@@ -43,10 +49,23 @@ async function page() {
   const $=id=>nodes[id]??=element()
   const overlay=$('overlay'),video=$('video')
   $('selectionBox').hidden=true
+  $('replayHud').hidden=true
+  $('rate').value='1'
   let watch,uid=0
   Object.assign(overlay,{width:1920,height:1080,clientWidth:1920,clientHeight:1080})
   Object.assign(video,{videoWidth:1920,videoHeight:1080,duration:80,currentTime:0,
-    seeking:false,paused:true,readyState:2,pause:noop,load:noop,
+    seeking:false,paused:true,readyState:2,playbackRate:1,load:noop,
+    pause(){
+      if(this.paused) return
+      this.paused=true
+      queueMicrotask(()=>this.onpause())
+    },
+    async play(){
+      if(!this.paused) return
+      this.paused=false
+      await Promise.resolve()
+      this.onplay()
+    },
     requestVideoFrameCallback:f=>{watch=f;return 1},cancelVideoFrameCallback:noop})
   $('side').value='right'
   class Worker {
@@ -96,7 +115,7 @@ async function page() {
   pose.emit({ready:true,mode:'CPU'})
   shuttle.emit({ready:true,mode:'pixel'})
   await open()
-  return {$,video,pose,shuttle,open,next,click,segments,pointer}
+  return {$,video,pose,shuttle,open,next,click,segments,pointer,window:world.window,listener:()=>watch}
 }
 
 test('a paused hand change updates the badge without waiting for another frame',async()=>{
@@ -608,7 +627,7 @@ test('M3.18 a real single-player lift stays bookmarked and usable after later am
   stopped(p,1)
   checkFlight(p)
   assert.equal(events.children[0],original)
-  original.onclick()
+  original.children[0].onclick()
   assert.equal(p.video.currentTime,.2)
 })
 
@@ -665,4 +684,237 @@ test('M3.18 separated destinations cannot override a gap or a third claimant',as
     await observeArms(p,100,[arm(12,mid),arm(96,high)])
     stopped(p)
   }
+})
+
+// TEST-321. Create real bookmarks through the pose callbacks. Each lift starts
+// on an exact second and reaches the recorded indication 200 ms later.
+async function lifts(n=1) {
+  const p=await startArms([arm(0,low)])
+  for(let i=0;i<n;i++) {
+    if(i) {
+      await observeArms(p,i*1000,[arm(0,low)])
+      p.click()
+    }
+    await observeArms(p,i*1000+100,[arm(0,mid)])
+    await observeArms(p,i*1000+200,[arm(0,high)])
+  }
+  p.items=p.$('events').children
+  assert.equal(p.items.length,Math.min(n,12))
+  for(const item of p.items) assert.equal(item.childElementCount,2,'time and slow replay buttons')
+  return p
+}
+function setRate(p,value) {
+  const target=p.$('rate')
+  target.value=String(value)
+  target.onchange({target})
+}
+async function seeked({video}) {
+  video.seeking=true
+  video.onseeking()
+  video.seeking=false
+  video.onseeked()
+  await tick()
+}
+async function slow(p,i=0) {
+  p.items[i].children[1].onclick()
+  assert.equal(p.video.paused,true,'wait for seeked before playing')
+  await seeked(p)
+  assert.equal(p.video.paused,false)
+  assert.equal(p.video.playbackRate,.5)
+  assert.equal(p.$('replayHud').hidden,false)
+  assert.match(p.$('replayHud').textContent,/慢放/)
+  assert.equal(p.$('badge').hidden,true)
+}
+async function atCue(p,t,rate=1) {
+  assert.equal(p.video.currentTime,t)
+  await seeked(p)
+  assert.equal(p.video.paused,true)
+  assert.equal(p.video.playbackRate,rate)
+  assert.equal(Number(p.$('rate').value),rate)
+  assert.match(p.$('phase').textContent,/^回看/)
+  assert.equal(p.$('replayHud').hidden,false)
+  assert.match(p.$('replayHud').textContent,/回看/)
+  assert.equal(p.$('badge').hidden,true)
+  assert.equal(readings(p)[0],'68°')
+  assert.equal(p.$('events').childElementCount,p.items.length)
+}
+
+test('M5.09 start padding, recorded readings and automatic return to the exact cue',async()=>{
+  const p=await lifts(2)
+  setRate(p,1.5)
+  await slow(p)
+  assert.equal(p.video.currentTime,.65)
+  for(const [ms,angle] of [[700,'—'],[1000,'90°'],[1100,'117°'],[1200,'68°'],[1550,'—']]) {
+    await p.next(ms)
+    assert.equal(readings(p)[0],angle)
+    assert.equal(p.$('badge').hidden,true)
+    assert.equal(p.video.paused,false)
+  }
+  await p.next(1650)
+  await atCue(p,1.2,1.5)
+})
+
+test('M5.09 clip boundaries trim both pads and an ended clip still returns to the indication',async()=>{
+  const p=await lifts()
+  p.video.duration=.38
+  await slow(p)
+  assert.equal(p.video.currentTime,0)
+  await p.next(320)
+  p.video.currentTime=p.video.duration
+  p.video.ended=p.video.paused=true
+  p.video.onpause()
+  p.video.onended?.()
+  p.video.ended=false
+  await tick()
+  await atCue(p,.2)
+})
+
+test('M5.10 newest twelve rows keep both controls and the last rapid choice wins',async()=>{
+  const p=await lifts(13)
+  assert.match(p.items[0].children[0].textContent,/00:12\.2/)
+  assert.match(p.items[11].children[0].textContent,/00:01\.2/)
+  p.items[0].children[1].onclick()
+  p.items[11].children[1].onclick()
+  await seeked(p)
+  assert.equal(p.video.currentTime,.65)
+  assert.equal(p.video.playbackRate,.5)
+  p.items[1].children[0].onclick()
+  await atCue(p,11.2)
+})
+
+test('M5.10 rejection from an earlier play request cannot stop the new replay',async()=>{
+  const p=await lifts(2)
+  const play=p.video.play
+  let rejectOld
+  p.video.play=()=>new Promise((_,reject)=>{rejectOld=reject})
+  p.items[1].children[1].onclick()
+  await seeked(p)
+  p.video.play=play
+  await slow(p)
+  rejectOld(Error('superseded'))
+  await tick()
+  assert.equal(p.video.playbackRate,.5)
+  assert.equal(p.video.paused,false)
+  await p.next(1650)
+  await atCue(p,1.2)
+})
+
+test('M5.10 a failed play restores the user speed without selecting anyone',async()=>{
+  const p=await lifts()
+  setRate(p,.75)
+  p.video.play=async()=>{throw Error('play failed')}
+  p.items[0].children[1].onclick()
+  await seeked(p)
+  assert.equal(p.video.playbackRate,.75)
+  assert.equal(p.video.paused,true)
+  assert.equal(p.$('replayHud').hidden,true)
+  unselected(p)
+})
+
+const interruptions={
+  pause:p=>p.video.pause(),
+  Escape:p=>p.window.onkeydown({key:'Escape',preventDefault:noop}),
+  speed:p=>setRate(p,1.5),
+  replacement:p=>p.open(),
+  pick:p=>p.click(),
+  disable:p=>{p.$('analysis').checked=false; p.$('analysis').onchange()},
+  seek:async p=>{p.$('seek').oninput({target:{value:'4'}}); await seeked(p)},
+  step:async p=>{p.$('forward').onclick(); await seeked(p)}
+}
+for(const [name,interrupt] of Object.entries(interruptions)) {
+  test('M5.10 stop replay on '+name,async()=>{
+    const p=await lifts()
+    await slow(p)
+    await p.next(100)
+    await interrupt(p)
+    await tick()
+    assert.equal(p.$('replayHud').hidden,true)
+    assert.equal(p.video.playbackRate,name==='speed'?1.5:1)
+    assert.equal(p.$('events').childElementCount,name==='replacement'?0:1)
+    if(name==='seek') assert.equal(p.video.currentTime,4)
+    if(name==='step') assert.equal(p.video.currentTime,.2)
+    if(name==='replacement') assert.equal(p.video.currentTime,0)
+    await p.next(800)
+    assert.equal(p.video.currentTime,.8,'old replay must not jump back')
+    assert.equal(p.$('replayHud').hidden,true)
+  })
+}
+
+test('M5.09 separate display layers can be changed without losing the recorded movement',async()=>{
+  const p=await lifts()
+  await slow(p)
+  await p.next(100)
+  for(const name of ['bones','speed','trail']) {
+    const control=p.$(name)
+    control.checked=false
+    control.onchange()
+    assert.equal(p.video.playbackRate,.5)
+    assert.equal(readings(p)[0],'117°')
+    assert.equal(p.$('badge').hidden,true)
+  }
+  await p.next(650)
+  await atCue(p,.2)
+  for(const name of ['bones','speed','trail']) assert.equal(p.$(name).checked,false)
+})
+
+test('M5.10 live pose failure cannot erase the recorded analysis',async()=>{
+  const p=await lifts()
+  p.items[0].children[0].onclick()
+  await atCue(p,.2)
+  p.pose.emit({failed:true,detail:'controlled failure'})
+  assert.equal(p.$('poseState').dataset.state,'failed')
+  assert.match(p.$('phase').textContent,/^回看/)
+  assert.equal(readings(p)[0],'68°')
+  assert.equal(p.$('replayHud').hidden,false)
+  assert.equal(p.$('badge').hidden,true)
+  p.window.onkeydown({key:'Escape',preventDefault:noop})
+  assert.equal(p.$('replayHud').hidden,true)
+  assert.deepEqual(readings(p),['—','—','—'])
+})
+
+for(const running of [false,true]) {
+  test('M5.10 a delayed seeking notification cannot erase an active replay, running '+running,async()=>{
+    const p=await lifts(2)
+    setRate(p,1.5)
+    if(running) await slow(p)
+    else {
+      p.items[0].children[0].onclick()
+      await atCue(p,1.2,1.5)
+    }
+    assert.equal(p.video.seeking,false)
+    p.video.onseeking()
+    assert.equal(p.$('replayHud').hidden,false)
+    assert.equal(p.video.playbackRate,running ? .5:1.5)
+    if(running) {
+      await p.next(1100)
+      assert.equal(readings(p)[0],'117°')
+      p.pose.emit({failed:true,detail:'controlled failure'})
+      assert.equal(readings(p)[0],'117°')
+      await p.next(1650)
+      await atCue(p,1.2,1.5)
+    } else assert.equal(readings(p)[0],'68°')
+  })
+}
+
+test('M5.10 an old video frame cannot move a new replay or start another frame loop',async()=>{
+  const p=await lifts()
+  const old=p.listener()
+  await slow(p)
+  const fresh=p.listener()
+  assert.equal(readings(p)[0],'90°')
+  old(0,{mediaTime:.2})
+  assert.equal(readings(p)[0],'90°')
+  assert.equal(p.listener(),fresh)
+  await p.next(100)
+  assert.equal(readings(p)[0],'117°')
+  p.listener()(0,{mediaTime:0})
+  assert.equal(readings(p)[0],'117°')
+  p.listener()(0,{mediaTime:.2})
+  assert.equal(readings(p)[0],'117°')
+  const late=p.listener()
+  await p.open()
+  const current=p.listener()
+  late(0,{mediaTime:.1})
+  assert.equal(p.listener(),current)
+  assert.equal(p.$('now').textContent,'00:00.0')
 })

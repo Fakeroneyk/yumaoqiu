@@ -54,7 +54,14 @@ test('按原片时间提示抬腕与随后挥动，单帧、重复帧和持续�
     idle(add(1900,mid))
     const up=add(2000,raised)
     assert.equal(up.phase,'举拍线索')
-    assert.deepEqual(up.event,{t:2000,title:up.phase,note:up.note})
+    assert.equal(up.event.t,2000)
+    assert.equal(up.event.title,up.phase)
+    assert.equal(up.event.note,up.note)
+    assert.equal(up.event.from,1800)
+    assert.equal(up.event.side,left?'left':'right')
+    assert.deepEqual(up.event.samples.map(s=>s.t),[1800,1900,2000])
+    assert.deepEqual(up.event.samples.at(-1).metrics,up.metrics)
+    assert.match(up.event.summary,/肘.*90°.*68°/)
     assert.match(up.note,/肩上方 50 像素/)
     idle(add(2000,raised))
     idle(add(2100,raised))
@@ -62,6 +69,9 @@ test('按原片时间提示抬腕与随后挥动，单帧、重复帧和持续�
     const swing=add(2300,[625,180])
     assert.equal(swing.event.title,'挥动线索')
     assert.equal(swing.event.t,2300)
+    assert.equal(swing.event.from,swing.event.samples[0].t)
+    assert.ok(swing.event.from>=2000)
+    assert.match(swing.event.summary,/肘/)
     assert.match(swing.note,/相对肩移动/)
     idle(add(2370,[640,180]))
     for(const note of [up.note,swing.note]) assert.doesNotMatch(note,/触球|扣杀|球种|受力|受伤|好坏/)
@@ -75,6 +85,8 @@ test('跨步同时要求双踝拉开和持拍侧膝角减小，单有站距变�
     idle(rows[0]); idle(rows[1])
     assert.equal(rows[2].event.title,'跨步线索')
     assert.equal(rows[2].event.t,240)
+    assert.equal(rows[2].event.from,0)
+    assert.match(rows[2].event.summary,/膝.*180°.*137°/)
     assert.match(rows[2].event.note,/60 增至 130 像素/)
     assert.match(rows[2].event.note,/180° 变为 137°/)
   }
@@ -84,6 +96,24 @@ test('跨步同时要求双踝拉开和持拍侧膝角减小，单有站距变�
     points[27].x-=dx/960
     idle(push(form,120*i,points))
   }
+})
+
+test('书签保留原来的关节和读数，不依赖后续帧或当前选人',()=>{
+  const form=create()
+  const a=pose(), b=pose({wrist:mid}), c=pose({wrist:raised})
+  b[26].visibility=.25
+  const first=push(form,0,a)
+  push(form,90,b)
+  const {event}=push(form,180,c)
+  assert.equal(event.samples.length,3)
+  form.reset()
+  a[16].x=0
+  first.metrics[0].value='0°'
+  assert.equal(event.samples[0].pose[16].x,550/960)
+  assert.equal(event.samples[0].metrics[0].value,'90°')
+  assert.equal(event.samples[1].pose[26],null)
+  assert.equal(event.samples[1].metrics.some(m=>m.label.includes('膝')),false)
+  assert.ok(event.samples.every(s=>s.pose.slice(0,11).every(p=>!p)))
 })
 
 test('肩髋不足则暂停，腕、膝、踝分别失效时只显示有依据的指标',()=>{

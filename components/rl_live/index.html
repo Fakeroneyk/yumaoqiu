@@ -46,6 +46,7 @@
         </div>
         <div id="hud" hidden><b id="velocity"></b> 像素/秒</div>
         <div id="badge" hidden></div>
+        <div id="replayHud" role="status" hidden></div>
       </div>
       <div class="controls">
         <input type="range" id="seek" min="0" max="1" step=".001" value="0" aria-label="视频位置" disabled>
@@ -64,11 +65,11 @@
       </div>
     </div>
     <div class="foot"><span id="poseState" data-state="loading">加载本地姿态模型…</span>
-      <span id="info">画面内 <b id="playerCount">0</b> 人</span>
+      <span id="info">实时检测 <b id="playerCount">0</b> 人</span>
       <span id="fps"></span>
     </div>
     <div class="moments">
-      <div class="title"><h2>关键动作</h2><small>点击时间回看</small></div>
+      <div class="title"><h2>关键动作</h2><small>点时间定位，点动作慢放</small></div>
       <div id="events"></div>
     </div>
   </section>
@@ -85,7 +86,7 @@
       <div id="detail">
         <p id="lock" role="status">点球员胸腹位置，或暂停后拖框圈住全身。</p>
         <div class="selection">
-          <label for="side">持拍手</label>
+          <label id="sideLabel" for="side">持拍手</label>
           <select id="side"><option value="right">右手</option><option value="left">左手</option></select>
           <button id="release" disabled>取消选择</button>
         </div>

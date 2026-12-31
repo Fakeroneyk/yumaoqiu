@@ -43,6 +43,7 @@ h2,.headline{font-size:16px;font-weight:650;letter-spacing:.035em}
 #hud,#badge{position:absolute;top:14px;pointer-events:none;background:#0b131bd9;border-radius:8px;font-size:13px;padding:5px 12px}
 #hud{right:14px;color:var(--gold)}
 #badge{left:14px;color:var(--mint)}
+#replayHud{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none;text-align:center;color:#ffe3a4;background:#0b131be8;border-radius:8px;padding:5px 12px;font-size:13px;font-variant-numeric:tabular-nums}
 #velocity{font-size:18px}
 .controls{padding:9px 18px 15px}
 #seek{display:block;width:100%;margin:0;height:18px}
@@ -85,8 +86,13 @@ article{background:#101920;border-radius:10px;padding:14px;min-height:116px}
 #note{line-height:1.7;margin-top:6px}
 #events{display:flex;gap:8px;flex-wrap:wrap}
 #events:empty:before{content:"播放时会标出举拍、挥动和跨步线索。"}
-#events button{font-size:13px}
-#events button b{color:var(--mint);margin-right:6px}
+#events>div{display:flex;max-width:100%;border-radius:9px;background:#202d39}
+#events button{font-size:13px;background:transparent;padding:8px 10px}
+#events button:hover{background:#354556}
+#events button:first-child{color:var(--mint);white-space:nowrap;font-weight:600}
+#events button+button{border-radius:0 9px 9px 0;border-left:1px solid #43505d}
+#events button b{margin-left:8px;color:var(--gold);font-weight:500;white-space:nowrap}
+#events [aria-current=true]{box-shadow:inset 0 0 0 1px var(--gold);background:#34312b}
 @media(max-width:1040px){main{gap:15px;padding:16px} .panel,.moments{padding:16px} .transport{gap:3px}}
 @media(max-width:875px){main{display:block} aside{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:12px;margin-top:14px}.panel+.panel{margin:0} #stage{height:54vw}}
 @media(max-width:650px){main{padding:12px}header{padding:12px}.brand{font-size:18px}.brand span{font-size:14px}.device{display:none}.primary{margin-left:auto;padding:7px 12px}aside{display:block}.panel+.panel{margin-top:12px}#stage{height:max(235px,57vw)}.transport button,.transport select{padding:5px 4px;font-size:12px}.clock,.clock small{margin:0;font-size:11px}.transport #play{width:31px;height:31px}.controls{padding:6px 8px 10px}#empty p{font-size:12px}#empty h2{font-size:17px}#choose{padding:12px}#fps{margin-left:0}}
